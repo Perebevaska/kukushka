@@ -213,7 +213,7 @@ def check_first_cell(nb, rep: Report) -> None:
         rep.note('Импорты не только в первой ячейке (' + ('ячейка ' if len(late) == 1 else 'ячейки ') + ', '.join(str(i + 1) for i in late[:8])
                  + '). Перенесите их наверх — так видно все зависимости сразу.')
     all_code = '\n'.join(c.source for c in code)
-    random_use = re.search(r'random_state|np\.random|sample\(|train_test_split|KFold|RandomForest|shuffle', all_code)
+    random_use = re.search(r'random_state|np\.random|\bsample\s*\(|train_test_split|KFold|RandomForest|shuffle', all_code)
     if random_use and 'RANDOM_STATE' not in first:
         rep.err('В коде есть случайность (разбиение, выборка или модель), а в первой ячейке нет RANDOM_STATE. '
                 'Задайте RANDOM_STATE = 42 в начале и передавайте random_state=RANDOM_STATE — иначе числа в выводах '

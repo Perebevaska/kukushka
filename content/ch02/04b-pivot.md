@@ -69,7 +69,7 @@ pd.pivot_table(df, index="shop_id", columns="channel", values="order_id", aggfun
 - `columns="channel"` — что пойдёт в столбцы: каналы «доставка», «зал», «с собой»;
 - `values="order_id"` и `aggfunc="count"` — что и как считать в ячейке: число заказов с этой парой.
 
-Как читать: зал — главный канал во всех кофейнях, но в UFA-1 «с собой» почти догнал его (84 заказа против 89), а в PRM-2 доставкой пользуются реже всего — 27 заказов за три месяца. С `margins=True` добавятся итоги по строкам и столбцам, с `fill_value=0` пустые ячейки станут нулями.
+Как читать: зал — главный канал во всех кофейнях, но в UFA-1 «с собой» почти догнал его (84 заказа против 89), а в PRM-2 меньше всего заказов с доставкой — 27 за три месяца. Чтобы сравнить долю доставки, эти числа нужно поделить на число заказов каждой кофейни. С `margins=True` добавятся итоги по строкам и столбцам, с `fill_value=0` пустые ячейки станут нулями.
 
 **Одна ячейка.** Чтобы взять из сводной одно число, нужен `loc` с двумя подписями: **сначала подпись строки, потом подпись столбца**. Это тот же `loc[строки, столбцы]` из урока «Выбор столбцов и строк», только вместо маски и списка — по одной подписи:
 
@@ -207,7 +207,7 @@ print(share.round(3))
 print(share["2026-11"].idxmax(), share["2026-11"].idxmin())
 ```
 
-Как читать: каждая строка `share` в сумме даёт 1. Ноябрь — самый сильный месяц почти у всех: у KZN-1 на него пришлось 37.7 % выручки за квартал, у PRM-2 — 34.2 %, меньше всех. `idxmax()` и `idxmin()` возвращают **подпись** строки с наибольшим и наименьшим значением (а не само значение) — как `index[0]` после сортировки.
+Как читать: каждая строка `share` в сумме даёт 1. Ноябрь — самый сильный месяц почти у всех: у KZN-1 на него пришлось 37.7 % выручки за сентябрь–ноябрь, у PRM-2 — 34.2 %, меньше всех. `idxmax()` и `idxmin()` возвращают **подпись** строки с наибольшим и наименьшим значением (а не само значение) — как `index[0]` после сортировки.
 
 ::: predict
 ```python static
@@ -376,7 +376,7 @@ ufa_l = pv.loc["UFA-1", "L"]
 
 ## task: g-unstack | Из groupby — в широкую таблицу | warmup
 
-Посчитайте выручку по парам «кофейня, канал» через `groupby` и разверните результат методом `unstack()` в широкую таблицу `wide`: кофейни по строкам, каналы по столбцам. В `wide_shape` сохраните её форму.
+Соберите широкую таблицу `wide` с выручкой по парам «кофейня, канал»: кофейни по строкам, каналы по столбцам. Попробуйте сгруппировать заказы через `groupby` и развернуть результат методом `unstack()`. Подойдёт также сводная таблица с теми же значениями. В `wide_shape` сохраните её форму.
 
 ### starter
 ```python
@@ -392,7 +392,7 @@ _d = _pd.read_csv('orders_3m.csv')
 _want = _d.groupby(['shop_id', 'channel'])['amount'].sum().unstack()
 w = need('wide', _pd.DataFrame)
 assert w.shape == _want.shape, f'Форма wide — {w.shape}, а нужна {_want.shape}: кофейни по строкам, каналы по столбцам. Группируйте по списку ["shop_id", "channel"].'
-assert list(w.columns) == list(_want.columns), f'Столбцы wide: {list(w.columns)}. В столбцы должен уйти внутренний уровень индекса — канал.'
+assert set(w.columns) == set(_want.columns), f'Столбцы wide: {list(w.columns)}. В столбцы должен уйти внутренний уровень индекса — канал.'
 assert int(w.loc['KZN-1', 'доставка']) == int(_want.loc['KZN-1', 'доставка']), 'В ячейках должна быть сумма amount.'
 assert tuple(need('wide_shape')) == _want.shape, f'wide_shape = {need("wide_shape")}, а нужно {_want.shape}.'
 assert set(w.index) == set(_want.index), 'Индекс wide — shop_id.'
@@ -472,7 +472,7 @@ oct_total = report.loc["Итого", "2026-10"]
 
 ## task: melt | План в длинный формат | base
 
-Руководитель прислал план выручки в широком виде: кофейни по строкам, месяцы по столбцам. Переведите его в длинный формат `plan_long` со столбцами `shop_id`, `month`, `plan` (одна строка — кофейня за месяц). Затем по длинной таблице посчитайте `plan_by_month` — **словарь** «месяц → план сети».
+Руководитель прислал план выручки в широком виде: кофейни по строкам, месяцы по столбцам. Переведите его методом `melt` в длинный формат `plan_long` со столбцами `shop_id`, `month`, `plan` (одна строка — кофейня за месяц). Затем по длинной таблице посчитайте `plan_by_month` — **словарь** «месяц → план сети».
 
 ### starter
 ```python
@@ -495,6 +495,15 @@ assert len(pl) == 18, f'В plan_long {len(pl)} строк, а нужно 18: 6 �
 _b = {str(k): int(v) for k, v in dict(need('plan_by_month')).items()}
 assert _b == {'2026-09': 225000, '2026-10': 237000, '2026-11': 250000}, f'plan_by_month = {_b}. Сгруппируйте plan_long по month и сложите plan.'
 assert calls('melt'), 'Переведите таблицу в длинный формат методом melt.'
+# include-check: ch02_table.py
+_source = _pd.DataFrame({
+    'shop_id': ['KZN-1', 'KZN-2', 'PRM-1', 'PRM-2', 'TMN-1', 'UFA-1'],
+    '2026-09': [60000, 30000, 60000, 25000, 30000, 20000],
+    '2026-10': [62000, 32000, 62000, 26000, 31000, 24000],
+    '2026-11': [65000, 34000, 65000, 27000, 33000, 26000],
+})
+_ref = _source.melt(id_vars='shop_id', var_name='month', value_name='plan')
+_check_table(pl.set_index(['shop_id', 'month']), _ref.set_index(['shop_id', 'month']), 'plan_long')
 ```
 
 ### hint
@@ -543,12 +552,17 @@ import pandas as _pd
 t_ = need('t', _pd.DataFrame)
 assert not isinstance(t_.columns, _pd.MultiIndex), 'У t по-прежнему двухуровневые заголовки. Присвойте t.columns список склеенных имён.'
 _want = ['amount_2026-09', 'amount_2026-10', 'amount_2026-11', 'order_id_2026-09', 'order_id_2026-10', 'order_id_2026-11']
-assert list(need('cols')) == _want, f'cols = {list(need("cols"))}. Нужны имена вида «метрика_месяц» в порядке столбцов сводной.'
+assert isinstance(need('cols'), list) and need('cols') == list(t_.columns) and set(t_.columns) == set(_want), 'cols должен содержать имена всех столбцов t в их фактическом порядке.'
 _d = _pd.read_csv('orders_3m.csv')
 _n = int(((_d['shop_id'] == 'PRM-2') & _d['datetime'].str.startswith('2026-10')).sum())
 assert int(t_.loc['PRM-2', 'amount_2026-10']) == int(_d[(_d['shop_id'] == 'PRM-2') & _d['datetime'].str.startswith('2026-10')]['amount'].sum()), 'В столбцах amount_… нужна сумма выручки.'
 assert need('prm2_oct_orders') == _n, f'prm2_oct_orders = {need("prm2_oct_orders")}, а нужно {_n}. Столбец order_id_2026-10, строка PRM-2.'
 assert not has_literal(_n), 'Возьмите число из таблицы через loc, а не вписывайте его.'
+# include-check: ch02_table.py
+_d['month'] = _d['datetime'].str[:7]
+_pv = _d.pivot_table(index='shop_id', columns='month', values=['amount', 'order_id'], aggfunc={'amount': 'sum', 'order_id': 'count'})
+_pv.columns = [f'{metric}_{month}' for metric, month in _pv.columns]
+_check_table(t_, _pv, 't')
 ```
 
 ### hint
@@ -608,6 +622,11 @@ _n = _d[_d['datetime'].str.startswith('2026-11') & (_d['shop_id'] == 'KZN-1')]
 _want = round(_n['amount'].sum() / len(_n), 1)
 assert close(need('kzn_nov'), _want, 0.05), f'kzn_nov = {need("kzn_nov")}, а нужно {_want}.'
 assert close(float(a.loc['UFA-1', '2026-09']), 291.4, 0.05), f'avg_check для UFA-1 в сентябре — {a.loc["UFA-1", "2026-09"]}. Делите выручку на число заказов той же ячейки.'
+# include-check: ch02_table.py
+_d['month'] = _d['datetime'].str[:7]
+_pv = _d.pivot_table(index='shop_id', columns='month', values=['amount', 'order_id'], aggfunc={'amount': 'sum', 'order_id': 'count'})
+_check_table(t_, _pv, 't')
+_check_table(a, (_pv['amount'] / _pv['order_id']).round(1), 'avg_check')
 ```
 
 ### hint
@@ -663,6 +682,9 @@ assert (_rows - 1).abs().max() < 1e-6, f'Сумма долей по строке
 _low = _sh['доставка'].idxmin()
 assert need('low_delivery') == _low, f'low_delivery = {need("low_delivery")}, а нужна другая кофейня. Минимум ищите в столбце «доставка» таблицы долей, а не выручки.'
 assert close(need('low_share'), round(float(_sh.loc[_low, 'доставка']), 3), 0.0005), f'low_share = {need("low_share")}.'
+# include-check: ch02_table.py
+_check_table(need('pv'), _pv, 'pv')
+_check_table(s, _sh, 'share')
 ```
 
 ### hint

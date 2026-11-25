@@ -7,7 +7,7 @@ recap:
   - "`head(n)` после сортировки — LIMIT n; `df.nlargest(n, \"amount\")` — то же короче."
   - "Новый столбец — присваивание: `df[\"price\"] = df[\"amount\"] / df[\"qty\"]`. Операции идут по всем строкам сразу."
   - "CASE: `.map({\"S\": \"маленький\", …})` для замены по словарю, `pd.cut(...)` для диапазонов."
-  - "Менять часть строк — только через `df.loc[маска, \"столбец\"] = значение`. Цепочка `df[маска][\"столбец\"] = …` в pandas 3 ничего не меняет."
+  - "Для изменения части строк используйте `df.loc[маска, \"столбец\"] = значение`. Цепочка `df[маска][\"столбец\"] = …` в pandas 3 ничего не меняет."
   - "`rename(columns={...})` — переименовать, `drop(columns=[...])` — убрать столбцы."
 ---
 
@@ -165,7 +165,7 @@ df[df["channel"] == "доставка"]["amount_net"] = df["amount"] * 0.9   # �
 print(df.loc[df["channel"] == "доставка", ["amount", "amount_net"]].head(3))
 ```
 
-Значения не изменились, а pandas вывел предупреждение `ChainedAssignmentError`. Дело в том, что `df[маска]` создаёт **новую** таблицу-выборку, и присваивание уходит в неё, а не в `df`. В pandas 3 это правило строгое: изменить исходную таблицу можно только одним шагом через `loc`:
+Значения не изменились, а pandas вывел предупреждение `ChainedAssignmentError`. Дело в том, что `df[маска]` создаёт **новую** таблицу-выборку, и присваивание уходит в неё, а не в `df`. В pandas 3 это правило строгое: обе координаты зададим в одном присваивании через `loc`:
 
 ```python
 import pandas as pd
@@ -186,7 +186,7 @@ print(df.loc[is_delivery, ["amount", "amount_net"]].head(3))
 :::
 
 ::: warn Цепочка df[…][…] = …
-Запомните шаблон: **`df.loc[маска, "столбец"] = значение`**. Любое изменение части таблицы — так. В старых учебниках и ответах на форумах встречается цепочка `df[...][...] = ...`; в pandas 3 она ничего не меняет.
+Запомните шаблон: **`df.loc[маска, "столбец"] = значение`**. Для выбора строк по условию и столбца по имени удобно использовать этот шаблон. В старых учебниках и ответах на форумах встречается цепочка `df[...][...] = ...`; в pandas 3 она ничего не меняет.
 :::
 
 ::: warn Дробные в целый столбец
@@ -233,7 +233,7 @@ print(df)
 :::
 
 ::: quiz
-Нужно дать скидку 10 % заказам с доставкой. Какая запись **надёжно** изменит столбец `amount_net` в самой таблице `df`?
+Сумма заказа `amount` указана в рублях. Столбец `amount_net` уже создан как `df["amount"].astype(float)`. Как записать в него сумму со скидкой 10 % только для доставки, сохранив копейки?
 
 - [x] `df.loc[df["channel"] == "доставка", "amount_net"] = df["amount"] * 0.9`
   > `loc` с маской и названием столбца меняет нужные клетки прямо в `df` — одним шагом.
@@ -280,6 +280,12 @@ import pandas as _pd
 t = need('top5', _pd.DataFrame)
 want = _pd.read_csv('orders_3m.csv')['amount'].nlargest(5).tolist()
 assert len(t) == 5 and t['amount'].tolist() == want, f'Суммы в top5: {t["amount"].tolist()}, а нужно {want}.'
+# include-check: ch02_table.py
+_d = _pd.read_csv('orders_3m.csv').set_index('order_id')
+_by_order = _indexed(t, 'order_id')
+assert _by_order.index.is_unique and _by_order.index.isin(_d.index).all(), 'В top5 нужны пять разных заказов из выгрузки.'
+assert set(_d.columns) <= set(_by_order.columns), 'В top5 нужны исходные поля заказов.'
+_check_table(_by_order[_d.columns], _d.loc[_by_order.index], 'top5')
 ```
 
 ### hint
@@ -309,7 +315,11 @@ df = pd.read_csv("orders_3m.csv")
 ### check
 ```python
 assert 'price' in df.columns, 'Нет столбца price.'
-assert (df['price'] * df['qty'] - df['amount']).abs().max() < 1e-9, 'price должен быть amount / qty.'
+import pandas as _pd
+_d = _pd.read_csv('orders_3m.csv').set_index('order_id')
+_w = (_d['amount'] / _d['qty']).to_frame('price')
+# include-check: ch02_table.py
+_check_table(_indexed(df, 'order_id')[['price']], _w, 'price')
 ```
 
 ### hint
@@ -449,6 +459,10 @@ want = {'малый': int((a <= 250).sum()), 'средний': int(((a > 250) & 
 got = {str(k): int(v) for k, v in dict(need('counts')).items()}
 assert got == want, f'counts = {got}, а нужно {want}.'
 assert 'segment' in df.columns, 'Нет столбца segment.'
+# include-check: ch02_table.py
+_src = _pd.read_csv('orders_3m.csv').set_index('order_id')
+_expected = _pd.cut(_src['amount'], [0, 250, 500, float('inf')], labels=['малый', 'средний', 'крупный'])
+_check_table(_indexed(df, 'order_id')[['segment']], _expected.to_frame('segment'), 'segment')
 ```
 
 ### hint
@@ -536,6 +550,10 @@ e = need('export', _pd.DataFrame)
 assert list(e.columns) == ['order_id', 'datetime', 'shop_id', 'drink', 'size', 'qty', 'sum_rub'], f'Столбцы: {list(e.columns)}.'
 assert e['sum_rub'].is_monotonic_decreasing, 'Таблица должна быть отсортирована по sum_rub по убыванию.'
 assert 'amount' in df.columns and 'client_id' in df.columns, 'Исходный df не должен меняться.'
+# include-check: ch02_table.py
+_ref = _pd.read_csv('orders_3m.csv').set_index('order_id')
+_check_table(df.set_index('order_id'), _ref, 'исходная df')
+_check_table(e.set_index('order_id'), _ref.drop(columns=['channel', 'client_id']).rename(columns={'amount': 'sum_rub'}), 'export')
 ```
 
 ### hint

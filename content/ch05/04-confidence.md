@@ -426,7 +426,8 @@ g = o.groupby('courier')['late'].agg(['sum', 'size'])
 c = need('ci', _pd.DataFrame)
 if 'courier' in c.columns:
     c = c.set_index('courier')
-assert list(c.columns) == ['n', 'late', 'lo', 'hi'], f'Столбцы: {list(c.columns)}.'
+assert c.columns.is_unique and set(c.columns) == {'n', 'late', 'lo', 'hi'}, f'Нужны столбцы n, late, lo, hi, в любом порядке. Сейчас: {list(c.columns)}.'
+assert c.index.is_unique and set(c.index) == set(g.index), 'Соберите по одной строке для каждого типа курьера из столбца courier. Проверьте пропущенные и повторяющиеся типы.'
 for k, r in g.iterrows():
     lo, hi = _pc(r['sum'], r['size'], method='wilson')
     assert c.loc[k, 'n'] == r['size'] and close(c.loc[k, 'late'], round(r['sum'] / r['size'], 3)), f'{k}: n или late не совпадают.'
@@ -697,7 +698,7 @@ zero_inside = bool(lo <= 0 <= hi)
 
 ## task: coverage-small | Когда 95 % — не 95 % | star
 
-Проверьте, сколько на самом деле накрывает 95 %-й t-интервал на **маленьких** выборках из скошенных данных. «Совокупность» — все времена доставки 1–299 минут. Сделайте 4 000 выборок по 8 доставок (`rng = np.random.default_rng(13)`), для каждой постройте t-интервал и сохраните в `coverage` долю интервалов, накрывших настоящее среднее совокупности (3 знака).
+Проверьте, сколько на самом деле накрывает 95 %-й t-интервал на **маленьких** выборках из скошенных данных. «Совокупность» — все времена доставки 1–299 минут. Сделайте 4 000 выборок по 8 доставок (`rng = np.random.default_rng(13)`), для каждой постройте t-интервал и сохраните в `coverage` долю интервалов, накрывших настоящее среднее совокупности (3 знака). Берите с возвращением времена в порядке строк CSV. Один вызов `rng.choice(t, size=(4000, 8))` даёт те же выборки, что 4 000 последовательных вызовов по 8 значений. Чтобы проверить интервалы по отдельности, сохраните в `covered` список или массив из 4 000 признаков попадания в порядке выборок. Если сохранена только доля, проверка повторит программу на другой совокупности с той же схемой CSV.
 
 ### starter
 ```python
@@ -713,11 +714,30 @@ rng = np.random.default_rng(13)
 
 ### check
 ```python
-c = need('coverage')
-if 0.905 <= c < 0.92:
-    raise AssertionError(f'coverage = {c}. Похоже, σ выборки посчитана с делением на n: s.std() у массива numpy — ddof=0. Нужно s.std(ddof=1).')
-assert 0.92 <= c <= 0.94, f'coverage = {c} — для 8 наблюдений из скошенных данных ожидается около 0.93.'
-assert 't.interval' in _code or 't.ppf' in _code, 'Стройте именно t-интервал.'
+# include-check: ch02_csv_replay.py
+import numpy as _np
+import pandas as _pd
+from scipy.stats import t as _student
+
+def _coverage_flags(frame, ddof=1):
+    times = frame.loc[frame.actual_min.between(1, 299), 'actual_min'].to_numpy()
+    draws = _np.random.default_rng(13).choice(times, size=(4000, 8))
+    radius = _student.ppf(.975, 7) * draws.std(axis=1, ddof=ddof) / _np.sqrt(8)
+    return _np.abs(draws.mean(axis=1) - times.mean()) <= radius
+
+_frame = _pd.read_csv('deliveries.csv')
+_flags = _coverage_flags(_frame)
+_result = need('coverage')
+if close(_result, round(_coverage_flags(_frame, ddof=0).mean(), 3)):
+    raise AssertionError('Для выборочного SD нужно деление на n − 1: s.std(ddof=1).')
+assert close(_result, round(_flags.mean(), 3)), 'Посчитайте долю попаданий истинного среднего по всем 4 000 интервалам и округлите до трёх знаков.'
+if 'covered' in globals():
+    assert _np.array_equal(need('covered'), _flags), 'В covered сохраните все 4 000 признаков попадания: lo <= mu <= hi, в порядке выборок.'
+else:
+    _other = _frame.copy()
+    _other['actual_min'] = _np.where(_np.arange(len(_other)) % 20 == 0, 180, 25)
+    _again = _replay_csv(_code, {'deliveries.csv': _other})
+    assert close(_again.get('coverage'), round(_coverage_flags(_other).mean(), 3)), 'Покрытие изменилось вместе с временами доставки. Пересчитайте выборки, интервалы и долю попаданий из CSV.'
 ```
 
 ### hint
@@ -735,12 +755,12 @@ d = pd.read_csv("deliveries.csv")
 t = d.loc[d["actual_min"].between(1, 299), "actual_min"].to_numpy()
 mu = t.mean()
 rng = np.random.default_rng(13)
-hits = 0
+covered = []
 for _ in range(4000):
     s = rng.choice(t, size=8)
     lo, hi = stats.t.interval(0.95, 7, loc=s.mean(), scale=s.std(ddof=1) / np.sqrt(8))
-    hits += lo <= mu <= hi
-coverage = round(hits / 4000, 3)
+    covered.append(lo <= mu <= hi)
+coverage = round(np.mean(covered), 3)
 ```
 
 ### explain

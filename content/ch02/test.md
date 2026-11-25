@@ -152,7 +152,7 @@ revisions: {c1: balanced-v3, c2: balanced-v3, c3: balanced-v3, c4: balanced-v3, 
 Запрос `SELECT COUNT(DISTINCT client_id) FROM df WHERE client_id NOT IN (SELECT client_id FROM df WHERE channel = 'доставка')` вернул 0, хотя гости без доставок точно есть. Почему?
 
 - [x] `NULL` в подзапросе меняет результат `NOT IN`
-  > `NOT IN` раскрывается в цепочку `<>` через `AND`, и одно «неизвестно» отбрасывает каждую строку. Лечится `AND client_id IS NOT NULL` в подзапросе или `NOT EXISTS`.
+  > Пусть список клиентов с доставкой — (7, NULL). Для клиента 7 проверка NOT IN даёт FALSE. Для клиента 8 сравнение с 7 истинно, а с NULL даёт UNKNOWN. WHERE сохраняет только TRUE, поэтому обе строки выпадают. Исключите NULL в подзапросе или используйте NOT EXISTS.
 - [ ] `COUNT(DISTINCT …)` несовместим с подзапросом
   > Работает: дело в содержимом списка, а не в агрегате.
 - [ ] Подзапрос допустим только в секции `FROM`

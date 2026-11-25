@@ -290,7 +290,7 @@ print(pd.concat([shop_rate, all_rate], axis=1, keys=["по обучающей", 
 
 ## task: dummies | Флаги курьера | warmup
 
-Закодируйте столбец `courier` флагами (0/1) и сохраните таблицу в `dm`. В `n_walk` сохраните число пеших доставок — сумму соответствующего флага.
+Закодируйте столбец `courier` флагами (0/1) и сохраните таблицу в `dm`. Одна строка соответствует исходной доставке. Столбцы можно назвать по типам курьеров или добавить префикс `courier_`. Подойдут числовые и логические флаги. В `n_walk` сохраните число пеших доставок — сумму соответствующего флага.
 
 ### starter
 ```python
@@ -306,11 +306,21 @@ import pandas as _pd
 d = _pd.read_csv('deliveries.csv')
 ok = d[d['actual_min'].between(1, 299)]
 dm = need('dm', _pd.DataFrame)
-want = ['courier_авто', 'courier_вело', 'courier_пеший']
-assert sorted(dm.columns) == want, f'Столбцы dm: {list(dm.columns)}, а ожидались флаги {want}. Кодируйте только столбец courier.'
+want = _pd.get_dummies(ok['courier'], dtype=int)
+if set(dm.columns) == {'courier_' + name for name in want.columns}:
+    dm = dm.rename(columns=lambda name: name.removeprefix('courier_'))
+assert dm.columns.is_unique and set(dm.columns) == set(want.columns), 'Создайте отдельный флаг для каждого типа курьера.'
 assert len(dm) == len(ok), f'В dm {len(dm)} строк, а доставок с временем 1–299 минут — {len(ok)}.'
-assert set(_pd.unique(dm.to_numpy().ravel())) <= {0, 1} and dm.to_numpy().dtype.kind in 'iu', 'Флаги должны быть числами 0/1 — не забыли dtype=int?'
-assert need('n_walk') == (ok['courier'] == 'пеший').sum(), f'n_walk = {need("n_walk")}. Сложите флаг courier_пеший.'
+if dm.index.is_unique and set(dm.index) == set(ok.index):
+    dm = dm.reindex(ok.index)
+else:
+    assert dm.index.equals(_pd.RangeIndex(len(ok))), 'Сохраните индекс доставок или исходный порядок строк при сбросе индекса.'
+    dm = dm.set_axis(ok.index)
+for name in want:
+    flag = dm[name]
+    assert flag.notna().all() and flag.isin([0, 1]).all(), f'Флаг «{name}» должен содержать только значения 0/1.'
+    assert flag.eq(want[name]).all(), f'Флаг «{name}» должен равняться 1 только в строках с этим типом курьера.'
+assert need('n_walk') == want['пеший'].sum(), 'Для n_walk сложите флаг пешего курьера.'
 ```
 
 ### hint
@@ -730,7 +740,7 @@ top = pd.Series(model.feature_importances_, index=X.columns).idxmax()
 
 Перед кодом представьте: есть один заказ в новой точке. По каким строкам вы вправе посчитать его признак? На этапе прогноза его исход ещё неизвестен: используйте только метки обучающей части.
 
-Разбейте `ok[["shop_id"]]` и `y` (0.25 / 42). Посчитайте долю опозданий по кофейням **только по обучающей части** — `shop_rate` (Series: индекс — `shop_id`). Добавьте в `X_train` и `X_test` столбец `shop_rate` с этой долей для кофейни строки. Сохраните исходный индекс строки: это ключ заказа; порядок строк можно менять. Если кофейни нет в train, используйте общую долю `y_train.mean()`, а не метки test. Код должен работать и при появлении такой кофейни.
+Разбейте `ok[["shop_id"]]` и `y` (0.25 / 42). Сохраните признаки в `X_train` и `X_test`, а метки с исходными индексами заказов — в `y_train` и `y_test`. Посчитайте долю опозданий по кофейням **только по обучающей части** — `shop_rate` (Series: индекс — `shop_id`). Добавьте в `X_train` и `X_test` столбец `shop_rate` с этой долей для кофейни строки. Сохраните исходный индекс строки: это ключ заказа; порядок строк можно менять. Если кофейни нет в train, используйте общую долю `y_train.mean()`, а не метки test. Код должен работать и при появлении такой кофейни.
 
 Для обучающей строки её собственная метка входит в среднее своей точки. Это отдельная утечка внутри train: честную оценку кодировщика получают внутри фолдов, вычисляя среднее только по обучающей части соответствующего фолда. В этом упражнении изучаем только границу train/test; высокое качество на самом train ещё ничего не доказывает.
 
@@ -859,15 +869,22 @@ def _ref(df, columns=None):
     X = _pd.get_dummies(df[['distance_km', 'items', 'promised_min', 'hour', 'courier', 'weather']], dtype=int)
     return X if columns is None else X.reindex(columns=columns, fill_value=0)
 prepare = need('prepare')
-d0 = d.copy()
+def _unchanged(_after, _before, _label):
+    try:
+        _pd.testing.assert_frame_equal(_after, _before, check_exact=True, check_index_type=True, check_column_type=True)
+    except AssertionError:
+        raise AssertionError(f'prepare изменила {_label}: сохраните значения, типы столбцов и индекс входной таблицы. Работайте с копией или через assign.') from None
+d0 = d.copy(deep=True)
 X = prepare(d)
 assert isinstance(X, _pd.DataFrame), 'prepare должна возвращать DataFrame.'
-assert list(d.columns) == list(d0.columns), 'prepare изменила исходную таблицу — работайте с копией или через assign.'
+_unchanged(d, d0, 'обучающую таблицу')
 w = _ref(d)
 assert list(X.columns) == list(w.columns), f'Столбцы prepare(d): {list(X.columns)}, а ожидались {list(w.columns)}.'
 assert (X.to_numpy() == w.to_numpy()).all(), 'Столбцы верные, но значения отличаются — проверьте hour и dtype=int.'
 new = _pd.DataFrame({'delivery_id': ['N1', 'N2'], 'created': _pd.to_datetime(['2026-12-01 08:15', '2026-12-01 19:40']), 'shop_id': ['EKB-1', 'PRM-1'], 'courier': ['самокат', 'пеший'], 'distance_km': [2.0, 1.1], 'weather': ['снег', 'туман'], 'items': [3, 1], 'amount': [900, 400], 'promised_min': [30, 30]})
+_new0 = new.copy(deep=True)
 Xn = prepare(new, columns=w.columns)
+_unchanged(new, _new0, 'таблицу новых заказов')
 wn = _ref(new, w.columns)
 assert list(Xn.columns) == list(wn.columns), 'prepare(new, columns=...) должна вернуть ровно столбцы обучения в том же порядке.'
 assert (Xn.to_numpy() == wn.to_numpy()).all(), f'Для новых заказов значения отличаются от ожидаемых. Сейчас:\n{Xn}'

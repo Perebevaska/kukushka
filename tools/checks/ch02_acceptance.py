@@ -58,6 +58,7 @@ df = pd.read_csv('orders_3m.csv')
 wide = pd.crosstab(df.shop_id, df.channel, values=df.amount, aggfunc='sum')
 wide_shape = wide.shape''')
             probe('09-project', 'verdicts', expected=True)
+            probe('09-project', 'verdicts', """verdicts['H2'] = verdict(shops['seats'].idxmax() == shops['revenue'].idxmax())""")
         finally:
             os.chdir(previous)
         # Шаблон первой ячейки выполняется и без sklearn; три CSV читаются из data/.

@@ -279,7 +279,8 @@ import pandas as _pd
 df = _pd.read_csv('orders_3m.csv', parse_dates=['datetime'])
 w = df.set_index('datetime').resample('D')['amount'].sum().resample('W').sum()
 got = need('weekly', _pd.Series)
-assert len(got) == len(w) and [int(x) for x in got] == [int(x) for x in w], 'weekly — сумма по неделям: daily.resample("W").sum().'
+assert got.index.is_unique and set(got.index) == set(w.index), 'В индексе weekly нужны даты воскресений каждой недели выгрузки.'
+assert (got.reindex(w.index) == w).all(), 'Сложите дневную выручку внутри каждой недели и сохраните сумму в рублях.'
 assert need('n_weeks') == len(w), f'n_weeks = {need("n_weeks")}.'
 ```
 
@@ -384,8 +385,8 @@ df = _pd.read_csv('orders_3m.csv', parse_dates=['datetime'])
 daily = df.set_index('datetime').resample('D')['amount'].sum()
 m = daily.groupby(daily.index.dayofweek).mean()
 got = need('by_dow', _pd.Series)
-assert len(got) == 7, 'by_dow — 7 значений, по дню недели.'
-assert all(close(a, b) for a, b in zip(got.values, m.values)), 'by_dow — среднее дневной выручки, а не сумма.'
+assert got.index.is_unique and set(got.index) == set(m.index), 'Индекс by_dow — номера дней от 0 до 6, по одной строке на день недели.'
+assert all(close(a, b) for a, b in zip(got.reindex(m.index), m)), 'by_dow — средняя дневная выручка для каждого номера дня недели.'
 assert need('best_dow') == m.idxmax(), f'best_dow = {need("best_dow")}.'
 assert close(need('ratio'), round(m.max() / m.min(), 2)), f'ratio = {need("ratio")}.'
 ```
@@ -432,10 +433,14 @@ labels = [t.get_text() for t in ax.get_legend().get_texts()] if ax.get_legend() 
 assert sorted(labels) == sorted(['по дням', '7 дней']), f'Легенда: {labels}.'
 gray = [l for l in ax.lines if _hex(l.get_color()) == _hex('lightgray')]
 assert gray and gray[0].get_label() == 'по дням', 'Дневная линия — светло-серая (color="lightgray").'
-import math
-other = [l for l in ax.lines if l is not gray[0]][0]
-ys = list(other.get_ydata())
-assert sum(1 for v in ys if isinstance(v, float) and math.isnan(v)) == 6, 'Вторая линия — rolling(7).mean().'
+# include-check: ch04_time_lines.py
+import pandas as _pd
+_orders = _pd.read_csv('orders_3m.csv', parse_dates=['datetime'])
+_daily = _orders.set_index('datetime').resample('D')['amount'].sum()
+_check_time_line(gray[0], _daily)
+other = next(line for line in ax.lines if line is not gray[0])
+assert other.get_label() == '7 дней', 'Подпишите сглаженную линию «7 дней».'
+_check_time_line(other, _daily.rolling(7).mean())
 ```
 
 ### hint
@@ -530,9 +535,13 @@ days = s.resample('W')['late'].apply(lambda x: x.index.normalize().nunique())
 want = (share[days == 7] * 100).round(1)
 got = need('weekly_late', _pd.Series)
 assert len(got) == len(want), f'Недель {len(got)}, а полных недель {len(want)}. Неполные — первая и последняя.'
-assert all(close(a, b) for a, b in zip(got.values, want.values)), 'Значения не совпадают: доля опозданий в процентах, 1 знак.'
+assert got.index.is_unique and set(got.index) == set(want.index), 'В индексе weekly_late нужны даты воскресений для недель с семью днями доставок.'
+assert all(close(a, b) for a, b in zip(got.reindex(want.index), want)), 'Для каждой недели найдите долю опозданий среди её доставок в процентах, 1 знак.'
+# include-check: ch04_time_lines.py
 ax = ax_of()
-assert ax.lines and len(ax.lines[0].get_ydata()) == len(want), 'Нарисуйте weekly_late линией.'
+assert ax.lines, 'Нарисуйте weekly_late линией с точками.'
+_check_time_line(ax.lines[0], want)
+assert ax.lines[0].get_marker() not in (None, '', 'None', ' '), 'Добавьте отметку каждой недели, например marker="o".'
 ```
 
 ### hint

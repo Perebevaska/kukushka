@@ -320,7 +320,7 @@ duckdb.sql("""
 - `NTILE(4) OVER (ORDER BY spent DESC, client_id)` — `client_id` вторым ключом нужен, чтобы гости с одинаковой суммой не перескакивали между группами от запуска к запуску.
 - Внешний запрос сворачивает четверти и считает долю каждой — уже знакомым приёмом `SUM(SUM(...)) OVER ()`.
 
-Как читать результат: 260 гостей с картой делятся ровно по 65. Верхняя четверть (тратили от 2158 ₽ за три месяца) даёт 41.5 % выручки гостей с картой, нижняя — 10.3 %. Значит, программу удержания разумно начинать с первой четверти: потеря одного такого гостя стоит как потеря четырёх из нижней (177 659 ₽ против 43 928 ₽ на 65 гостей).
+Как читать результат: 260 гостей с картой делятся ровно по 65. Верхняя четверть (тратили от 2158 ₽ за три месяца) даёт 41.5 % выручки гостей с картой, нижняя — 10.3 %. За эти три месяца гостю верхней четверти в среднем соответствует примерно вчетверо больше выручки: 177 659 ₽ против 43 928 ₽ на 65 гостей в каждой группе. Чтобы выбрать аудиторию программы удержания, нужны также риск ухода, ожидаемый эффект и стоимость предложения.
 
 ::: deep NTILE и pd.qcut — не одно и то же
 `NTILE` делит **строки** на равные по численности группы. `pd.qcut(spent, 4)` делит по **значениям** — по квантилям. При ничьих на границе `qcut` положит равных гостей в одну группу, и группы выйдут неравными, а `NTILE` разведёт их по разным группам по второму ключу.
@@ -544,8 +544,11 @@ _w = (_d.groupby('client_id').size() >= 2).sum()
 b = need('numbered', _pd.DataFrame)
 assert list(b.columns) == ['client_id', 'datetime', 'n'], f'Столбцы: {list(b.columns)}, а нужны client_id, datetime, n.'
 assert len(b) == len(_d), f'Строк {len(b)}, а заказов с картой {len(_d)}. Нумерация не должна ни сворачивать, ни терять строки.'
-_m = b.merge(_d.assign(_k=_d.sort_values('datetime').groupby('client_id').cumcount() + 1)[['client_id', 'datetime', '_k']], on=['client_id', 'datetime'])
-assert (_m['n'] == _m['_k']).all(), 'Номера не совпадают с порядком заказов. Внутри OVER нужны PARTITION BY client_id и ORDER BY datetime.'
+_want = _d.sort_values(['client_id', 'datetime']).copy()
+_want['n'] = _want.groupby('client_id').cumcount() + 1
+_actual = b.assign(datetime=_pd.to_datetime(b['datetime'])).sort_values(['client_id', 'datetime', 'n'])
+assert list(_actual.itertuples(index=False, name=None)) == list(_want[['client_id', 'datetime', 'n']].itertuples(index=False, name=None)), 'Каждая отметка времени должна остаться у своего гостя с верным номером заказа.'
+
 assert int(need('second_orders')) == _w, f'second_orders = {need("second_orders")}, а гостей со вторым заказом {_w}.'
 ```
 
@@ -595,6 +598,7 @@ assert len(b) != 12 or len(_w) == 12, 'Строк ровно 12 — по две 
 assert len(b) == len(_w), f'Строк {len(b)}, а нужно {len(_w)}. Проверьте функцию ранга: при ничьей на втором месте в список должны попасть оба напитка.'
 assert b['drink'].tolist() == _w['drink'].tolist() and [int(x) for x in b['place']] == _w['place'].tolist(), 'Напитки или места не совпадают. Порядок: shop_id, place, drink.'
 assert 'QUALIFY' in _code.upper() or 'WITH' in _code.upper() or _code.upper().count('SELECT') >= 2, 'Отберите места в SQL: QUALIFY или внешний запрос над CTE.'
+assert b['shop_id'].tolist() == _w['shop_id'].tolist() and b['n'].tolist() == _w['n'].tolist(), 'Для каждого напитка нужны исходная кофейня и число его заказов.'
 ```
 
 ### hint
@@ -661,6 +665,7 @@ assert [int(x) for x in b['guests']] == _w['size'].tolist(), f'Гостей по
 assert all(abs(float(a) - y) < 1e-6 for a, y in zip(b['revenue'], _w['sum'])), 'Выручка четвертей не совпадает. Проверьте порядок внутри NTILE: по убыванию суммы, потом client_id.'
 assert all(abs(float(a) - y) < 0.051 for a, y in zip(b['pct'], _p)), 'pct не совпадает: доля от суммы всех четвертей, в процентах.'
 assert abs(float(need('top_pct')) - _p.iloc[0]) < 0.051, f'top_pct = {need("top_pct")}, а нужна доля первой четверти.'
+assert b['quartile'].tolist() == list(_w.index), 'quartile — номера четвертей от 1 до 4 в порядке убывания трат.'
 ```
 
 ### hint
@@ -822,6 +827,10 @@ assert b['next_day'].notna().all(), 'В gaps есть строки без сле
 assert len(b) == len(_d), f'Строк {len(b)}, а пар «заказ → следующий заказ» {len(_d)}. Окно: PARTITION BY client_id ORDER BY datetime.'
 assert abs(float(need('avg_gap')) - round(_g.mean(), 1)) < 0.051, f'avg_gap = {need("avg_gap")}. Считайте дни между датами, а не между отметками времени.'
 assert abs(float(need('median_gap')) - _g.median()) < 1e-6, f'median_gap = {need("median_gap")}, а медиана другая.'
+from collections import Counter as _Counter
+_actual = zip(b['client_id'], _pd.to_datetime(b['day']).dt.date, _pd.to_datetime(b['next_day']).dt.date, b['days'])
+_expected = zip(_d['client_id'], _d['day'].dt.date, _d['nxt'].dt.date, _g)
+assert _Counter(_actual) == _Counter(_expected), 'Проверьте каждый переход между заказами: тот же гость, дата заказа, дата следующего заказа и разница календарных дат.'
 ```
 
 ### hint

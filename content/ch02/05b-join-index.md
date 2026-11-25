@@ -368,7 +368,10 @@ assert _got['PRM-1'] == _want['PRM-1'], f'У PRM-1 выручка {_got["PRM-1"]
 for _k, _v in _want.items():
     assert _got[_k] == _v, f'У {_k} выручка {_got[_k]}, а должна быть {_v}.'
 assert _got['EKB-1'] == 0, f'У EKB-1 выручка {_got["EKB-1"]}, а заказов нет — нужен 0.'
-assert 'tolist' not in _code and '.values' not in _code, 'Список значений ложится по позициям, а не по кофейням. Найдите пару по коду: map.'
+# include-check: ch02_csv_replay.py
+_ref = _pd.read_csv('shops.csv')
+_other = _replay_csv(_code, {'orders_3m.csv': _d, 'shops.csv': _ref.iloc[::-1]})['shops']
+assert _other.set_index('shop_id')['revenue'].to_dict() == _got, 'После перестановки строк справочника сумма должна остаться у того же shop_id.'
 ```
 
 ### hint
@@ -415,11 +418,15 @@ r = need('report', _pd.DataFrame)
 assert len(r) == 7, f'В report {len(r)} строк, а кофеен в справочнике 7. Справочник — слева.'
 assert {'city', 'seats', 'revenue', 'guests'} <= set(r.columns), f'Столбцы report: {list(r.columns)}. Нужны столбцы справочника и revenue, guests.'
 _d = _pd.read_csv('orders_3m.csv')
-_g = _d.groupby('shop_id')['client_id'].nunique().to_dict()
-_row = r[r['shop_id'] == 'KZN-1'] if 'shop_id' in r.columns else r.loc[['KZN-1']]
-assert int(_row['guests'].iloc[0]) == _g['KZN-1'], f'guests у KZN-1 — {_row["guests"].iloc[0]}, а нужно {_g["KZN-1"]}: разные гости — nunique.'
-assert int(_row['revenue'].iloc[0]) == 181365, f'revenue у KZN-1 — {_row["revenue"].iloc[0]}.'
-assert need('n_empty') == 1, f'n_empty = {need("n_empty")}. Посчитайте пустые значения revenue в report.'
+# include-check: ch02_table.py
+_stats = _d.groupby('shop_id').agg(revenue=('amount', 'sum'), guests=('client_id', 'nunique'))
+_check_table(need('stats'), _stats, 'stats')
+_shops = _pd.read_csv('shops.csv').set_index('shop_id')
+_want = _shops.join(_stats)
+_by_shop = r.set_index('shop_id') if 'shop_id' in r.columns else r
+assert set(_want.columns) <= set(_by_shop.columns), 'В отчёте сохраните исходные поля справочника и оба показателя.'
+_check_table(_by_shop[_want.columns], _want, 'report')
+assert need('n_empty') == _want['revenue'].isna().sum(), 'n_empty — число кофеен без выручки в выгрузке.'
 assert calls('join'), 'Соедините таблицы методом join.'
 ```
 
@@ -471,11 +478,12 @@ assert len(f) == 5, f'В full {len(f)} строк, а в visits 5. Нужен LE
 assert 'bonus' in f.columns and 'visits' in f.columns, f'Столбцы full: {list(f.columns)}.'
 _b = f['bonus'].tolist()
 assert sum(_pd.notna(x) for x in _b) > 0, 'Ни один бонус не нашёлся. Ключи сравнимы по типу, но записаны по-разному: «0101» и «101». Добавьте ведущие нули (zfill) или приведите обе стороны к числу.'
-_want = [150, 0, None, 300, None]
-for _i, (_g, _w) in enumerate(zip(_b, _want)):
-    assert (_w is None and _pd.isna(_g)) or (_w is not None and _g == _w), f'Строка {_i}: бонус {_g}, а нужно {"NaN" if _w is None else _w}. Проверьте, что строки full идут в порядке visits.'
+_actual = f.assign(guest=_pd.to_numeric(f['guest'])).set_index('guest')
+_want = _pd.DataFrame({'visits': [5, 2, 7, 1, 3], 'bonus': [150, 0, None, 300, None]}, index=[101, 102, 103, 104, 105])
+# include-check: ch02_table.py
+_check_table(_actual[['visits', 'bonus']], _want, 'full')
 assert need('matched') == 3, f'matched = {need("matched")}. Посчитайте непустые бонусы в full.'
-assert 'validate' in _code and 'one_to_one' in _code, 'Добавьте в merge проверку validate="one_to_one".'
+assert 'validate' in _code and ('one_to_one' in _code or '1:1' in _code), 'Добавьте в merge проверку validate="one_to_one" (сокращённо "1:1").'
 ```
 
 ### hint
@@ -592,6 +600,9 @@ a = need('all3', _pd.DataFrame)
 assert len(a) == len(df), f'В all3 {len(a)} строк, а должно быть {len(df)}.'
 assert list(a.index) == list(range(len(a))), 'Нумерация строк должна быть новой: ignore_index=True.'
 assert need('same') is True or need('same') == True, 'same должно быть True.'
+# include-check: ch02_table.py
+_src = _pd.read_csv('orders_3m.csv').set_index('order_id')
+_check_table(a.set_index('order_id'), _src, 'all3')
 ```
 
 ### hint

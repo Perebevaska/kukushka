@@ -57,6 +57,8 @@ def merge(a: dict, b: dict) -> dict:
             newer['monthlyReportAccepted'] = True
         if x.get('qualityReportAccepted') or y.get('qualityReportAccepted'):
             newer['qualityReportAccepted'] = True
+        if x.get('acceptedRevision') or y.get('acceptedRevision'):
+            newer['acceptedRevision'] = max(x.get('acceptedRevision', 0), y.get('acceptedRevision', 0))
         out['tasks'][key] = newer
     for m in MAPS:   # словари «ключ → {…, t}»
         out[m] = {}

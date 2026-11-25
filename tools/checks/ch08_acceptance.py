@@ -11,11 +11,11 @@ with Chapter('ch08') as c:
     c.probe('04b-segments','report-text', 'report_metrics["n"],report_metrics["deals"]=report_metrics["deals"],report_metrics["n"]')
     c.probe('07-final-project','fp-portrait', 'rest["city"]="Неверный город"')
     source=c.tasks['07-final-project','fp-money']['solution']
-    c.probe('07-final-project','fp-money', code=replaced(source, 'best_t = supported.loc[supported["margin"].idxmax(), "threshold"]', 'best_t = 0.10'),expected=True)
+    c.probe('07-final-project','fp-money', code=replaced(source, 'best_t = None if supported.empty else float(supported.loc[supported["margin"].idxmax(), "threshold"])', 'best_t = 0.10'),expected=True)
     source=c.tasks['07-final-project','fp-honest']['solution']
-    c.probe('07-final-project','fp-honest', code=replaced(source, 'best_t = 0.08', 'best_t = 0.10'),expected=True)
+    c.probe('07-final-project','fp-honest', code=replaced(source, 'best_t = None if supported.empty else float(supported.loc[supported["margin"].idxmax(), "threshold"])', 'best_t = 0.10'),expected=True)
     source=c.tasks['07-final-project','fp-portrait']['solution']
-    c.probe('07-final-project','fp-portrait', code=replaced(source, 'best_t = 0.08', 'best_t = 0.10'),expected=True)
+    c.probe('07-final-project','fp-portrait', code=replaced(source, 'best_t = None if supported.empty else float(supported.loc[supported["margin"].idxmax(), "threshold"])', 'best_t = 0.10'),expected=True)
     c.probe('06-project','decision',expected=True)
     source=c.tasks['06-project','decision']['solution']
     c.probe('06-project','decision',code=source.replace('ok["mean"].idxmax()', 'risk["mean"].idxmax()'))

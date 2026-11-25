@@ -279,7 +279,7 @@ print(confusion_matrix(y_test, pred, normalize="true").round(3))
 
 {{practice: shares, missed-who}}
 
-## Разберём вместе: одинаковая accuracy — разные деньги
+## Разберём вместе: почему более точная модель может обойтись дороже
 
 Возьмём 100 гостей, из них 10 уходящих, и две модели.
 
@@ -440,7 +440,7 @@ _a, _b, _c, _e = _tts(_X, _y, test_size=0.25, random_state=42, stratify=_y)
 _ct = round(_e.mean(), 3)
 assert close(need('churn_test'), _ct), f'churn_test = {need("churn_test")}, а нужно {_ct} — среднее y_test.'
 assert close(need('acc_dummy'), round(1 - _e.mean(), 3)), f'acc_dummy = {need("acc_dummy")}, а нужно {round(1 - _e.mean(), 3)}. Это score базовой модели на X_test, y_test.'
-assert int(need('found')) == 0, f'found = {need("found")}. Посмотрите на TP в матрице ошибок базовой модели: сколько гостей она назвала уходящими?'
+assert need('found') == 0, f'found = {need("found")}. Посмотрите на TP в матрице ошибок базовой модели: сколько гостей она назвала уходящими?'
 ```
 
 ### hint

@@ -1,5 +1,5 @@
 """Repeat a CSV exercise in a temporary folder, preserving learner files."""
-def _replay_csv(_source, _tables):
+def _replay_csv(_source, _tables, **_inputs):
     import os as _os
     import tempfile as _tempfile
 
@@ -9,7 +9,7 @@ def _replay_csv(_source, _tables):
             _frame.to_csv(_os.path.join(_folder, _name), index=False)
         try:
             _os.chdir(_folder)
-            _result = {'__name__': '__main__'}
+            _result = dict(_inputs, __name__='__main__')
             exec(compile(_source, '<ваш код>', 'exec'), _result)
             return _result
         except Exception as _error:

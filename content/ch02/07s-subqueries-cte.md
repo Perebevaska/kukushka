@@ -146,7 +146,7 @@ duckdb.sql("""
 - `avg_shop AS (…)` — второй шаг идёт через запятую и читает `daily`, как обычную таблицу. Слово `WITH` пишется один раз.
 - Основной `SELECT` соединяет дни со средними и считает два числа: всего дней и «хороших» дней. `COUNT(*) FILTER (WHERE …)` считает только строки, где условие верно, — это короче, чем `SUM(CASE WHEN … THEN 1 ELSE 0 END)`.
 
-Как читать результат: средняя дневная выручка у кофеен разная — от 833 ₽ в Уфе до 2046 ₽ на PRM-1, поэтому сравнивать дни с общей средней по сети было бы нечестно. Своё среднее каждая кофейня перекрывает в 40–49 % дней (у UFA-1 — 35 из 87, у TMN-1 — 44 из 89), то есть меньше чем в половине. Это нормально: несколько очень удачных дней поднимают среднее, и большинство дней оказывается ниже него.
+Как читать результат: средняя выручка за день с заказами у кофеен разная — от 833 ₽ в Уфе до 2046 ₽ на PRM-1, поэтому сравнивать дни с общей средней по сети было бы нечестно. Своё среднее каждая кофейня перекрывает в 40–49 % дней (у UFA-1 — 35 из 87, у TMN-1 — 44 из 89), то есть меньше чем в половине. Это нормально: несколько очень удачных дней поднимают среднее, и большинство дней оказывается ниже него.
 
 ::: note pandas делает то же переменными
 CTE в pandas — это просто промежуточные переменные: `daily = df.groupby(...)`, затем `avg_shop = daily.groupby(...)`, затем `merge`. Логика та же: шаг — имя — следующий шаг.
@@ -161,7 +161,7 @@ CTE в pandas — это просто промежуточные перемен�
 Почему `NOT IN` ломается из-за одного `NULL`: база раскрывает `x NOT IN (a, b, NULL)` в цепочку `x <> a AND x <> b AND x <> NULL`. Сравнение с `NULL` даёт не «ложь», а «неизвестно». Цепочка `AND`, в которой есть «неизвестно» и нет ни одной «лжи», тоже даёт «неизвестно», а `WHERE` пропускает только «истину».
 
 ::: figure not-in-null
-Гость C1000 доставку не заказывал. Сравнения с C1002 и C1003 дают «истину», а сравнение с `NULL` — «неизвестно». Поэтому вся цепочка — «неизвестно», и строка отброшена. Так у каждого гостя, отсюда 0. Без `NULL` в списке цепочка — «истина»: 110 гостей из 260.
+Гость C1000 доставку не заказывал. Сравнения с C1002 и C1003 дают «истину», а сравнение с `NULL` — «неизвестно». Поэтому вся цепочка — «неизвестно», и строка отброшена. У гостя, заказавшего доставку, одно из сравнений даёт «ложь», у остальных результат «неизвестно». Ни одна строка не проходит WHERE. Без `NULL` в списке цепочка — «истина»: 110 гостей из 260.
 :::
 
 Убедитесь сами, как `NULL` ломает `NOT IN`:
@@ -392,7 +392,10 @@ df = pd.read_csv("orders_3m.csv")
 import pandas as _pd
 _d = _pd.read_csv('orders_3m.csv')
 want = int((_d['amount'] < _d['amount'].mean()).sum())
-assert '339' not in _code and '340' not in _code, 'Средний чек вписан числом — пусть его посчитает подзапрос (SELECT AVG(amount) FROM df).'
+# include-check: ch02_csv_replay.py
+_new = _d.iloc[:5].copy()
+_new['amount'] = [50, 100, 150, 200, 500]
+assert _replay_csv(_code, {'orders_3m.csv': _new}).get('cheap') == (_new['amount'] < _new['amount'].mean()).sum(), 'Пересчитайте средний чек по таблице: при других суммах меняются и среднее, и число заказов ниже среднего.'
 assert _code.upper().count('SELECT') >= 2, 'Нужен подзапрос: WHERE amount < (SELECT AVG(amount) FROM df).'
 assert int(need('cheap')) == want, f'cheap = {need("cheap")}, а нужно другое число. Сравнение строгое: amount < среднего.'
 ```
@@ -437,7 +440,12 @@ _d = _pd.read_csv('orders_3m.csv'); _s = _pd.read_csv('shops.csv')
 _k = _d[_d['shop_id'].isin(_s.loc[_s['city'] == 'Казань', 'shop_id'])]
 want = int((_k['amount'] > _d['amount'].mean()).sum())
 got = need('big_kzn')
-assert 'KZN-' not in _code, 'Номера кофеен вписаны руками — возьмите их из shops подзапросом: shop_id IN (SELECT shop_id FROM shops WHERE ...).'
+# include-check: ch02_csv_replay.py
+_changed = _s.copy()
+_changed.loc[_changed.city == 'Казань', 'city'] = 'Пермь'
+_changed.loc[_changed.shop_id == 'UFA-1', 'city'] = 'Казань'
+_new_want = ((_d['amount'] > _d['amount'].mean()) & (_d['shop_id'] == 'UFA-1')).sum()
+assert _replay_csv(_code, {'orders_3m.csv': _d, 'shops.csv': _changed}).get('big_kzn') == _new_want, 'При смене города в справочнике пересчитайте выборку кофеен по shops.city.'
 assert 'IN' in _code.upper() and _code.upper().count('SELECT') >= 3, 'Нужны два подзапроса: IN (SELECT …) для кофеен и (SELECT AVG …) для среднего чека.'
 assert int(got) == want, f'big_kzn = {got}, а нужно другое число. Средний чек — по всей сети (без фильтра по городу), сравнение строгое: amount > среднего.'
 ```
@@ -591,7 +599,7 @@ city_daily = duckdb.sql("""
 
 ## task: window | Лучший день каждой кофейни | plus
 
-С помощью оконной функции найдите для каждой кофейни день с максимальной выручкой. Результат `best_days` — DataFrame со столбцами `shop_id`, `day`, `revenue`, по одной строке на кофейню, отсортированный по `shop_id`.
+С помощью оконной функции найдите для каждой кофейни день с максимальной выручкой. Результат `best_days` — DataFrame со столбцами `shop_id`, `day`, `revenue`, по одной строке на кофейню, отсортированный по `shop_id`. Если максимум разделили несколько дней, подойдёт любой из них.
 
 ### starter
 ```python
@@ -610,7 +618,10 @@ want = daily.groupby(level=0).max()
 b = need('best_days', _pd.DataFrame)
 assert list(b.columns) == ['shop_id', 'day', 'revenue'], f'Столбцы: {list(b.columns)}.'
 assert b['shop_id'].tolist() == list(want.index), 'Должно быть по одной строке на кофейню, по порядку shop_id.'
-assert all(abs(float(x) - float(y)) < 1e-6 for x, y in zip(b['revenue'], want.values)), 'Выручка лучших дней не совпадает.'
+assert all(close(x, y) for x, y in zip(b['revenue'], want)), 'Выручка лучших дней не совпадает.'
+for _shop, _day, _revenue in b.itertuples(index=False, name=None):
+    _key = (_shop, _pd.Timestamp(_day).date())
+    assert _key in daily.index and close(daily.loc[_key], _revenue), f'{_shop}: в день {_day} выручка не равна максимуму этой кофейни.'
 ```
 
 ### hint

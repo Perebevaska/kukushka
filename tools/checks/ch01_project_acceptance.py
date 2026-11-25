@@ -5,7 +5,6 @@
 """
 from contextlib import chdir
 from pathlib import Path
-import sys
 from tempfile import TemporaryDirectory
 
 from acceptance_runner import Chapter, ROOT
@@ -26,6 +25,8 @@ def main():
         def probe(name, task, code=None, expected=True, data=original):
             nonlocal total
             item = tasks[task]
+            if code is not None:
+                assert code != item['solution'], f'{name}: проба повторяет эталон без изменений'
             with TemporaryDirectory() as directory, chdir(directory):
                 Path('orders.csv').write_bytes(data)
                 result = harness.run(code or item['solution'], item['check'], item.get('setup'), False)
@@ -97,8 +98,8 @@ def build_report(orders):
             '        period = row["date"][:7]',
             '        if row["order_id"] in seen_before_cleaning:\n            continue\n        seen_before_cleaning.add(row["order_id"])\n        period = row["date"][:7]')
         probe('file-dedupe-before-cleaning', 'file', preclean, False)
-        own_file = file.replace('f"- Конфликт {order_id}: учтена первая читаемая запись', 'f"- Спорный заказ {order_id}: взята первая корректная строка')
-        own_file = own_file.replace('другая запись', 'вторая запись').replace('Запросить первичный чек.', 'Сверить по первичному документу.')
+        own_file = file.replace('Конфликт {order_id}: учтена первая сумма', 'Спорный заказ {order_id}: взята первая корректная строка')
+        own_file = own_file.replace('Другая сумма', 'Вторая запись').replace('Запросить первичный чек.', 'Сверить по первичному документу.')
         own_file = own_file.replace('Полная выручка неизвестна:', 'Полную выручку определить нельзя:')
         own_file = own_file.replace('Точных повторов:', 'Точных дублей:').replace('Конфликтующих строк:', 'Конфликтов:')
         probe('file-own-notes-and-phrases', 'file', own_file)
@@ -113,35 +114,84 @@ def build_report(orders):
         # These omissions remain visible to the recipient, not a keyword detector.
         for name, old, new in [
             ('primary-action-left-to-human', 'Запросить первичный чек.', 'Нужна кассовая квитанция.'),
-            ('order-left-to-human', 'Изменение порядка записей меняет выбранные поля;', 'При перестановке поменяется выбор;'),
+            ('order-left-to-human', 'При перестановке строк выручка', 'При выборе второй записи итог'),
             ('unknown-total-left-to-human', 'Полная выручка неизвестна:', 'Истинная сумма пока неизвестна:'),
         ]:
             probe(f'file-{name}', 'file', file.replace(old, new))
         # Applied alternative: different prose and reversed sentences, thousands spaces.
-        alternative = file.replace(
-            'f"- Конфликт {order_id}: учтена первая читаемая запись {first[\'amount\']} ₽; "\n                f"другая запись {row[\'amount\']} ₽ (отличаются {changed}). "',
-            'f"- {order_id}: другая сумма {row[\'amount\']} ₽. "\n                f"Приняли первый чек {first[\'amount\']} ₽ (изменены {changed}). "')
+        chosen = "{first['amount']}"
+        other = "{row['amount']}"
+
+        def with_note(phrase):
+            labels = (f'f"- Конфликт {{order_id}}: учтена первая сумма {chosen} ₽.",\n'
+                      f'                f"Другая сумма {other} ₽.",')
+            assert labels in file
+            return file.replace(labels, f'f"- Конфликт {{order_id}}: {phrase}",')
+
+        alternative = with_note(f'Другая сумма {other} ₽. Приняли первый чек {chosen} ₽.')
         alternative = alternative.replace('Запросить первичный чек.', 'Нужна кассовая квитанция.')
         alternative = alternative.replace('Полная выручка неизвестна:', 'Истинная сумма пока неизвестна:')
         alternative += '\nfrom pathlib import Path\np = Path("report.md")\np.write_text(p.read_text().replace("1250 ₽", "1 250 ₽").replace("1450 ₽", "1 450 ₽"))\n'
         larger = b'order_id,date,city,drink,amount\nX1,2028-02-01,A,Tea,1250\nX1,2028-02-02,A,Tea,1450\n'
-        probe('file-applied-alternative', 'file', alternative, data=larger)
+        alternative_report = probe('file-applied-alternative', 'file', alternative, data=larger)
+        assert 'Другая сумма 1 450 ₽. Приняли первый чек 1 250 ₽.' in alternative_report
         probe('file-applied-alternative-wrong-selected', 'file', alternative.replace("{first['amount']}", "{row['amount']}"), False, data=larger)
         # Full ID match, not a substring of the reported B-10.
         bad_id_data = b'order_id,date,city,drink,amount\nB-1,2028-03-01,A,Tea,?\n'
         probe('file-bad-ID-substring', 'file', file.replace('", ".join(bad_ids)', '", ".join(order_id + "0" for order_id in bad_ids)'), False, data=bad_id_data)
         # Date-only conflict is explicitly checked: two equal sums still require a warning.
-        probe('file-date-only-conflict', 'file', data=october)
+        october_report = probe('file-date-only-conflict', 'file', data=october)
+        date_note = next(line for line in october_report.splitlines() if 'Конфликт O5:' in line)
+        assert 'Дата заказа изменится с 2027-10-06 на 2027-10-08' in date_note
+        assert 'другой день недели' in date_note and 'выручка не изменится' in date_note
         november = probe('file-november-all-bad', 'file', data=sample['_project_file_cases'][1][1].encode())
         december = probe('file-december-all-bad', 'file', data=sample['_project_file_cases'][2][1].encode())
         empty = probe('file-header-only', 'file', data=sample['_project_file_cases'][3][1].encode())
         assert '# Отчёт за 2027-11' in november and '# Отчёт за 2027-12' in december
+        assert 'Полная выручка неизвестна: исключены строки с нечитаемой суммой' in november
         assert '# Отчёт\n' in empty and 'Средний чек' not in empty
+        assert 'Полная выручка неизвестна' not in empty
         # Reverse the conflicting ID: a new first sum must be reflected, not corrected by hand.
         rows = sample['_project_file_cases'][0][1].splitlines()
         rows[2], rows[7] = rows[7], rows[2]
         reversed_report = probe('file-conflict-reordered', 'file', data=('\n'.join(rows) + '\n').encode())
         assert 'Учтённая выручка: 2 365 ₽' in reversed_report
+
+        def two_rows(first_amount, second_amount, drinks=('Чай', 'Раф')):
+            return ('order_id,date,city,drink,amount\n'
+                    f'V-13,2026-11-08,Пермь,{drinks[0]},{first_amount}\n'
+                    f'V-13,2026-11-08,Пермь,{drinks[1]},{second_amount}\n').encode()
+
+        different_prices = two_rows(175, 999)
+        for mark in (',', '.'):
+            wrong = with_note(f'учтена первая сумма {chosen}{mark}50 ₽, другая сумма {other}{mark}99 ₽.')
+            probe(f'file-wrong-kopecks-{mark}', 'file', wrong, False, data=different_prices)
+        for separator in (', ', '. ', ' и '):
+            correct = with_note(f'учтена первая сумма {chosen} ₽{separator}другая сумма {other} ₽.')
+            wrong = with_note(f'учтена первая сумма {other} ₽{separator}другая сумма {chosen} ₽.')
+            probe(f'file-labels-{separator.strip()}-correct', 'file', correct, data=different_prices)
+            probe(f'file-labels-{separator.strip()}-swapped', 'file', wrong, False, data=different_prices)
+        one_amount = with_note(f'учтена первая сумма {chosen} ₽, другая сумма не указана.')
+        probe('file-missing-second-equal-amount', 'file', one_amount, False, data=two_rows(175, 175))
+        for phrase in (f'учтена первая читаемая запись {chosen} ₽; другая запись {other} ₽.',
+                       f'{other},00 ₽ — вторая сумма, {chosen},00 ₽ — учтённая.'):
+            probe('file-earlier-labels-' + phrase, 'file', with_note(phrase), data=different_prices)
+
+        for first_amount, price, drinks, impact in [
+            (175, 999, ('Чай', 'Раф'), 'вырастет на 824 ₽'),
+            (999, 175, ('Раф', 'Чай'), 'уменьшится на 824 ₽'),
+        ]:
+            result = probe('file-different-amount-' + str(first_amount), 'file',
+                           data=two_rows(first_amount, price, drinks))
+            assert f'Учтённая выручка: {first_amount} ₽' in result
+            assert impact in result and 'До сверки полная выручка неизвестна' in result
+            assert 'Запросить первичный чек' in result
+        for drinks in [('Чай', 'Раф'), ('Раф', 'Чай')]:
+            result = probe('file-equal-amount-' + drinks[0], 'file', data=two_rows(175, 175, drinks))
+            assert 'Учтённая выручка: 175 ₽' in result and 'Полная выручка неизвестна' not in result
+            assert 'учтённая выручка не изменится' in result and 'Запросить первичный чек' in result
+            assert f'Топ-3 напитка по числу принятых заказов: {drinks[0]} (1)' in result
+            assert f'В рейтинге напитков заказ перейдёт с «{drinks[0]}» на «{drinks[1]}»' in result
         print(f'TOTAL: {total} regression probes passed; 4 CSV mirrors match embedded cases.')
 
 

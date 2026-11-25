@@ -797,7 +797,7 @@ acc_forest7 = round(RandomForestClassifier(n_estimators=7, random_state=0).fit(X
 
 В теории лес обыгрывал правило «пеший — опоздает» на каждом из пяти разбиений. А простое дерево? Сравните три модели на разбиениях с `random_state` от 0 до 4 (`test_size=0.25`): лес `RandomForestClassifier(n_estimators=50, random_state=0)`, дерево `DecisionTreeClassifier(max_depth=3, random_state=0)` и правило.
 
-Сохраните таблицу `cmp` (индекс — номер разбиения 0–4) со столбцами `forest`, `tree` и `rule` — доли правильных ответов на тесте, а также `forest_always` и `tree_always` — `True`, если модель обыграла правило на **всех** пяти разбиениях.
+Сохраните таблицу `cmp` (индекс — номер разбиения 0–4) со столбцами `forest`, `tree` и `rule` — доли правильных ответов на тесте. Строки можно расположить в любом порядке, сохранив номер каждого разбиения. Сохраните также `forest_always` и `tree_always` — `True`, если модель обыграла правило на **всех** пяти разбиениях.
 
 ### setup
 ```python
@@ -841,7 +841,8 @@ for s in range(5):
     rr.append(((b['courier_пеший'] == 1) == yb).mean())
 cmp = need('cmp', _pd.DataFrame)
 assert {'forest', 'tree', 'rule'} <= set(cmp.columns), f'Столбцы cmp: {list(cmp.columns)}, а нужны forest, tree и rule.'
-assert len(cmp) == 5 and [int(i) for i in cmp.index] == [0, 1, 2, 3, 4], f'Индекс cmp: {list(cmp.index)}, а нужны разбиения 0–4.'
+assert cmp.index.is_unique and set(cmp.index) == set(range(5)), f'Индекс cmp: {list(cmp.index)}. Нужна одна строка на каждый номер разбиения от 0 до 4.'
+cmp = cmp.reindex(range(5))
 assert all(close(g, v, 1e-6) for g, v in zip(cmp['rule'], rr)), f'Столбец rule не совпал: {list(cmp["rule"].round(3))}. Правило: флаг courier_пеший == 1, сравнение с y_test.'
 assert all(close(g, v, 1e-6) for g, v in zip(cmp['forest'], fr)), f'Столбец forest не совпал: {list(cmp["forest"].round(3))}. Новый лес на каждом разбиении.'
 assert all(close(g, v, 1e-6) for g, v in zip(cmp['tree'], tr)), f'Столбец tree не совпал: {list(cmp["tree"].round(3))}. Дерево max_depth=3, random_state=0 на каждом разбиении.'

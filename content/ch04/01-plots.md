@@ -303,7 +303,7 @@ fig.tight_layout()
 
 ## task: line | Выручка по дням | warmup
 
-Нарисуйте линию выручки сети по дням с заголовком «Выручка по дням».
+Нарисуйте линию выручки сети по дням. По оси X расположите календарные даты по порядку, по оси Y — выручку за день в рублях. Добавьте заголовок «Выручка по дням».
 
 ### starter
 ```python
@@ -319,11 +319,11 @@ daily = df.set_index("datetime").resample("D")["amount"].sum()
 ```python
 ax = ax_of()
 assert ax.lines, 'На графике нет линии. Используйте ax.plot(...).'
-y = list(ax.lines[0].get_ydata())
+# include-check: ch04_time_lines.py
 import pandas as _pd
 d = _pd.read_csv('orders_3m.csv', parse_dates=['datetime']).set_index('datetime').resample('D')['amount'].sum()
-assert len(y) == len(d) and [float(v) for v in y] == [float(v) for v in d.values], 'Линия должна показывать выручку по дням — значения daily.'
-assert ax.get_title() == 'Выручка по дням', f'Заголовок: {ax.get_title()!r}.'
+_check_time_line(ax.lines[0], d)
+assert any(ax.get_title(loc=loc) == 'Выручка по дням' for loc in ('left', 'center', 'right')), 'Укажите заголовок «Выручка по дням».'
 ```
 
 ### hint

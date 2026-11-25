@@ -78,14 +78,14 @@ recap:
 3. **Обещание модели:** 210 + 180 − 280 = **110 тыс. ₽**. Модель переоценила выбранные места.
 4. **Лучший возможный выбор** (A и C по факту): 190 + 230 − 280 = **140 тыс. ₽** — модель его не нашла, потому что недооценила C.
 
-Что получилось. Во-первых, прибыль считается по **факту** выбранных мест, а выбираются они по **прогнозу** — в этом весь смысл проверки. Во-вторых, места выбираются как раз там, где прогноз высок, а высокий прогноз часто — удачная ошибка в плюс (место B). Поэтому «обещание» выбранного топа **в среднем** выше реальности; это называют **проклятием победителя**. На одной конкретной выборке бывает по-разному — на наших тестовых местах это проверим в шаге 4 б. В-третьих, при другом наборе из 6 мест результат был бы другим — отсюда повторные выборки: повторяем «обследование» 1000 раз и смотрим на распределение.
+Модель выбирает места по прогнозу. Результат отбора проверяем по отдельным оценкам из реестра. В примере место B поднялось в списке из-за завышенного прогноза. Когда среди множества шумных оценок выбирают наибольшие, такой отбор может завысить ожидаемый результат. Этот эффект называют **проклятием победителя**. Чтобы узнать направление ошибки для конкретного города, в шаге 4 б сравните суммы для одних и тех же мест. Затем повторите обследование 1 000 раз и посмотрите, как меняется прибыль при другом наборе адресов.
 
 ::: figure winners-curse
 Шесть мест игрушечного примера: прогноз и факт каждого. Выбранные по прогнозу A и B обещали 110 тыс. ₽, а дали 5: место B попало в топ благодаря ошибке прогноза в плюс.
 :::
 
 ::: tip Аналогия
-На аукционе картину чаще всего выигрывает не тот, кто оценил её точнее, а тот, кто сильнее всех её переоценил. Отбор «лучших по прогнозу» работает так же: в топ чаще попадают места, где модель ошиблась в плюс. Только на аукционе переплата видна сразу, а у автомата — только через год работы. Поэтому прибыль проверяют по факту на отложенных местах.
+Представьте аукцион. Покупатель оценил картину в 120 тыс. ₽ при рыночной цене 100 тыс. ₽. Завышенная оценка помогла ему выиграть торги и привела к переплате. У площадки B высокая оценка так же повлияла на отбор. Чтобы узнать, как модель оценивает отобранные места в каждом городе, сравните прогноз с оценками этих же адресов в отложенной части реестра.
 :::
 
 Известны 375 разных отложенных адресов на город. В одном сценарии разведчик осматривает 300 из них, а компания ставит автоматы по 40 разным адресам. Поэтому используйте выборку без возвращения. В следующем сценарии адрес снова может попасть в список. Так измеряется риск для этого конечного реестра.
@@ -390,7 +390,7 @@ overpromised = [c for c in promise.index if promise.loc[c, "gap"] < 0]
 ```
 
 ### explain
-Честный результат: на этом тесте проклятие победителя проявилось только в Казани — обещано около 1.0 млн ₽, получено 0.62 млн. В Перми и Екатеринбурге факт даже выше обещания (≈ 1.48 млн против 1.18–1.19). Одна выборка может качнуться в любую сторону, поэтому вывод «модель занижает» по ней делать нельзя — как и «модель не ошибается». Поэтому дальше мы меняем набор доступных адресов: он показывает, как результат гуляет от обследования к обследованию.
+На тесте прогноз выше оценки реестра только в Казани — около 1,0 млн ₽ против 0,62 млн ₽. В Перми и Екатеринбурге реестр даёт около 1,48 млн ₽, прогноз — 1,18–1,19 млн ₽. На следующем шаге проверьте, как изменится результат, если для обследования будут доступны другие адреса.
 
 В этом проекте кандидаты — конечный реестр адресов: обследуем 300 уникальных ID и устанавливаем 40 автоматов по разным адресам. Выбор с возвращением моделировал бы будущие новые места из эмпирического распределения; копии означали бы разные будущие места, а не второй автомат по тому же адресу. Эти процедуры дают разный риск и их нельзя смешивать. Нулевая частота убытка в 1000 повторах не гарантирует нулевого риска.
 
@@ -547,7 +547,7 @@ cost_of_safety = risk["mean"].max() - ok.loc[choice, "mean"] if choice is not No
 
 ## task: profile | Шаг 6 б. Какие места выбирает модель | base
 
-Директору нужен не только город, но и понимание, какие места модель считает лучшими. Для Перми возьмите 40 лучших по прогнозу мест теста и сохраните: `bc_share` — долю бизнес-центров среди них (3 знака), `pays_top` и `pays_all` — долю окупаемых мест (`profit_k > 140`) среди выбранных и среди всех мест теста (3 знака), `traffic_top` и `traffic_all` — медианный трафик выбранных и всех мест теста, `comp_top` и `comp_all` — медианное число конкурентов рядом, `rent_top` и `rent_all` — медианную аренду (тыс. ₽).
+Директору нужен не только город, но и понимание, какие места модель считает лучшими. В этой карточке `choice` уже содержит город, выбранный по правилу совета из шага 6. Для этого города возьмите 40 лучших по прогнозу мест теста и сохраните: `bc_share` — долю бизнес-центров среди них (3 знака), `pays_top` и `pays_all` — долю окупаемых мест (`profit_k > 140`) среди выбранных и среди всех мест теста (3 знака), `traffic_top` и `traffic_all` — медианный трафик выбранных и всех мест теста, `comp_top` и `comp_all` — медианное число конкурентов рядом, `rent_top` и `rent_all` — медианную аренду (тыс. ₽). Если `choice is None`, установка отложена: для всех девяти показателей сохраните `None`.
 
 ### setup
 ```python
@@ -565,51 +565,107 @@ for _city, _part in s.groupby("city"):
     _a, _b, _c, _d = train_test_split(prep(_part), _part["profit_k"], test_size=0.25, random_state=42)
     fits[_city] = (pd.Series(LinearRegression().fit(_a, _c).predict(_b), index=_d.index), _d)
 _ref_fits = {k: (v[0].copy(), v[1].copy()) for k, v in fits.items()}
+def _boot(pred, fact):
+    rng = np.random.default_rng(0)
+    p, f = pred.values, fact.values
+    out = []
+    for _ in range(1000):
+        i = rng.choice(len(f), 300, replace=False)
+        out.append(f[i[np.argsort(-p[i])[:40]]].sum() - 40 * 140)
+    return np.array(out)
+_eligible = {}
+for _city, (_pred, _fact) in fits.items():
+    _scenarios = _boot(_pred, _fact)
+    if (_scenarios < 0).mean() <= 0.025:
+        _eligible[_city] = round(_scenarios.mean())
+choice = max(_eligible, key=_eligible.get) if _eligible else None
+_ref_choice = choice
 ```
 
 ### starter
 ```python
-# уже есть: s, prep(part), fits[city] = (pred, fact)
-pred, fact = fits["Пермь"]
+# уже есть: s, choice, fits[city] = (pred, fact)
+print(choice)
 
 ```
 
 ### check
 ```python
-pr, fa = _ref_fits['Пермь']; best = pr.nlargest(40).index
-w = {'bc_share': round((s.loc[best, 'place'] == 'бизнес-центр').mean(), 3), 'pays_top': round((fa[best] > 140).mean(), 3),
-     'pays_all': round((fa > 140).mean(), 3), 'traffic_top': s.loc[best, 'traffic'].median(), 'traffic_all': s.loc[fa.index, 'traffic'].median(),
-     'comp_top': s.loc[best, 'competitors'].median(), 'comp_all': s.loc[fa.index, 'competitors'].median(),
-     'rent_top': s.loc[best, 'rent_k'].median(), 'rent_all': s.loc[fa.index, 'rent_k'].median()}
-for k, v in w.items():
-    assert close(need(k), v, 0.6 if ('traffic' in k or 'comp' in k or 'rent' in k) else 0.0011), f'{k} = {need(k)}, а нужно {v}.'
+if _ref_choice is None:
+    for name in ("bc_share", "pays_top", "pays_all", "traffic_top", "traffic_all", "comp_top", "comp_all", "rent_top", "rent_all"):
+        assert need(name) is None, f"Город для установки не выбран. Сохраните None в {name}."
+else:
+    pr, fa = _ref_fits[_ref_choice]; best = pr.nlargest(40).index
+    w = {'bc_share': round((s.loc[best, 'place'] == 'бизнес-центр').mean(), 3), 'pays_top': round((fa[best] > 140).mean(), 3),
+         'pays_all': round((fa > 140).mean(), 3), 'traffic_top': s.loc[best, 'traffic'].median(), 'traffic_all': s.loc[fa.index, 'traffic'].median(),
+         'comp_top': s.loc[best, 'competitors'].median(), 'comp_all': s.loc[fa.index, 'competitors'].median(),
+         'rent_top': s.loc[best, 'rent_k'].median(), 'rent_all': s.loc[fa.index, 'rent_k'].median()}
+    for k, v in w.items():
+        assert close(need(k), v, 0.6 if ('traffic' in k or 'comp' in k or 'rent' in k) else 0.0011), f'{k} = {need(k)}, а нужно {v}.'
 ```
 
 ### hint
-Индексы `pred` и `fact` — это индексы строк исходной таблицы `s`, поэтому свойства мест берутся так: `s.loc[best, "place"]`.
+Если город выбран, возьмите `pred, fact = fits[choice]`. Индексы `pred` и `fact` — это индексы строк исходной таблицы `s`, поэтому свойства мест берутся так: `s.loc[best, "place"]`.
 
 ### hint
 `best = pred.nlargest(40).index`; доля бизнес-центров — `(s.loc[best, "place"] == "бизнес-центр").mean()`; медиана трафика всех тестовых мест — `s.loc[fact.index, "traffic"].median()`.
 
 ### solution
 ```python
-pred, fact = fits["Пермь"]
-best = pred.nlargest(40).index
-bc_share = round((s.loc[best, "place"] == "бизнес-центр").mean(), 3)
-pays_top = round((fact[best] > 140).mean(), 3)
-pays_all = round((fact > 140).mean(), 3)
-traffic_top = s.loc[best, "traffic"].median()
-traffic_all = s.loc[fact.index, "traffic"].median()
-comp_top, comp_all = s.loc[best, "competitors"].median(), s.loc[fact.index, "competitors"].median()
-rent_top, rent_all = s.loc[best, "rent_k"].median(), s.loc[fact.index, "rent_k"].median()
+if choice is None:
+    bc_share = pays_top = pays_all = None
+    traffic_top = traffic_all = comp_top = comp_all = rent_top = rent_all = None
+else:
+    pred, fact = fits[choice]
+    best = pred.nlargest(40).index
+    bc_share = round((s.loc[best, "place"] == "бизнес-центр").mean(), 3)
+    pays_top = round((fact[best] > 140).mean(), 3)
+    pays_all = round((fact > 140).mean(), 3)
+    traffic_top = s.loc[best, "traffic"].median()
+    traffic_all = s.loc[fact.index, "traffic"].median()
+    comp_top, comp_all = s.loc[best, "competitors"].median(), s.loc[fact.index, "competitors"].median()
+    rent_top, rent_all = s.loc[best, "rent_k"].median(), s.loc[fact.index, "rent_k"].median()
 ```
 
 ### explain
-Портрет понятный: 29 из 40 выбранных мест — бизнес-центры (среди всех мест теста их 42 %), медианный трафик вдвое выше (≈ 1 540 против 740 человек в день), рядом обычно нет конкурентов (медиана 0 против 1), аренда ниже (50 тыс. ₽ против 70). Окупается 77.5 % выбранных мест против 15 % случайных. Такой портрет полезен разведке: она может сразу искать бизнес-центры без кофеен рядом, а не обследовать всё подряд.
+В выбранном Екатеринбурге 34 из 40 площадок — бизнес-центры. В письме сопоставьте долю окупаемых точек, трафик, аренду и число конкурентов с показателями по всему тесту этого города. Такой портрет помогает планировать разведку. Выручку и затраты на конкретной площадке предстоит проверить после установки. Если подходящих городов нет, укажите это решение в письме и оставьте список адресов пустым.
 
 ## task: forest | Шаг 7. А если взять лес | star
 
-Проверьте, не изменит ли решение более сложная модель. Повторите шаги 3–5 для Перми и Екатеринбурга с `RandomForestRegressor(n_estimators=100, min_samples_leaf=5, random_state=0)` вместо линейной регрессии (те же признаки и то же разбиение). Сохраните DataFrame `rf_risk` (индекс — эти два города, столбцы `r2` (3 знака), `mean` (до целого), `p_loss` (3 знака)) и `same_choice` — `True`, если по правилу совета (только эти два города) выбор тот же, что с линейной моделью в шаге 6.
+Проверьте, не изменит ли решение более сложная модель. Повторите шаги 3–5 для Перми и Екатеринбурга с `RandomForestRegressor(n_estimators=100, min_samples_leaf=5, random_state=0)` вместо линейной регрессии (те же признаки и то же разбиение). Сохраните DataFrame `rf_risk` (индекс — эти два города, столбцы `r2` (3 знака), `mean` (до целого), `p_loss` (3 знака)) и `same_choice` — `True`, если по правилу совета (только эти два города) выбор тот же, что с линейной моделью в шаге 6. В карточке уже есть её решение `linear_choice`. Отказ от установки в обоих случаях тоже считается совпадением.
+
+### setup
+```python
+import numpy as np
+import pandas as pd
+from sklearn.model_selection import train_test_split
+from sklearn.linear_model import LinearRegression
+s = pd.read_csv("sites.csv")
+def prep(part):
+    X = pd.get_dummies(part[["place", "traffic", "offices", "competitors", "rent_k", "hours24"]], dtype=int)
+    X["traffic"] = np.log(X["traffic"])
+    return X
+fits = {}
+for _city, _part in s.groupby("city"):
+    _a, _b, _c, _d = train_test_split(prep(_part), _part["profit_k"], test_size=0.25, random_state=42)
+    fits[_city] = (pd.Series(LinearRegression().fit(_a, _c).predict(_b), index=_d.index), _d)
+def _boot(pred, fact):
+    rng = np.random.default_rng(0)
+    p, f = pred.values, fact.values
+    out = []
+    for _ in range(1000):
+        i = rng.choice(len(f), 300, replace=False)
+        out.append(f[i[np.argsort(-p[i])[:40]]].sum() - 40 * 140)
+    return np.array(out)
+_eligible = {}
+for _city, (_pred, _fact) in fits.items():
+    _scenarios = _boot(_pred, _fact)
+    if (_scenarios < 0).mean() <= 0.025:
+        _eligible[_city] = round(_scenarios.mean())
+choice = max(_eligible, key=_eligible.get) if _eligible else None
+linear_choice = choice
+_ref_linear_choice = choice
+```
 
 ### starter
 ```python
@@ -659,7 +715,7 @@ for city in ['Пермь', 'Екатеринбург']:
     assert close(r.loc[city, 'mean'], want[city][1], 1) and close(r.loc[city, 'p_loss'], want[city][2]), f'{city}: mean, p_loss = {r.loc[city, "mean"]}, {r.loc[city, "p_loss"]}, а нужно {want[city][1:]}.'
 ok = {k: v for k, v in want.items() if v[2] <= 0.025}
 ch = max(ok, key=lambda k: ok[k][1]) if ok else None
-assert need('same_choice') == (ch == 'Екатеринбург'), f'same_choice = {need("same_choice")}; по лесу проходит: {list(ok)}.'
+assert need('same_choice') == (ch == _ref_linear_choice), f'same_choice = {need("same_choice")}; по лесу проходит: {list(ok)}.'
 ```
 
 ### hint
@@ -702,7 +758,8 @@ for city in ["Пермь", "Екатеринбург"]:
     rows[city] = {"r2": round(r2_score(y_test, pred), 3), "mean": round(b.mean()), "p_loss": round((b < 0).mean(), 3)}
 rf_risk = pd.DataFrame(rows).T
 ok = rf_risk[rf_risk["p_loss"] <= 0.025]
-same_choice = (len(ok) > 0) and (ok["mean"].idxmax() == "Екатеринбург")
+forest_choice = ok["mean"].idxmax() if len(ok) else None
+same_choice = forest_choice == linear_choice
 ```
 
 ### explain

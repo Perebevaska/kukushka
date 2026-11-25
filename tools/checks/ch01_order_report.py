@@ -2,7 +2,8 @@
 import csv as _csv
 import datetime as _dt
 import re as _re
-from collections import Counter as _Counter
+from collections import Counter as _Counter, namedtuple as _namedtuple
+from decimal import Decimal as _Decimal
 
 _DAYS = ('понедельник', 'вторник', 'среда', 'четверг', 'пятница', 'суббота', 'воскресенье')
 _MONTHS = ('январь', 'февраль', 'март', 'апрель', 'май', 'июнь',
@@ -164,9 +165,9 @@ def _check_report(text, orders, quality=None, details=None):
                             for note in notes)
                 assert found, (f'Сверьте суммы конфликта {order_id}: учтено {first_row["amount"]}, '
                                f'другая сумма {other_row["amount"]}. Например: '
-                               f'«Конфликт {order_id}: учтено {first_row["amount"]} ₽; '
-                               f'другая сумма {other_row["amount"]} ₽». '
-                               'Основание выбора и действие сверки проверьте глазами получателя.')
+                               f'«Конфликт {order_id}: учтена первая сумма {first_row["amount"]} ₽. '
+                               f'Другая сумма {other_row["amount"]} ₽». '
+                               'Поясните получателю, что изменится при перестановке и что сверить по чеку.')
 
 
 def _contains_id(text, order_id):
@@ -174,22 +175,40 @@ def _contains_id(text, order_id):
     return bool(_re.search(r'(?<![\w-])' + _re.escape(_normal(order_id)) + r'(?![\w-])', text))
 
 
+_AmountMatch = _namedtuple('_AmountMatch', 'clause offset commas gap value')
+
+
 def _conflict_amounts(note, order_id):
-    note = note.replace(_normal(order_id), '')
+    # Убираем идентификатор из подписи, чтобы его цифры не попали в суммы.
+    note = _re.sub(r'(?<![\w-])' + _re.escape(_normal(order_id)) + r'(?![\w-])', '', note, count=1)
     roles = (r'учтен|учли|учитыва|приня|первая|первый|первую|взят|взяли|выбра|включ|сохран',
              r'друг|втор|повторн|поздн|отклон|исключ')
-    values = []
-    for role in roles:
-        candidates = []
-        for clause in _re.split(r';|\||(?<=[.!?])\s+', note):
+    # Для каждой подписи ищем число в том же предложении. Одна и та же
+    # напечатанная сумма не может подтвердить обе записи, даже когда суммы равны.
+    candidates = [[], []]
+    for clause_index, clause in enumerate(_re.split(r';|\||(?<=[.!?])\s+', note)):
+        numbers = list(_re.finditer(r'-?\d+(?:[ \u00a0\u202f]\d{3})*(?:[.,]\d+)?', clause))
+        for role_index, role in enumerate(roles):
             labels = list(_re.finditer(role, clause))
-            numbers = list(_re.finditer(r'-?\d+(?:[ \u00a0\u202f]\d{3})*(?:[.,]0+(?!\d))?', clause))
-            if labels and numbers:
-                # Ближайшая к подписи сумма; допускаем сумму до подписи и после неё.
-                label, number = min(((label, number) for label in labels for number in numbers),
-                                    key=lambda pair: min(abs(pair[0].end() - pair[1].start()),
-                                                         abs(pair[1].end() - pair[0].start())))
-                value = _re.sub(r'[ \u00a0\u202f]', '', number[0]).replace(',', '.')
-                candidates.append(int(float(value)))
-        values.append(candidates[0] if candidates else None)
-    return tuple(values)
+            if not labels:
+                continue
+            for number in numbers:
+                distances = []
+                for label in labels:
+                    left, right = sorted((label, number), key=lambda match: match.start())
+                    between = clause[left.end():right.start()]
+                    distances.append((between.count(','), len(between)))
+                commas, gap = min(distances)
+                amount = _Decimal(''.join(number[0].split()).replace(',', '.'))
+                candidates[role_index].append(_AmountMatch(clause_index, number.start(), commas, gap, amount))
+
+    def distance(pair):
+        first, other = pair
+        # Подписи обычно предшествуют объяснению разницы. Внутри предложения
+        # предпочитаем число по ту же сторону запятой, затем ближайшее число.
+        return first.clause + other.clause, first.commas + other.commas, first.gap + other.gap
+
+    pairs = ((first, other) for first in candidates[0] for other in candidates[1]
+             if (first.clause, first.offset) != (other.clause, other.offset))
+    best = min(pairs, key=distance, default=None)
+    return (best[0].value, best[1].value) if best else (None, None)

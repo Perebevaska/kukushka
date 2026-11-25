@@ -431,9 +431,9 @@ share = (r / r.sum() * 100).sort_values()
 ax = ax_of()
 assert not any(isinstance(p, _W) for p in ax.patches), 'На графике остался круг — уберите ax.pie.'
 visible = _check_category_bars(ax, share.to_dict(), horizontal=True)
-assert [v for _,v in visible] == sorted(share.values,reverse=True), 'Доли выручки должны убывать сверху вниз: лидер наверху, сохраняйте подписи напитков.'
+assert share[visible[0][0]] == share.max(), 'Поместите напиток с наибольшей долей выручки на верхнюю строку.'
 assert ax.get_xlabel() == 'доля выручки, %', f'Подпись оси X: {ax.get_xlabel()!r}.'
-assert ax.get_title().strip(), 'Добавьте заголовок-вывод.'
+assert any(ax.get_title(loc=loc).strip() for loc in ('left', 'center', 'right')), 'Добавьте заголовок-вывод.'
 ```
 
 ### hint
@@ -656,11 +656,26 @@ o['late'] = o['actual_min'] > o['promised_min']
 w = o.pivot_table(index=_pd.Grouper(key='created', freq='W'), columns='shop_id', values='late', aggfunc='mean').iloc[1:-1] * 100
 assert len(figs) == 1 and len(figs[0].axes) == 6, 'Нужна сетка 2 × 3: plt.subplots(2, 3, ...).'
 axs = figs[0].axes
-assert sorted(a.get_title() for a in axs) == sorted(w.columns), 'Заголовки графиков — коды кофеен.'
-assert len({a.get_ylim() for a in axs}) == 1, 'Шкала Y должна быть общей: sharey=True.'
+figs[0].canvas.draw()
+boxes = sorted((a.get_position() for a in axs), key=lambda b: -(b.y0 + b.y1))
+upper, lower = (sorted(row, key=lambda b: b.x0) for row in (boxes[:3], boxes[3:]))
+layout_hint = 'Расположите панели в два ряда по три кофейни.'
+assert min(b.y0 for b in upper) >= max(b.y1 for b in lower) - 1e-6, layout_hint
+for row in (upper, lower):
+    assert max(b.y0 for b in row) < min(b.y1 for b in row), layout_hint
+    assert all(left.x1 <= right.x0 + 1e-6 for left, right in zip(row, row[1:])), layout_hint
+assert all(max(a.x0, b.x0) < min(a.x1, b.x1) for a, b in zip(upper, lower)), layout_hint
+shops = []
 for a in axs:
-    s = w[a.get_title()]
-    assert a.lines and all(close(x, y) for x, y in zip(a.lines[0].get_ydata(), s.values)), f'Линия {a.get_title()} не совпадает с долей опозданий по полным неделям.'
+    names = {a.get_title(loc=loc) for loc in ('left', 'center', 'right')} & set(w.columns)
+    assert len(names) == 1, 'Укажите код кофейни в заголовке каждой панели.'
+    shops.append(names.pop())
+assert set(shops) == set(w.columns), 'У каждой кофейни должна быть своя панель.'
+assert len({a.get_ylim() for a in axs}) == 1, 'Шкала Y должна быть общей: sharey=True.'
+# include-check: ch04_time_lines.py
+for a, shop in zip(axs, shops):
+    assert a.lines, f'Добавьте линию для кофейни {shop}.'
+    _check_time_line(a.lines[0], w[shop])
 assert figs[0]._suptitle is not None and figs[0]._suptitle.get_text().strip(), 'Добавьте общий заголовок: fig.suptitle(...).'
 assert need('top_avg_shop') == w.mean().idxmax(), f'top_avg_shop = {need("top_avg_shop")!r}: среднее по неделям у каждой кофейни — w.mean(), затем idxmax().'
 ```

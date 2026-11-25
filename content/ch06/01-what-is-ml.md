@@ -684,6 +684,8 @@ preds = [bool(x) for x in model.predict(new)]
 - `y_reg` — целевой признак регрессии: на сколько минут фактическое время больше обещанного (отрицательное — приехали раньше);
 - `late_share` — долю опозданий (3 знака) и `late_median` — медиану опоздания в минутах **среди опоздавших** доставок.
 
+В обеих Series сохраните исходный индекс каждой доставки: это ключ для сопоставления цели с заказом. Порядок строк можно менять вместе со значениями.
+
 ### starter
 ```python
 import pandas as pd
@@ -705,7 +707,10 @@ assert sorted(lk) == ['actual_min', 'rating'], f'leaks = {lk}. Какие сто
 assert lk == sorted(lk), 'Отсортируйте список leaks по алфавиту: sorted(...).'
 yc, yr = need('y_cls', _pd.Series), need('y_reg', _pd.Series)
 assert len(yc) == len(_ok) and len(yr) == len(_ok), f'Целевые признаки — по {len(_ok)} доставкам с временем 1–299 минут.'
-assert yc.dtype == bool and yc.sum() == (_ok['actual_min'] > _ok['promised_min']).sum(), 'y_cls — True, если actual_min > promised_min.'
+for _name, _target in [('y_cls', yc), ('y_reg', yr)]:
+    assert _target.index.is_unique and set(_target.index) == set(_ok.index), f'{_name}: сохраните исходный индекс каждой доставки без повторов и пропусков; порядок строк может быть любым.'
+yc, yr = yc.reindex(_ok.index), yr.reindex(_ok.index)
+assert yc.dtype == bool and (yc == (_ok['actual_min'] > _ok['promised_min'])).all(), 'y_cls — True, если actual_min > promised_min, для каждой доставки по её исходному индексу. Не переставляйте одни метки между заказами.'
 _r = _ok['actual_min'] - _ok['promised_min']
 if (yr == -_r).all():
     raise AssertionError('y_reg с обратным знаком: вычитайте обещанное из фактического, чтобы опоздание было положительным.')

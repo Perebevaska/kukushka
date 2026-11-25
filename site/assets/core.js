@@ -98,6 +98,7 @@
       n.solved = s[0] || null;
       if (x.monthlyReportAccepted || y.monthlyReportAccepted) n.monthlyReportAccepted = true;
       if (x.qualityReportAccepted || y.qualityReportAccepted) n.qualityReportAccepted = true;
+      if (x.acceptedRevision || y.acceptedRevision) n.acceptedRevision = Math.max(x.acceptedRevision || 0, y.acceptedRevision || 0);
       out.tasks[k] = n;
     });
     // словари «ключ → {…, t}»: заметки, ответы на вопросы, «понятно/непонятно», контрольные

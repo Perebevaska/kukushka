@@ -580,7 +580,7 @@ assert _lines == [_w], f'Программа вывела {_lines}, а ожида
 
 - `n_cols` — сколько столбцов получилось;
 - `names` — список имён столбцов (`get_feature_names_out()`);
-- `test_mean` — среднее по тесту в столбце `num__days_since_last` (2 знака). У обучающей части среднее этого столбца ровно 0 — а у теста?
+- `test_mean` — среднее по тесту в преобразованном столбце `days_since_last` (2 знака). При именах шагов из теории он называется `num__days_since_last`. У обучающей части среднее этого столбца ровно 0 — а у теста?
 
 ### setup
 ```python
@@ -621,10 +621,19 @@ _a = _pre.fit_transform(_Xtr)
 _b = _pre.transform(_Xte)
 _names = list(_pre.get_feature_names_out())
 assert need('n_cols') == _a.shape[1], f'n_cols = {need("n_cols")}, а после подготовки {_a.shape[1]} столбцов: 8 числовых и флаги категорий.'
-assert [str(v) for v in need('names')] == _names, f'names не совпадают с get_feature_names_out() эталонной подготовки. Порядок шагов: сначала "num", потом "cat".'
-_t = _np.asarray(need('Xt_test'), dtype=float)
-assert _t.shape == _b.shape, f'Форма Xt_test — {_t.shape}, а ожидалось {_b.shape}.'
-assert _np.allclose(_t, _b), 'Xt_test отличается от ожидаемого. Для теста — только pre.transform(X_test), без нового fit.'
+# Имена шагов и порядок выходных столбцов могут отличаться; связываем по имени признака.
+_keys = [str(v).split('__')[-1] for v in need('names')]
+_ref_keys = [v.split('__')[-1] for v in _names]
+assert len(_keys) == len(set(_keys)) and set(_keys) == set(_ref_keys), 'names должны перечислять числовые признаки и флаги категорий из get_feature_names_out() вашей подготовки.'
+_order = [_keys.index(v) for v in _ref_keys]
+for _var, _expected in [('Xt_train', _a), ('Xt_test', _b)]:
+    _value = need(_var)
+    try:
+        _matrix = _np.asarray(_value.toarray() if hasattr(_value, 'toarray') else _value, dtype=float)
+    except (TypeError, ValueError):
+        raise AssertionError(f'{_var} должна содержать подготовленные числовые значения, а не сырые категории.') from None
+    assert _matrix.shape == _expected.shape, f'Форма {_var} — {_matrix.shape}, а ожидалось {_expected.shape}.'
+    assert _np.allclose(_matrix[:, _order], _expected), f'{_var} отличается от подготовки, обученной на X_train. Для train — fit_transform, для test — только transform без нового fit.'
 _m = round(float(_b[:, _names.index('num__days_since_last')].mean()), 2)
 assert close(need('test_mean'), _m, 0.006), f'test_mean = {need("test_mean")}, а ожидалось {_m}. Возьмите столбец Xt_test с номером names.index("num__days_since_last").'
 ```
@@ -633,7 +642,7 @@ assert close(need('test_mean'), _m, 0.006), f'test_mean = {need("test_mean")}, �
 `Xt_train = pre.fit_transform(X_train)`, `Xt_test = pre.transform(X_test)`; число столбцов — `Xt_train.shape[1]`.
 
 ### hint
-Номер нужного столбца — `names.index("num__days_since_last")`, среднее — `Xt_test[:, i].mean()`.
+При именах шагов из теории номер нужного столбца — `names.index("num__days_since_last")`, среднее — `Xt_test[:, i].mean()`. Если дали шагу другое имя, найдите столбец с окончанием `__days_since_last`. Порядок столбцов в матрицах должен совпадать с `names`.
 
 ### solution
 ```python
@@ -659,7 +668,7 @@ print(n_cols, test_mean)
 
 ## task: pipe-metrics | Конвейер на тесте | base
 
-Сырые `X_train`, `X_test`, `y_train`, `y_test` и готовый (не обученный) ColumnTransformer `pre` уже есть. Соберите `pipe = Pipeline([("prep", pre), ("model", LogisticRegression(max_iter=2000))])`, обучите на обучающей части и посчитайте на тесте `test_f1` и `test_auc` (3 знака). В `top_feature` сохраните имя признака с наибольшим по модулю коэффициентом модели (имена — из шага `prep`).
+Сырые `X_train`, `X_test`, `y_train`, `y_test` и готовый (не обученный) ColumnTransformer `pre` уже есть. Соберите `pipe = Pipeline([("prep", pre), ("model", LogisticRegression(max_iter=2000))])`, обучите на обучающей части и посчитайте на тесте `test_f1` и `test_auc` (3 знака). В `top_feature` сохраните имя признака с наибольшим по модулю коэффициентом модели (имена — из шага подготовки). Имена шагов можно выбрать другие. Сохранённый `pipe` должен принимать сырые строки и использовать подготовку, обученную только на `X_train`: совпадения округлённых метрик недостаточно.
 
 ### setup
 ```python
@@ -712,7 +721,13 @@ assert close(need('test_f1'), _f), f'test_f1 = {need("test_f1")}, а ожида�
 assert close(need('test_auc'), _a), f'test_auc = {need("test_auc")}, а ожидалось {_a}. Для AUC нужны вероятности: predict_proba(X_test)[:, 1].'
 _names = _p.named_steps['prep'].get_feature_names_out()
 _top = _names[int(_np.argmax(_np.abs(_p.named_steps['model'].coef_[0])))]
-assert need('top_feature') == _top, f'top_feature = {need("top_feature")!r}, а ожидался другой признак. Коэффициенты — pipe.named_steps["model"].coef_[0], сравнивайте по модулю.'
+assert str(need('top_feature')).split('__')[-1] == _top.split('__')[-1], f'top_feature = {need("top_feature")!r}, а ожидался другой признак. Сравнивайте коэффициенты по модулю и свяжите их с именами из шага подготовки.'
+_student_pipe = need('pipe')
+try:
+    _actual_proba = _np.asarray(_student_pipe.predict_proba(_Xte), dtype=float)
+except Exception:
+    raise AssertionError('Сохраните обученный pipe, который принимает сырые X_test и сам выполняет подготовку и прогноз.') from None
+assert _actual_proba.shape == (len(_Xte), 2) and _np.allclose(_actual_proba, _p.predict_proba(_Xte), atol=1e-7, rtol=1e-6), 'Прогнозы pipe отличаются от конвейера, обученного только на X_train. Обучайте подготовку вместе с моделью на train; тесту нужен только transform и predict.'
 ```
 
 ### hint
@@ -839,7 +854,9 @@ print(risk, flag, riskiest)
 - `"соседи"` — `KNeighborsClassifier(n_neighbors=25)`;
 - `"лес"` — `RandomForestClassifier(n_estimators=50, random_state=0)`.
 
-Сохраните словарь `cv_auc`: название → средний AUC по фолдам (3 знака) и `best_model` — название лучшего.
+Напишите `cv_mean_auc(estimator, X, y, folds)` — функцию для оценки **всей переданной цепочки** на сырых строках. Она возвращает неокруглённый средний ROC-AUC по фолдам `folds`. На каждом фолде копия цепочки заново обучает подготовку и модель только на его обучающей части. Можно вызвать `cross_val_score` или написать цикл: `clone(estimator)`, `fit` на обучающих строках, `predict_proba` на проверочных, затем среднее AUC.
+
+Для каждой из трёх моделей передайте функции конвейер с `pre`. Сохраните `cv_auc`: название → результат функции, округлённый до 3 знаков, и `best_model` — название лучшего. Сама функция тоже остаётся в решении: она пригодится для другой модели или выгрузки. Она должна работать с переданными `estimator`, `X`, `y`, `folds`, а не с глобальными переменными. Имена шагов внутри конвейера могут быть любыми.
 
 ### setup
 ```python
@@ -870,6 +887,11 @@ from sklearn.model_selection import cross_val_score
 from sklearn.linear_model import LogisticRegression
 from sklearn.neighbors import KNeighborsClassifier
 from sklearn.ensemble import RandomForestClassifier
+
+def cv_mean_auc(estimator, X, y, folds):
+    # Оцените всю переданную цепочку; верните средний AUC без округления.
+    ...
+
 cv_auc = {}
 ```
 
@@ -898,13 +920,55 @@ assert set(_c) == set(_w), f'Ключи cv_auc: {sorted(_c)}, а нужны {sor
 for _nm in _w:
     assert close(_c[_nm], _w[_nm], 0.0011), f'{_nm}: средний AUC {_c[_nm]}, а ожидалось {_w[_nm]}. Конвейер с pre, cross_val_score на X_train, y_train, cv=kf, scoring="roc_auc".'
 assert need('best_model') == max(_w, key=_w.get), f'best_model = {need("best_model")!r}, а лучший AUC у другой модели.'
+# Проверяем переносимый способ оценки, а не текст программы или имена её локальных переменных.
+try:
+    _score = need('cv_mean_auc')
+except AssertionError:
+    raise AssertionError('Численные ответы верны. В этой версии карточки сохраните также cv_mean_auc(estimator, X, y, folds): проверим обучение всей цепочки внутри фолдов на другой выборке.') from None
+assert callable(_score), 'cv_mean_auc должна быть функцией оценки всей переданной цепочки на сырых X и y.'
+from sklearn.base import BaseEstimator as _BE, TransformerMixin as _TM, clone as _clone
+import numpy as _np
+# Служебный ключ сохраняется при reset_index и не входит в признаки модели.
+_diag_X = _Xtr.iloc[:120].copy()
+_diag_y = _ytr.iloc[:120].copy()
+_diag_X['_cv_row'] = _np.arange(len(_diag_X))
+_diag_folds = _KF(n_splits=4, shuffle=True, random_state=17)
+_allowed = {frozenset(_diag_X.iloc[_train]['_cv_row']) for _train, _test in _diag_folds.split(_diag_X, _diag_y)}
+_fit_rows = []
+class _FoldPreparation(_TM, _BE):
+    def __init__(self, preparation):
+        self.preparation = preparation
+    def fit(self, X, y=None):
+        _rows = frozenset(X['_cv_row'])
+        assert _rows in _allowed, 'Подготовка увидела строки за пределами обучающей части фолда.'
+        _fit_rows.append(_rows)
+        self.fitted_ = _clone(self.preparation).fit(X, y)
+        return self
+    def transform(self, X):
+        return self.fitted_.transform(X)
+for _nm, _model in (('логрегрессия', _LR(max_iter=2000)), ('соседи', _KN(n_neighbors=25)), ('лес', _RF(n_estimators=50, random_state=0))):
+    _chain = _P([('данные', _clone(_pre)), ('прогноз', _clone(_model))])
+    try:
+        _real_score = float(_score(_chain, _Xtr.copy(), _ytr.copy(), _k))
+    except Exception:
+        raise AssertionError(f'{_nm}: cv_mean_auc должна оценивать переданный конвейер на переданных сырых X, y и folds.') from None
+    assert close(_real_score, _c[_nm], 0.00051), f'{_nm}: cv_auc должна содержать округлённый результат cv_mean_auc для этой модели.'
+    _expected_diag = float(_cvs(_chain, _diag_X, _diag_y, cv=_diag_folds, scoring='roc_auc').mean())
+    _fit_rows.clear()
+    _diagnostic = _P([('данные', _FoldPreparation(_clone(_pre))), ('прогноз', _clone(_model))])
+    try:
+        _got_diag = float(_score(_diagnostic, _diag_X.copy(), _diag_y.copy(), _diag_folds))
+    except Exception:
+        raise AssertionError(f'{_nm}: на другой выборке подготовка должна заново обучаться только внутри каждого обучающего фолда. Передавайте в CV всю цепочку, а не заранее подготовленную матрицу.') from None
+    assert set(_fit_rows) == _allowed, f'{_nm}: cv_mean_auc должна заново обучать всю переданную цепочку в каждом фолде; не используйте глобальный pre или готовые оценки.'
+    assert close(_got_diag, _expected_diag, 1e-8), f'{_nm}: верните средний ROC-AUC всей цепочки на переданных folds без округления; считайте AUC по вероятностям класса 1.'
 ```
 
 ### hint
-Словарь моделей и цикл: `cv_auc[name] = round(cross_val_score(Pipeline([("prep", pre), ("model", m)]), X_train, y_train, cv=kf, scoring="roc_auc").mean(), 3)`.
+Функция может вернуть `cross_val_score(estimator, X, y, cv=folds, scoring="roc_auc").mean()`. В цикле моделей: `cv_auc[name] = round(cv_mean_auc(Pipeline([("prep", pre), ("model", m)]), X_train, y_train, kf), 3)`.
 
 ### hint
-Один и тот же `pre` можно класть в разные конвейеры: `cross_val_score` каждый раз обучает его копию.
+Один и тот же `pre` можно класть в разные конвейеры: `cross_val_score` каждый раз обучает его копию. При ручном цикле используйте `clone(estimator)` для каждого фолда и выбирайте строки по позициям через `.iloc`. Не делайте `pre.fit_transform(X)` до разбиения на фолды.
 
 ### solution
 ```python
@@ -913,6 +977,9 @@ from sklearn.model_selection import cross_val_score
 from sklearn.linear_model import LogisticRegression
 from sklearn.neighbors import KNeighborsClassifier
 from sklearn.ensemble import RandomForestClassifier
+def cv_mean_auc(estimator, X, y, folds):
+    return cross_val_score(estimator, X, y, cv=folds, scoring="roc_auc").mean()
+
 models = {
     "логрегрессия": LogisticRegression(max_iter=2000),
     "соседи": KNeighborsClassifier(n_neighbors=25),
@@ -921,7 +988,7 @@ models = {
 cv_auc = {}
 for name, m in models.items():
     pipe = Pipeline([("prep", pre), ("model", m)])
-    cv_auc[name] = round(cross_val_score(pipe, X_train, y_train, cv=kf, scoring="roc_auc").mean(), 3)
+    cv_auc[name] = round(cv_mean_auc(pipe, X_train, y_train, kf), 3)
 best_model = max(cv_auc, key=cv_auc.get)
 print(cv_auc, best_model)
 ```

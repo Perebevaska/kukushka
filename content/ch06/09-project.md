@@ -1,4 +1,5 @@
 ---
+revisions: {c1: retention-budget-v2}
 title: "Проект: кто из гостей уйдёт"
 lead: "Финал главы. Отдел лояльности хочет вернуть гостей, которые вот-вот перестанут ходить в «Зерно», — но бонусы стоят денег, и раздавать их всем подряд нельзя. Строим модель оттока от осмотра данных до списка гостей для акции: ищем утечку, подбираем модель честной валидацией и считаем, насколько модель лучше правила."
 files: [guests_churn.csv, guests_churn_dates.csv, guests_current.csv]
@@ -17,13 +18,18 @@ recap:
 
 > Мы хотим запустить акцию удержания: гостям, которые скорее всего перестанут к нам ходить, отправить бонус на следующий визит. Бюджет — на 10 % гостей. Сейчас мы считаем гостя «уходящим», если он не был у нас больше 45 дней, но к этому моменту возвращать его, кажется, поздно. Можно ли заранее найти тех, кто уйдёт, и насколько такой список лучше нашего правила?
 
-Перед обучением запишите одну строку решения: один гость → признаки, известные на 1 октября → предложить бонус в пределах бюджета 10 % → через 60 дней сверить, вернулся ли гость.
+В самостоятельном блокноте начните с разбиения октябрьских гостей по ID на обучающую и отложенную части. Размер теста — 25 %, random_state=42, стратификация по churned. На всей выгрузке проверьте схему, ключи и пропуски. Связь признаков с оттоком исследуйте на обучающей части. Сохраните тестовые исходы для одной оценки после выбора модели. В карточках look и missing описательные расчёты по полной выгрузке заданы заранее.
+
+До обучения запишите, как выберете модель для акции. На одних и тех же валидационных фолдах сравните модели и правило давности по числу будущих уходов в верхних 10 % списка. Заранее решите, как выберете победителя при равенстве и что порекомендуете, если модель уступит правилу. Затем проверьте решение на двух срезах.
+
+- **1 октября, проверка прогноза.** По известным на эту дату признакам составьте два списка одинакового размера на отложенных гостях. Отберите 10 % по риску модели и 10 % по давности визита. По созревшим меткам сравните, сколько гостей в каждом списке действительно пропустили следующие 60 дней.
+- **1 декабря, список для акции.** По свежим признакам выберите 10 % новых кандидатов с наибольшим риском. Чтобы проверить, помогает ли бонус вернуть гостей, в отдельном эксперименте случайно назначьте части отобранных гостей предложение, а остальным — контроль. Заранее задайте срок и сравните долю вернувшихся в обеих группах.
 
 Данные — `guests_churn.csv`: исторический срез по гостям с картой лояльности на 1 октября и созревший итог следующих 60 дней. В `guests_churn_dates.csv` по guest_id зафиксированы срез 2026-10-01, окно цели `[2026-10-01, 2026-11-30)` и доступность метки 2026-11-30. Флаг блокировки из этой выгрузки тоже доступен с 30 ноября. Для решения на 1 октября подходят только известные к этому дню поля.
 
 В `guests_current.csv` дан отдельный синтетический пул кандидатов на 1 декабря с другими `guest_id`. Декабрьские профили сгенерированы по образцу исторических. Тут можно применить обученную модель. Чтобы узнать, кто из декабрьских кандидатов ушёл, нужны визиты за окно [1 декабря, 30 января). Метка за полные 60 дней созреет 30 января 2027 года.
 
-Столбцы: `guest_id`, `city`, `tenure_months` — сколько месяцев гость с нами, `app` — пользуется ли приложением (1/0), `visits_90d` — визитов за последние 90 дней, `days_since_last` — дней с последнего визита, `avg_check` — средний чек за 90 дней, `delivery_share` — доля заказов с доставкой, `fav_category` — что чаще берёт (кофе / не кофе / еда), `promo_used` — сколько раз пользовался акциями, `complaints` — число жалоб, `card_blocked` — заблокирована ли карта (1/0; по правилам программы карту блокируют автоматически, если гость не приходил 60 дней). Целевой признак `churned` — не пришёл ни разу за 60 дней после среза (1/0).
+Столбцы: `guest_id`, `city`, `tenure_months` — сколько месяцев гость с нами, `app` — пользуется ли приложением (1/0), `visits_90d` — визитов за последние 90 дней, `days_since_last` — дней с последнего визита, `avg_check` — средний чек за 90 дней, `delivery_share` — доля заказов с доставкой, `fav_category` — что чаще берёт (кофе / не кофе / еда), `promo_used` — сколько раз пользовался акциями, `complaints` — число жалоб, `card_blocked` — заблокирована ли карта (1/0; статус взят в конце окна наблюдения и часто совпадает с отсутствием визитов). Целевой признак `churned` — не пришёл ни разу за 60 дней после среза (1/0).
 
 ::: figure churn-timeline
 Как устроен срез: признаки собраны за 90 дней до 1 октября, ответ — что гость делал следующие 60 дней. Всё, что заполняется после среза, в признаки брать нельзя — даже если столбец лежит в той же таблице.
@@ -69,20 +75,20 @@ recap:
 - **Пустой чек заменён средним.** Пропуск здесь означает «визитов не было», для модели 0 служит техническим кодом при известном нуле визитов, а не наблюдаемым средним чеком.
 - **Признак-следствие.** Всё, что заполняется после ухода, — вон из `X`, как бы хорошо оно ни предсказывало.
 - **Модель выбрана по тесту.** Выбор — по кросс-валидации на train, тест — один раз.
-- **Отчёт одной accuracy.** Директору важно, сколько уходящих попало в список акции и сколько бонусов ушло зря.
+- **Отчёт одной accuracy.** Покажите директору, сколько будущих уходов нашёл каждый список при одинаковом бюджете. Сколько гостей вернёт бонус, выяснится в эксперименте.
 :::
 
 ::: quiz
-В шаге 5 правило «не был больше 45 дней — уйдёт» окажется право примерно в 82 % случаев, а ответ «никто не уйдёт» — в 78 %. Что из этого следует для модели?
+Правило «не был больше 45 дней» верно предсказывает исход для 82 % гостей, а прогноз «никто не уйдёт» — для 78 %. Отдел лояльности может связаться только с 10 % гостей. Как сравнить модель и правило для этой акции?
 
-- [x] Правило — та планка, которую модель должна побить; 82 % против 78 % — улучшение всего на 4 п.п., и модели есть куда расти
-  > Базовая модель показывает, сколько даёт «ничего не делать», правило — сколько уже даёт опыт аналитика. Модель полезна, только если обгоняет правило.
-- [ ] Модели достаточно побить 78 %: это и есть базовая модель
-  > Побить «никто не уйдёт» умеет и правило. Если модель хуже правила, проще пользоваться правилом.
-- [ ] 82 % — уже отлично, модель не нужна
-  > Accuracy правила не говорит, хорошо ли оно находит уходящих заранее. Заказчик как раз жалуется, что правило ловит их поздно.
-- [ ] Сравнивать модель с правилом нельзя: правило не обучалось
-  > Можно и нужно — на тех же тестовых гостях. Правило — тоже модель, только придуманная человеком.
+- [x] Выбрать на одних и тех же гостях два списка одинакового размера и посчитать, сколько будущих уходов попало в каждый
+  > Один список составляют по риску модели, другой — по давности визита. Для сравнения нужны уже созревшие метки. Число возвратов благодаря самому звонку оценивают отдельно в эксперименте.
+- [ ] Выбрать модель, когда её доля правильных ответов по всем гостям превысит 82 %
+  > Две модели могут получить одинаковую accuracy и при этом по-разному расположить уходящих гостей в верхних 10 % списка.
+- [ ] Сравнить долю уходов среди всех гостей с долей правильных ответов модели
+  > Первая величина описывает состав аудитории, вторая — классификацию при выбранном пороге. Ни одна не сообщает, сколько уходов оказалось в рабочем списке.
+- [ ] Оценить качество модели по тому, какая часть выбранных ею гостей также попала в список по давности визита
+  > Пересечение списков показывает, кого выбрали оба метода. Для оценки качества ранжирования нужны реальные исходы.
 :::
 
 ## Вопрос из другой области
@@ -109,8 +115,11 @@ def _ref():
     _g = _pd0.read_csv('guests_churn.csv')
     _g['avg_check'] = _g['avg_check'].fillna(0)
     _y = _g['churned']
-    _X = _pd0.get_dummies(_g.drop(columns=['guest_id', 'churned', 'card_blocked']), dtype=int)
-    _Xtr, _Xte, _ytr, _yte = _tts0(_X, _y, test_size=0.25, random_state=42, stratify=_y)
+    _raw = _g.drop(columns=['guest_id', 'churned', 'card_blocked'])
+    _tr, _te, _ytr, _yte = _tts0(_raw, _y, test_size=0.25, random_state=42, stratify=_y)
+    _Xtr = _pd0.get_dummies(_tr, dtype=int)
+    _Xte = _pd0.get_dummies(_te, dtype=int).reindex(columns=_Xtr.columns, fill_value=0)
+    _X = _pd0.concat([_Xtr, _Xte]).reindex(_g.index)
     return _g, _X, _y, _Xtr, _Xte, _ytr, _yte, _KF0(n_splits=5, shuffle=True, random_state=42)
 ```
 
@@ -168,8 +177,11 @@ def _ref():
     _g = _pd0.read_csv('guests_churn.csv')
     _g['avg_check'] = _g['avg_check'].fillna(0)
     _y = _g['churned']
-    _X = _pd0.get_dummies(_g.drop(columns=['guest_id', 'churned', 'card_blocked']), dtype=int)
-    _Xtr, _Xte, _ytr, _yte = _tts0(_X, _y, test_size=0.25, random_state=42, stratify=_y)
+    _raw = _g.drop(columns=['guest_id', 'churned', 'card_blocked'])
+    _tr, _te, _ytr, _yte = _tts0(_raw, _y, test_size=0.25, random_state=42, stratify=_y)
+    _Xtr = _pd0.get_dummies(_tr, dtype=int)
+    _Xte = _pd0.get_dummies(_te, dtype=int).reindex(columns=_Xtr.columns, fill_value=0)
+    _X = _pd0.concat([_Xtr, _Xte]).reindex(_g.index)
     return _g, _X, _y, _Xtr, _Xte, _ytr, _yte, _KF0(n_splits=5, shuffle=True, random_state=42)
 import pandas as pd
 g = pd.read_csv("guests_churn.csv")
@@ -233,8 +245,11 @@ def _ref():
     _g = _pd0.read_csv('guests_churn.csv')
     _g['avg_check'] = _g['avg_check'].fillna(0)
     _y = _g['churned']
-    _X = _pd0.get_dummies(_g.drop(columns=['guest_id', 'churned', 'card_blocked']), dtype=int)
-    _Xtr, _Xte, _ytr, _yte = _tts0(_X, _y, test_size=0.25, random_state=42, stratify=_y)
+    _raw = _g.drop(columns=['guest_id', 'churned', 'card_blocked'])
+    _tr, _te, _ytr, _yte = _tts0(_raw, _y, test_size=0.25, random_state=42, stratify=_y)
+    _Xtr = _pd0.get_dummies(_tr, dtype=int)
+    _Xte = _pd0.get_dummies(_te, dtype=int).reindex(columns=_Xtr.columns, fill_value=0)
+    _X = _pd0.concat([_Xtr, _Xte]).reindex(_g.index)
     return _g, _X, _y, _Xtr, _Xte, _ytr, _yte, _KF0(n_splits=5, shuffle=True, random_state=42)
 import pandas as pd
 g = pd.read_csv("guests_churn.csv")
@@ -292,17 +307,17 @@ print(acc_all, top_feature, acc_clean, blocked_churn)
 ```
 
 ### explain
-98 % правильных от дерева из трёх вопросов — слишком хорошо, чтобы быть правдой, и почти вся важность у одного признака. Спрашиваем у владельцев данных, что такое `card_blocked`: карту блокируют автоматически после 60 дней без визитов — то есть **по итогам того же периода**, за который мы считаем отток. В этой выгрузке это флаг, выгруженный по окончании целевого периода, а не состояние на 1 октября: он почти совпадает с ответом. Блокировка, уже известная до даты прогноза по иным причинам, была бы другим признаком и потребовала бы отдельного определения. Это утечка, и из признаков её убираем. Качество без блокировки измерено на внутренних 450 гостях.
+98 % правильных от дерева из трёх вопросов — слишком хорошо, чтобы быть правдой, и почти вся важность у одного признака. Спрашиваем у владельцев данных, что такое `card_blocked`: в учебной выгрузке статус блокировки фиксируют **после 60-дневного окна**. Он тесно связан с уходом, но бывают исключения: среди 535 ушедших гостей 28 сохранили незаблокированную карту. В этой выгрузке это флаг, выгруженный по окончании целевого периода, а не состояние на 1 октября: он почти совпадает с ответом. Блокировка, уже известная до даты прогноза по иным причинам, была бы другим признаком и потребовала бы отдельного определения. Это утечка, и из признаков её убираем. Качество без блокировки измерено на внутренних 450 гостях.
 
 ## task: prepare | Шаг 4. Признаки и разбиение | base
 
-`g` с заполненным `avg_check` уже готова. Соберите:
+`g` с заполненным `avg_check` уже готова. При обучении доступны только категории обучающих гостей. Если город встретится впервые в тесте, у этой строки все флаги города должны быть нулевыми.
 
-- `y` — столбец `churned`;
-- `X` — `pd.get_dummies(..., dtype=int)` от всех столбцов `g`, кроме `guest_id`, `churned` и `card_blocked`;
-- `X_train`, `X_test`, `y_train`, `y_test` — `train_test_split(X, y, test_size=0.25, random_state=42, stratify=y)`.
+1. Сохраните цель `y = g["churned"]`. Уберите из исходных признаков `guest_id`, `churned` и `card_blocked`. **Сначала разбейте строки с текстовыми категориями** и цель через `train_test_split(..., test_size=0.25, random_state=42, stratify=y)`. Сохраните метки в `y_train` и `y_test`.
+2. Закодируйте признаки обучающей части флагами 0/1 в `X_train`. Их названия и порядок задают схему. Закодируйте тестовую часть в `X_test` и приведите к столбцам `X_train`. Для справки соберите общую `X` из двух готовых частей с исходными индексами гостей. Признаки и метки одной части должны идти в согласованном порядке.
+3. В `train_rate` и `test_rate` сохраните доли ушедших в соответствующих частях (3 знака).
 
-Сохраните `train_rate` и `test_rate` — доли ушедших в обучающей и тестовой частях (3 знака).
+Эта же схема понадобится в шаге 9, когда вы получите отдельный декабрьский файл.
 
 ### setup
 ```python
@@ -313,8 +328,11 @@ def _ref():
     _g = _pd0.read_csv('guests_churn.csv')
     _g['avg_check'] = _g['avg_check'].fillna(0)
     _y = _g['churned']
-    _X = _pd0.get_dummies(_g.drop(columns=['guest_id', 'churned', 'card_blocked']), dtype=int)
-    _Xtr, _Xte, _ytr, _yte = _tts0(_X, _y, test_size=0.25, random_state=42, stratify=_y)
+    _raw = _g.drop(columns=['guest_id', 'churned', 'card_blocked'])
+    _tr, _te, _ytr, _yte = _tts0(_raw, _y, test_size=0.25, random_state=42, stratify=_y)
+    _Xtr = _pd0.get_dummies(_tr, dtype=int)
+    _Xte = _pd0.get_dummies(_te, dtype=int).reindex(columns=_Xtr.columns, fill_value=0)
+    _X = _pd0.concat([_Xtr, _Xte]).reindex(_g.index)
     return _g, _X, _y, _Xtr, _Xte, _ytr, _yte, _KF0(n_splits=5, shuffle=True, random_state=42)
 import pandas as pd
 g = pd.read_csv("guests_churn.csv")
@@ -329,43 +347,69 @@ from sklearn.model_selection import train_test_split
 
 ### check
 ```python
+_submission = dict(globals())
 _g, _X, _y, _Xtr, _Xte, _ytr, _yte, _k = _ref()
-_x = need('X', _pd0.DataFrame)
-assert 'card_blocked' not in _x.columns, 'card_blocked в X — это утечка из шага 3, уберите его.'
-assert 'guest_id' not in _x.columns and 'churned' not in _x.columns, 'guest_id и churned не признаки: номер гостя ничего не говорит о нём, а churned — ответ.'
-assert _x.columns.is_unique and set(_x.columns) == set(_X.columns), f'Столбцы X: {list(_x.columns)}, а ожидались {list(_X.columns)}. get_dummies от g без трёх столбцов, dtype=int.'
-assert (need('y') == _y).all(), 'y — столбец churned.'
-assert list(need('X_test').index) == list(_Xte.index), 'X_test — не те строки: test_size=0.25, random_state=42, stratify=y.'
-assert list(need('X_train').index) == list(_Xtr.index) and list(need('y_test').index) == list(_yte.index), 'X_train / y_test не совпадают с ожидаемым разбиением.'
-assert close(need('train_rate'), round(_ytr.mean(), 3)) and close(need('test_rate'), round(_yte.mean(), 3)), f'train_rate, test_rate = {need("train_rate")}, {need("test_rate")}, а ожидалось {round(_ytr.mean(), 3)}, {round(_yte.mean(), 3)}.'
-for _name, _want in [('X', _X), ('y', _y), ('X_train', _Xtr), ('X_test', _Xte), ('y_train', _ytr), ('y_test', _yte)]:
-    _actual = need(_name, type(_want))
-    if isinstance(_want, _pd0.DataFrame):
-        assert _actual.columns.is_unique and set(_actual.columns) == set(_want.columns), f'{_name}: проверьте названия признаков.'
-        _actual = _actual.reindex(columns=_want.columns)
-    assert _actual.index.equals(_want.index) and _np0.array_equal(_actual.to_numpy(), _want.to_numpy()), f'{_name}: значения признаков/меток не соответствуют ID; перестановка значений при прежнем индексе недопустима.'
 
+def _check_parts(values, expected):
+    for name, want in expected.items():
+        actual = values.get(name)
+        assert isinstance(actual, type(want)), f'{name}: сохраните результат типа {type(want).__name__}.'
+        assert actual.index.is_unique and set(actual.index) == set(want.index), f'{name}: сохраните исходные ID и разбиение 25% / 42 со stratify=y.'
+        if isinstance(want, _pd0.DataFrame):
+            assert actual.columns.is_unique and set(actual.columns) == set(want.columns), f'{name}: сначала разделите сырые строки, задайте схему по X_train и выровняйте флаги теста. Уберите guest_id, churned и card_blocked.'
+            actual = actual.reindex(columns=want.columns)
+        assert _np0.array_equal(actual.reindex(want.index).to_numpy(), want.to_numpy()), f'{name}: значения признаков и меток должны соответствовать исходным ID. Для нового города в тесте все флаги города равны 0.'
+    assert values['X_train'].columns.equals(values['X_test'].columns), 'Расположите признаки X_test в том же порядке, что в X_train.'
+    for xn, yn in [('X_train','y_train'), ('X_test','y_test')]:
+        assert values[xn].index.equals(values[yn].index), f'{xn} и {yn}: признаки и метки должны идти в одном порядке.'
+
+_expected = {'X': _X, 'y': _y, 'X_train': _Xtr, 'X_test': _Xte, 'y_train': _ytr, 'y_test': _yte}
+_check_parts({name: need(name) for name in _expected}, _expected)
+assert close(need('train_rate'), round(_ytr.mean(),3)) and close(need('test_rate'), round(_yte.mean(),3)), 'Посчитайте train_rate и test_rate по меткам соответствующих частей, округлите до трёх знаков.'
+
+from contextlib import chdir as _chdir
+from pathlib import Path as _Path
+from shutil import copyfile as _copyfile
+from tempfile import TemporaryDirectory as _TemporaryDirectory
+
+_raw = _pd0.read_csv('guests_churn.csv')
+_raw.loc[_Xte.index[0], 'city'] = 'Новый город проверки'
+with _TemporaryDirectory() as _tmp:
+    _raw.to_csv(_Path(_tmp) / 'guests_churn.csv', index=False)
+    for _file in ('guests_churn_dates.csv', 'guests_current.csv'):
+        _copyfile(_file, _Path(_tmp) / _file)
+    with _chdir(_tmp):
+        _g2, _X2, _y2, _tr2, _te2, _yt2, _ye2, _ = _ref()
+        _again = _submission
+        for _name in _expected:
+            _again.pop(_name, None)
+        _again['g'] = _g2
+        exec(compile(_code, '<новый город в тесте>', 'exec'), _again)
+        _check_parts(_again, dict(X=_X2, y=_y2, X_train=_tr2, X_test=_te2, y_train=_yt2, y_test=_ye2))
 ```
 
 ### hint
-Урок «Категориальные признаки и утечки»: `pd.get_dummies(g.drop(columns=["guest_id", "churned", "card_blocked"]), dtype=int)`.
+Разделите таблицу с исходными признаками и `y` с параметром `stratify=y`. Затем `X_train = pd.get_dummies(raw_train, dtype=int)` даст список допустимых флагов.
 
 ### hint
-Урок «Обучающая и тестовая выборки»: `stratify=y` сохраняет долю ушедших одинаковой в обеих частях.
+Для теста используйте `pd.get_dummies(raw_test, dtype=int).reindex(columns=X_train.columns, fill_value=0)`. Общую таблицу можно восстановить через `pd.concat([X_train, X_test]).reindex(g.index)`.
 
 ### solution
 ```python
 import pandas as pd
 from sklearn.model_selection import train_test_split
 y = g["churned"]
-X = pd.get_dummies(g.drop(columns=["guest_id", "churned", "card_blocked"]), dtype=int)
-X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.25, random_state=42, stratify=y)
+raw = g.drop(columns=["guest_id", "churned", "card_blocked"])
+raw_train, raw_test, y_train, y_test = train_test_split(raw, y, test_size=0.25, random_state=42, stratify=y)
+X_train = pd.get_dummies(raw_train, dtype=int)
+X_test = pd.get_dummies(raw_test, dtype=int).reindex(columns=X_train.columns, fill_value=0)
+X = pd.concat([X_train, X_test]).reindex(g.index)
 train_rate, test_rate = round(y_train.mean(), 3), round(y_test.mean(), 3)
 print(X.shape, train_rate, test_rate)
 ```
 
 ### explain
-Тест (600 гостей) отложен и до шага 8 не используется. Всё, что дальше выбираем — модель, глубину, — выбираем кросс-валидацией на `X_train`.
+В обучении 1 800 гостей, в тесте 600. На этих данных все категории теста есть в обучении, и получается 15 признаков. Новый город в тесте или декабрьском пуле получит нули во всех обучающих флагах города. Глубину и модель выбираем по кросс-валидации на `X_train`; оценку на финальных гостях считаем в шаге 8.
 
 ## task: baseline | Шаг 5. Базовая модель и правило | base
 
@@ -385,16 +429,22 @@ def _ref():
     _g = _pd0.read_csv('guests_churn.csv')
     _g['avg_check'] = _g['avg_check'].fillna(0)
     _y = _g['churned']
-    _X = _pd0.get_dummies(_g.drop(columns=['guest_id', 'churned', 'card_blocked']), dtype=int)
-    _Xtr, _Xte, _ytr, _yte = _tts0(_X, _y, test_size=0.25, random_state=42, stratify=_y)
+    _raw = _g.drop(columns=['guest_id', 'churned', 'card_blocked'])
+    _tr, _te, _ytr, _yte = _tts0(_raw, _y, test_size=0.25, random_state=42, stratify=_y)
+    _Xtr = _pd0.get_dummies(_tr, dtype=int)
+    _Xte = _pd0.get_dummies(_te, dtype=int).reindex(columns=_Xtr.columns, fill_value=0)
+    _X = _pd0.concat([_Xtr, _Xte]).reindex(_g.index)
     return _g, _X, _y, _Xtr, _Xte, _ytr, _yte, _KF0(n_splits=5, shuffle=True, random_state=42)
 import pandas as pd
 from sklearn.model_selection import train_test_split, KFold
 g = pd.read_csv("guests_churn.csv")
 g["avg_check"] = g["avg_check"].fillna(0)
 y = g["churned"]
-X = pd.get_dummies(g.drop(columns=["guest_id", "churned", "card_blocked"]), dtype=int)
-X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.25, random_state=42, stratify=y)
+raw = g.drop(columns=["guest_id", "churned", "card_blocked"])
+raw_train, raw_test, y_train, y_test = train_test_split(raw, y, test_size=0.25, random_state=42, stratify=y)
+X_train = pd.get_dummies(raw_train, dtype=int)
+X_test = pd.get_dummies(raw_test, dtype=int).reindex(columns=X_train.columns, fill_value=0)
+X = pd.concat([X_train, X_test]).reindex(g.index)
 kf = KFold(n_splits=5, shuffle=True, random_state=42)
 ```
 
@@ -429,7 +479,7 @@ print(base_cv, rule_cv)
 ```
 
 ### explain
-Правило лучше базовой модели примерно на 4–5 п.п. Это и есть планка, которую должна взять модель: если она не обгонит правило, бизнесу проще продолжать считать дни.
+По доле правильных ответов правило давности обгоняет прогноз «никто не уйдёт» примерно на 4 п.п. В акции фиксирован бюджет. На одинаковых валидационных фолдах сравните, сколько будущих уходов попадает в первые 10 % по риску модели и по давности визита. До открытия теста выберите критерий и способ разбирать ничью.
 
 ## task: depth | Шаг 6. Глубина дерева | base
 
@@ -444,16 +494,22 @@ def _ref():
     _g = _pd0.read_csv('guests_churn.csv')
     _g['avg_check'] = _g['avg_check'].fillna(0)
     _y = _g['churned']
-    _X = _pd0.get_dummies(_g.drop(columns=['guest_id', 'churned', 'card_blocked']), dtype=int)
-    _Xtr, _Xte, _ytr, _yte = _tts0(_X, _y, test_size=0.25, random_state=42, stratify=_y)
+    _raw = _g.drop(columns=['guest_id', 'churned', 'card_blocked'])
+    _tr, _te, _ytr, _yte = _tts0(_raw, _y, test_size=0.25, random_state=42, stratify=_y)
+    _Xtr = _pd0.get_dummies(_tr, dtype=int)
+    _Xte = _pd0.get_dummies(_te, dtype=int).reindex(columns=_Xtr.columns, fill_value=0)
+    _X = _pd0.concat([_Xtr, _Xte]).reindex(_g.index)
     return _g, _X, _y, _Xtr, _Xte, _ytr, _yte, _KF0(n_splits=5, shuffle=True, random_state=42)
 import pandas as pd
 from sklearn.model_selection import train_test_split, KFold
 g = pd.read_csv("guests_churn.csv")
 g["avg_check"] = g["avg_check"].fillna(0)
 y = g["churned"]
-X = pd.get_dummies(g.drop(columns=["guest_id", "churned", "card_blocked"]), dtype=int)
-X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.25, random_state=42, stratify=y)
+raw = g.drop(columns=["guest_id", "churned", "card_blocked"])
+raw_train, raw_test, y_train, y_test = train_test_split(raw, y, test_size=0.25, random_state=42, stratify=y)
+X_train = pd.get_dummies(raw_train, dtype=int)
+X_test = pd.get_dummies(raw_test, dtype=int).reindex(columns=X_train.columns, fill_value=0)
+X = pd.concat([X_train, X_test]).reindex(g.index)
 kf = KFold(n_splits=5, shuffle=True, random_state=42)
 ```
 
@@ -519,16 +575,22 @@ def _ref():
     _g = _pd0.read_csv('guests_churn.csv')
     _g['avg_check'] = _g['avg_check'].fillna(0)
     _y = _g['churned']
-    _X = _pd0.get_dummies(_g.drop(columns=['guest_id', 'churned', 'card_blocked']), dtype=int)
-    _Xtr, _Xte, _ytr, _yte = _tts0(_X, _y, test_size=0.25, random_state=42, stratify=_y)
+    _raw = _g.drop(columns=['guest_id', 'churned', 'card_blocked'])
+    _tr, _te, _ytr, _yte = _tts0(_raw, _y, test_size=0.25, random_state=42, stratify=_y)
+    _Xtr = _pd0.get_dummies(_tr, dtype=int)
+    _Xte = _pd0.get_dummies(_te, dtype=int).reindex(columns=_Xtr.columns, fill_value=0)
+    _X = _pd0.concat([_Xtr, _Xte]).reindex(_g.index)
     return _g, _X, _y, _Xtr, _Xte, _ytr, _yte, _KF0(n_splits=5, shuffle=True, random_state=42)
 import pandas as pd
 from sklearn.model_selection import train_test_split, KFold
 g = pd.read_csv("guests_churn.csv")
 g["avg_check"] = g["avg_check"].fillna(0)
 y = g["churned"]
-X = pd.get_dummies(g.drop(columns=["guest_id", "churned", "card_blocked"]), dtype=int)
-X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.25, random_state=42, stratify=y)
+raw = g.drop(columns=["guest_id", "churned", "card_blocked"])
+raw_train, raw_test, y_train, y_test = train_test_split(raw, y, test_size=0.25, random_state=42, stratify=y)
+X_train = pd.get_dummies(raw_train, dtype=int)
+X_test = pd.get_dummies(raw_test, dtype=int).reindex(columns=X_train.columns, fill_value=0)
+X = pd.concat([X_train, X_test]).reindex(g.index)
 kf = KFold(n_splits=5, shuffle=True, random_state=42)
 from sklearn.model_selection import cross_val_score
 from sklearn.tree import DecisionTreeClassifier
@@ -613,16 +675,22 @@ def _ref():
     _g = _pd0.read_csv('guests_churn.csv')
     _g['avg_check'] = _g['avg_check'].fillna(0)
     _y = _g['churned']
-    _X = _pd0.get_dummies(_g.drop(columns=['guest_id', 'churned', 'card_blocked']), dtype=int)
-    _Xtr, _Xte, _ytr, _yte = _tts0(_X, _y, test_size=0.25, random_state=42, stratify=_y)
+    _raw = _g.drop(columns=['guest_id', 'churned', 'card_blocked'])
+    _tr, _te, _ytr, _yte = _tts0(_raw, _y, test_size=0.25, random_state=42, stratify=_y)
+    _Xtr = _pd0.get_dummies(_tr, dtype=int)
+    _Xte = _pd0.get_dummies(_te, dtype=int).reindex(columns=_Xtr.columns, fill_value=0)
+    _X = _pd0.concat([_Xtr, _Xte]).reindex(_g.index)
     return _g, _X, _y, _Xtr, _Xte, _ytr, _yte, _KF0(n_splits=5, shuffle=True, random_state=42)
 import pandas as pd
 from sklearn.model_selection import train_test_split, KFold
 g = pd.read_csv("guests_churn.csv")
 g["avg_check"] = g["avg_check"].fillna(0)
 y = g["churned"]
-X = pd.get_dummies(g.drop(columns=["guest_id", "churned", "card_blocked"]), dtype=int)
-X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.25, random_state=42, stratify=y)
+raw = g.drop(columns=["guest_id", "churned", "card_blocked"])
+raw_train, raw_test, y_train, y_test = train_test_split(raw, y, test_size=0.25, random_state=42, stratify=y)
+X_train = pd.get_dummies(raw_train, dtype=int)
+X_test = pd.get_dummies(raw_test, dtype=int).reindex(columns=X_train.columns, fill_value=0)
+X = pd.concat([X_train, X_test]).reindex(g.index)
 kf = KFold(n_splits=5, shuffle=True, random_state=42)
 ```
 
@@ -677,17 +745,18 @@ print(test_acc, base_test, rule_test)
 
 ## task: top | Шаг 9. Список для акции | plus
 
-Для исторического сравнения равного бюджета сохраните также `rule_top_ids` —60 ID по days_since_last убыванию, затем guest_id возрастанию, и `rule_top_rate` —долю будущих уходов среди этих 60. Сравните с `top_rate` модели.
+Для исторического сравнения равного бюджета сохраните также `rule_top_ids` — 60 ID по убыванию `days_since_last`, при равенстве по возрастанию `guest_id`, и `rule_top_rate` — долю будущих уходов среди этих 60. Сравните с `top_rate` модели.
 
 Курс обучил лес из шага 8 — он в `model`. Бюджета хватает на 10 % гостей. Отберите их по риску на тестовой части:
 
 - `risk` — Series с вероятностью ухода (`predict_proba(X_test)[:, 1]`) и индексом `X_test`;
-- `top` — 10 % тестовых гостей с наибольшим риском; при равенстве берите меньший guest_id;
+- `top` — 10 % тестовых гостей по убыванию риска. При равенстве первым идёт меньший `guest_id`. Сохраните вероятности в Series или в столбце `risk` таблицы. Гостя укажите через исходный индекс строки, индекс из `guest_id` или столбец `guest_id` таблицы;
 - `top_ids` — список их `guest_id` (из `g`) в том же порядке;
 - `top_rate` — доля ушедших среди них (3 знака);
 - `lift` — во сколько раз `top_rate` больше доли ушедших во всём тесте (1 знак);
 - `already_gone` — доля гостей в `top`, которые не были больше 45 дней, то есть уже известны по правилу (3 знака).
 
+В `risk` порядок строк может быть любым, если каждому исходному индексу соответствует вероятность своего гостя. В `top` и `top_ids` порядок задаёт очередь по риску.
 
 Для рабочего пула `guests_current.csv` на 2026-12-01 сохраните также:
 
@@ -705,16 +774,22 @@ def _ref():
     _g = _pd0.read_csv('guests_churn.csv')
     _g['avg_check'] = _g['avg_check'].fillna(0)
     _y = _g['churned']
-    _X = _pd0.get_dummies(_g.drop(columns=['guest_id', 'churned', 'card_blocked']), dtype=int)
-    _Xtr, _Xte, _ytr, _yte = _tts0(_X, _y, test_size=0.25, random_state=42, stratify=_y)
+    _raw = _g.drop(columns=['guest_id', 'churned', 'card_blocked'])
+    _tr, _te, _ytr, _yte = _tts0(_raw, _y, test_size=0.25, random_state=42, stratify=_y)
+    _Xtr = _pd0.get_dummies(_tr, dtype=int)
+    _Xte = _pd0.get_dummies(_te, dtype=int).reindex(columns=_Xtr.columns, fill_value=0)
+    _X = _pd0.concat([_Xtr, _Xte]).reindex(_g.index)
     return _g, _X, _y, _Xtr, _Xte, _ytr, _yte, _KF0(n_splits=5, shuffle=True, random_state=42)
 import pandas as pd
 from sklearn.model_selection import train_test_split, KFold
 g = pd.read_csv("guests_churn.csv")
 g["avg_check"] = g["avg_check"].fillna(0)
 y = g["churned"]
-X = pd.get_dummies(g.drop(columns=["guest_id", "churned", "card_blocked"]), dtype=int)
-X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.25, random_state=42, stratify=y)
+raw = g.drop(columns=["guest_id", "churned", "card_blocked"])
+raw_train, raw_test, y_train, y_test = train_test_split(raw, y, test_size=0.25, random_state=42, stratify=y)
+X_train = pd.get_dummies(raw_train, dtype=int)
+X_test = pd.get_dummies(raw_test, dtype=int).reindex(columns=X_train.columns, fill_value=0)
+X = pd.concat([X_train, X_test]).reindex(g.index)
 kf = KFold(n_splits=5, shuffle=True, random_state=42)
 from sklearn.ensemble import RandomForestClassifier
 model = RandomForestClassifier(n_estimators=100, min_samples_leaf=3, random_state=0).fit(X_train, y_train)
@@ -740,12 +815,24 @@ assert _np0.allclose(_m.predict_proba(_Xte),_reference_model.predict_proba(_Xte)
 _r = _pd0.Series(_m.predict_proba(_Xte)[:, 1], index=_Xte.index)
 _t = _r.loc[_g.loc[_r.index].sort_values('guest_id').index].sort_values(ascending=False, kind='stable').head(60)
 _x = need('risk', _pd0.Series)
-assert len(_x) == len(_Xte) and list(_x.index) == list(_Xte.index), 'risk — Series длиной с X_test и с его индексом: pd.Series(..., index=X_test.index).'
-_risk_values = _x.to_numpy(dtype=float)
+assert _x.index.is_unique and set(_x.index) == set(_Xte.index), 'risk: сохраните исходные индексы всех гостей X_test без повторов и пропусков. Порядок строк может быть любым.'
+_risk_values = _x.reindex(_Xte.index).to_numpy(dtype=float)
 assert _np0.isfinite(_risk_values).all(), 'risk: для каждого гостя нужна конечная вероятность, без пропусков и бесконечностей.'
-assert _np0.allclose(_risk_values, _r.to_numpy(dtype=float), rtol=0, atol=1e-9), 'risk — вероятность класса 1 (уйдёт) для каждого гостя: второй столбец predict_proba.'
-_top = need('top', _pd0.Series)
-assert _top.index.equals(_t.index) and _np0.allclose(_top, _t), 'top: сверяются строки Series по риску и guest_id при ничьей.'
+assert _np0.allclose(_risk_values, _r.to_numpy(dtype=float), rtol=0, atol=1e-9), 'risk — вероятность класса 1 (уйдёт) для каждого гостя по его исходному индексу: второй столбец predict_proba. Не переставляйте одни вероятности между ID.'
+_top = need('top', (_pd0.Series, _pd0.DataFrame))
+_top_key = _top.index
+if isinstance(_top, _pd0.DataFrame):
+    assert _top.columns.is_unique and 'risk' in _top, 'top: в таблице нужен отдельный столбец risk с вероятностью ухода.'
+    _top_values = _top['risk']
+else:
+    _top_values = _top
+_expected_ids = _pd0.Index(_g.loc[_t.index, 'guest_id'])
+if isinstance(_top, _pd0.DataFrame) and 'guest_id' in _top:
+    _keys_ok = _pd0.Index(_top['guest_id']).equals(_expected_ids)
+else:
+    _keys_ok = _top_key.equals(_t.index) or _top_key.equals(_expected_ids)
+assert _keys_ok, 'top: проверьте 60 гостей и порядок строк — сначала больший риск, при равенстве меньший guest_id.'
+assert _pd0.api.types.is_numeric_dtype(_top_values) and _np0.allclose(_top_values.to_numpy(dtype=float), _t, rtol=0, atol=1e-9), 'top: каждой строке должна соответствовать вероятность ухода этого гостя из risk.'
 assert list(need('top_ids')) == list(_g.loc[_t.index, 'guest_id']), 'top_ids — guest_id 60 гостей с наибольшим риском, в порядке убывания риска: g.loc[top.index, "guest_id"].'
 _tr = _yte.loc[_t.index].mean()
 assert close(need('top_rate'), round(_tr, 3)), f'top_rate = {need("top_rate")}, а ожидалось {round(_tr, 3)}.'
@@ -758,7 +845,8 @@ _current_X = _pd0.get_dummies(_current.drop(columns='snapshot_date'), dtype=int)
 assert _np0.allclose(_m.predict_proba(_current_X),_reference_model.predict_proba(_current_X),rtol=0,atol=1e-12), 'Рабочие вероятности должны получаться из того же леса, обученного только на train.'
 _current_w = _pd0.Series(_m.predict_proba(_current_X)[:,1], index=_current.index)
 _current_got = need('current_risk', _pd0.Series)
-assert set(_current_got.index) == set(_current_w.index) and _np0.allclose(_current_got.reindex(_current_w.index), _current_w), 'current_risk: вероятности переданной модели по свежим признакам, индекс guest_id.'
+assert _current_got.index.is_unique and set(_current_got.index) == set(_current_w.index), 'current_risk: сохраните guest_id всех рабочих кандидатов без повторов и пропусков; порядок строк может быть любым.'
+assert _np0.allclose(_current_got.reindex(_current_w.index), _current_w), 'current_risk: каждому guest_id должна соответствовать вероятность переданной модели по свежим признакам. Не переставляйте одни вероятности между гостями.'
 _order = _current_w.sort_index().sort_values(ascending=False, kind='stable').head(int(len(_current) * 0.1)).index.tolist()
 assert list(need('current_ids')) == _order, 'Рабочий список: 10 % рабочего пула по риску, при равенстве меньший guest_id.'
 
@@ -828,16 +916,22 @@ def _ref():
     _g = _pd0.read_csv('guests_churn.csv')
     _g['avg_check'] = _g['avg_check'].fillna(0)
     _y = _g['churned']
-    _X = _pd0.get_dummies(_g.drop(columns=['guest_id', 'churned', 'card_blocked']), dtype=int)
-    _Xtr, _Xte, _ytr, _yte = _tts0(_X, _y, test_size=0.25, random_state=42, stratify=_y)
+    _raw = _g.drop(columns=['guest_id', 'churned', 'card_blocked'])
+    _tr, _te, _ytr, _yte = _tts0(_raw, _y, test_size=0.25, random_state=42, stratify=_y)
+    _Xtr = _pd0.get_dummies(_tr, dtype=int)
+    _Xte = _pd0.get_dummies(_te, dtype=int).reindex(columns=_Xtr.columns, fill_value=0)
+    _X = _pd0.concat([_Xtr, _Xte]).reindex(_g.index)
     return _g, _X, _y, _Xtr, _Xte, _ytr, _yte, _KF0(n_splits=5, shuffle=True, random_state=42)
 import pandas as pd
 from sklearn.model_selection import train_test_split, KFold
 g = pd.read_csv("guests_churn.csv")
 g["avg_check"] = g["avg_check"].fillna(0)
 y = g["churned"]
-X = pd.get_dummies(g.drop(columns=["guest_id", "churned", "card_blocked"]), dtype=int)
-X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.25, random_state=42, stratify=y)
+raw = g.drop(columns=["guest_id", "churned", "card_blocked"])
+raw_train, raw_test, y_train, y_test = train_test_split(raw, y, test_size=0.25, random_state=42, stratify=y)
+X_train = pd.get_dummies(raw_train, dtype=int)
+X_test = pd.get_dummies(raw_test, dtype=int).reindex(columns=X_train.columns, fill_value=0)
+X = pd.concat([X_train, X_test]).reindex(g.index)
 kf = KFold(n_splits=5, shuffle=True, random_state=42)
 from sklearn.ensemble import RandomForestClassifier
 model = RandomForestClassifier(n_estimators=100, min_samples_leaf=3, random_state=0).fit(X_train, y_train)

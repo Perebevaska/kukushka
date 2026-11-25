@@ -121,7 +121,7 @@
     "Доля — `df.isna().mean()`. Умножьте на 100, округлите `round(1)` и отсортируйте `sort_values(ascending=False)`.",
     "Столбцы без пропусков дадут 0.0 — их не нужно удалять, они так и останутся внизу отчёта."
    ],
-   "explain": "Больше всего пропусков в источнике (8.8 %), меньше — в бонусах (4.9 %); `client_id`, имя и дата регистрации заполнены всегда — их анкета требует. Отчёт с нулями внизу полезен: он показывает, каким столбцам можно доверять без оговорок."
+   "explain": "Больше всего пустых ячеек в источнике (8,8 %). Среди бонусов пусты 4,9 % ячеек. У номера карты, имени и даты анкеты доля равна нулю: в этих полях есть записи у всех 307 строк. Правильность дат и уникальность номеров нужно проверить отдельно."
   },
   "ch03/01-inspect/variants": {
    "chapter": "ch03",
@@ -162,7 +162,7 @@
    ],
    "display": true,
    "setup": "",
-   "check": "import pandas as _pd\nd = _pd.read_csv('clients_raw.csv')\nassert need('n_full') == d.duplicated().sum(), f'n_full = {need(\"n_full\")}.'\nassert need('ids_ok') is bool(d['client_id'].is_unique), f'ids_ok = {need(\"ids_ok\")}.'\nwant = len(d) - d['client_id'].nunique()\nassert need('n_extra') == want, f'n_extra = {need(\"n_extra\")}, а нужно {want}.'",
+   "check": "import pandas as _pd\nd = _pd.read_csv('clients_raw.csv')\nassert need('n_full') == d.duplicated().sum(), f'n_full = {need(\"n_full\")}.'\nassert _pd.api.types.is_bool(need('ids_ok')) and need('ids_ok') == d['client_id'].is_unique, f'ids_ok = {need(\"ids_ok\")}.'\nwant = len(d) - d['client_id'].nunique()\nassert need('n_extra') == want, f'n_extra = {need(\"n_extra\")}, а нужно {want}.'",
    "starter": "import pandas as pd\ndf = pd.read_csv(\"clients_raw.csv\")",
    "solution": "import pandas as pd\ndf = pd.read_csv(\"clients_raw.csv\")\nn_full = df.duplicated().sum()\nids_ok = df[\"client_id\"].is_unique\nn_extra = len(df) - df[\"client_id\"].nunique()",
    "hints": [
@@ -193,7 +193,7 @@
     "Сначала `b = df[\"bonus\"].dropna()`, потом маска `~b.str.isdigit()`.",
     "Без повторов — `unique()`, отсортированный список — `sorted(...)`."
    ],
-   "explain": "41 непустое значение бонусов — не из одних цифр. Больше всего — числа с пробелом-разделителем тысяч («1 010», 33 случая): это не ошибка, а формат выгрузки, и его легко починить. Прочерк «—» (6 случаев) значит «нет бонусов», а «-50» и «-120» — настоящая загадка: отрицательных бонусов не бывает, это вопрос к владельцу данных."
+   "explain": "41 непустое значение бонусов — не из одних цифр. Больше всего — числа с пробелом-разделителем тысяч («1 010», 33 случая): это не ошибка, а формат выгрузки, и его легко починить. По правилам этой учебной CRM прочерк «—» (6 случаев) означает неизвестный баланс. Известный нулевой баланс записан числом 0. Значения «-50» и «-120» читаются как числа, но нарушают правило о неотрицательном балансе. Это повод запросить проверку у владельца CRM."
   },
   "ch03/01-inspect/overview": {
    "chapter": "ch03",
@@ -210,14 +210,14 @@
    ],
    "display": true,
    "setup": "",
-   "check": "import pandas as _pd\nf = need('overview')\nfor d in (_pd.read_csv('clients_raw.csv'), _pd.DataFrame({'a': [1, None, 1], 'b': ['x', 'y', None]})):\n    got = f(d)\n    assert isinstance(got, _pd.DataFrame), 'overview должна возвращать DataFrame.'\n    assert list(got.columns) == ['missing', 'missing_pct', 'unique'], f'Столбцы: {list(got.columns)}.'\n    assert list(got.index) == list(d.columns), 'Строки — по столбцам исходной таблицы, в том же порядке.'\n    assert got['missing'].tolist() == d.isna().sum().tolist(), 'missing не совпадает.'\n    assert got['missing_pct'].tolist() == (d.isna().mean() * 100).round(1).tolist(), 'missing_pct не совпадает.'\n    assert got['unique'].tolist() == d.nunique().tolist(), 'unique не совпадает.'",
+   "check": "import pandas as _pd\nf = need('overview')\nfor d in (_pd.read_csv('clients_raw.csv'), _pd.DataFrame({'a': [1, None, 1], 'b': ['x', 'y', None]})):\n    got = f(d)\n    assert isinstance(got, _pd.DataFrame), 'overview должна возвращать DataFrame.'\n    assert got.columns.is_unique and set(got.columns) == {'missing', 'missing_pct', 'unique'}, f'Столбцы: {list(got.columns)}.'\n    assert got.index.is_unique and set(got.index) == set(d.columns), 'Нужна одна строка для каждого столбца исходной таблицы. Проверьте индекс отчёта.'\n    got = got.reindex(d.columns)\n    assert got['missing'].tolist() == d.isna().sum().tolist(), 'missing не совпадает.'\n    assert got['missing_pct'].tolist() == (d.isna().mean() * 100).round(1).tolist(), 'missing_pct не совпадает.'\n    assert got['unique'].tolist() == d.nunique().tolist(), 'unique не совпадает.'",
    "starter": "import pandas as pd\ndf = pd.read_csv(\"clients_raw.csv\")\n\ndef overview(df):\n    ...\n\noverview(df)",
    "solution": "import pandas as pd\ndf = pd.read_csv(\"clients_raw.csv\")\n\ndef overview(df):\n    return pd.DataFrame({\n        \"missing\": df.isna().sum(),\n        \"missing_pct\": (df.isna().mean() * 100).round(1),\n        \"unique\": df.nunique(),\n    })\n\noverview(df)",
    "hints": [
     "У таблицы тоже есть `nunique()` — она считает разные значения по каждому столбцу, как `isna().sum()`.",
     "Соберите DataFrame из словаря Series: `pd.DataFrame({\"missing\": ..., \"missing_pct\": ..., \"unique\": ...})`. Индексы у всех трёх Series одинаковые — названия столбцов."
    ],
-   "explain": "Все три метода (`isna().sum()`, `isna().mean()`, `nunique()`) применяются ко всей таблице сразу и возвращают Series, где индекс — названия столбцов. Раз индексы у трёх Series совпадают, `pd.DataFrame({...})` выстраивает их в столбцы одной таблицы: строка — исходный столбец, колонки — метрики. Для анкет картина такая: у `client_id`, `name` и `signup_date` пропусков нет, больше всего пустых в `source` — 27 из 307 (8.8 %). Столбец `unique` подсказывает следующий шаг: если у `gender` разных значений больше двух, его придётся чистить."
+   "explain": "Все три метода (`isna().sum()`, `isna().mean()`, `nunique()`) применяются ко всей таблице сразу и возвращают Series, где индекс — названия столбцов. Раз индексы у трёх Series совпадают, `pd.DataFrame({...})` выстраивает их в столбцы одной таблицы: строка — исходный столбец, колонки — метрики. Для анкет картина такая: у `client_id`, `name` и `signup_date` пропусков нет, больше всего пустых в `source` — 27 из 307 (8.8 %). Число разных значений в `gender` подсказывает, куда посмотреть дальше. Выведите варианты и сверьте их со словарём CRM, прежде чем объединять ответы."
   },
   "ch03/01-inspect/spaces": {
    "chapter": "ch03",
@@ -359,14 +359,14 @@
    ],
    "display": true,
    "setup": "",
-   "check": "import pandas as _pd\nd = _pd.read_csv('clients_raw.csv')\ns = need('sms', _pd.DataFrame)\nassert len(s) != len(d.dropna()), 'Похоже, удалены строки с любым пропуском. Проверяйте только телефон: subset=[\"phone\"].'\nassert len(s) == d['phone'].notna().sum() and s['phone'].notna().all(), f'В sms {len(s)} строк — должны остаться все анкеты с телефоном.'\nassert list(s.columns) == list(d.columns), 'Столбцы удалять не нужно.'\nassert need('n_lost') == d['phone'].isna().sum(), f'n_lost = {need(\"n_lost\")}.'",
+   "check": "import pandas as _pd\nd = _pd.read_csv('clients_raw.csv')\ns = need('sms', _pd.DataFrame)\nassert len(s) != len(d.dropna()), 'Похоже, удалены строки с любым пропуском. Проверяйте только телефон: subset=[\"phone\"].'\nassert len(s) == d['phone'].notna().sum() and s['phone'].notna().all(), f'В sms {len(s)} строк — должны остаться все анкеты с телефоном.'\n\"\"\"Compare promised records, including missing values, without fixing dtypes or row order.\"\"\"\nimport pandas as _pd\n\ndef _assert_records(_actual, _expected, _label, *, keys=None, ordered=False):\n    assert isinstance(_actual, _pd.DataFrame), f'{_label} должна быть таблицей DataFrame.'\n    assert _actual.columns.is_unique, f'{_label}: названия столбцов не должны повторяться.'\n    _missing = [c for c in _expected.columns if c not in _actual.columns]\n    assert not _missing, f'{_label}: отсутствуют столбцы {_missing}.'\n    assert len(_actual) == len(_expected), f'{_label}: {_actual.shape[0]} строк, ожидалось {len(_expected)}. Проверьте отбор анкет.'\n    _a = _actual[list(_expected.columns)].copy()\n    _w = _expected.copy()\n    if keys:\n        assert not _a.duplicated(keys).any(), f'{_label}: ключ {keys} повторяется.'\n    if not ordered:\n        _sort = keys or list(_expected.columns)\n        _a = _a.sort_values(_sort)\n        _w = _w.sort_values(_sort)\n    _a = _a.reset_index(drop=True)\n    _w = _w.reset_index(drop=True)\n    for _col in _w.columns:\n        try:\n            _pd.testing.assert_series_equal(_a[_col], _w[_col], check_dtype=False,\n                                           check_categorical=False, check_names=False,\n                                           check_exact=True)\n        except AssertionError:\n            raise AssertionError(f'{_label}: значения столбца {_col} не совпадают с исходными записями после нужных шагов. Сохраняйте содержимое выбранной анкеты и привязку к ключу.') from None\n_assert_records(s, d.dropna(subset=['phone']), 'sms')\nassert need('n_lost') == d['phone'].isna().sum(), f'n_lost = {need(\"n_lost\")}.'",
    "starter": "import pandas as pd\ndf = pd.read_csv(\"clients_raw.csv\")",
    "solution": "import pandas as pd\ndf = pd.read_csv(\"clients_raw.csv\")\nsms = df.dropna(subset=[\"phone\"])\nn_lost = len(df) - len(sms)",
    "hints": [
     "`df.dropna(subset=[\"phone\"])`. Потерянные — разница длин.",
     "`n_lost = len(df) - len(sms)` — или проще `df[\"phone\"].isna().sum()`."
    ],
-   "explain": "`dropna(subset=[\"phone\"])` удаляет строку, только если пуст именно телефон: анкета без города или пола в рассылку попадает. Без `subset` пропали бы все строки, где пусто хоть что-то, и база для SMS сократилась бы без причины. Вне рассылки остаются 17 анкет из 307. Это число стоит отдать маркетингу вместе с таблицей: так видно, кого не охватили и почему."
+   "explain": "`dropna(subset=[\"phone\"])` удаляет строку, только если пуст именно телефон: анкета без города или пола в рассылку попадает. Без `subset` пропали бы все строки, где пусто хоть что-то, и база для SMS сократилась бы без причины. Без телефона остались 17 анкет из 307. В отбор попали 290 строк. Чтобы узнать число получателей, следующим шагом нужно привести номера к единому формату и проверить повторы."
   },
   "ch03/02-missing/bonus-mean": {
    "chapter": "ch03",
@@ -610,14 +610,14 @@
    ],
    "display": true,
    "setup": "",
-   "check": "import pandas as _pd\np = _pd.read_csv('pos_december.csv', sep=';', decimal=',')\ndd = _pd.to_numeric(p['discount'].str.replace('%', '')).fillna(0) / 100\npp = need('pos', _pd.DataFrame)\nassert 'disc' in pp.columns, 'Нет столбца disc.'\nassert pp['disc'].notna().all(), 'В disc остались пропуски — пустая скидка значит 0.'\nassert pp['disc'].max() < 1, 'disc — доля: 10% → 0.1, а не 10.'\nassert (pp['disc'] - dd).abs().max() < 1e-9, 'disc не совпадает с ожидаемым.'\nassert close(need('net'), round((p['price'] * p['qty'] * (1 - dd)).sum(), 2)), f'net = {need(\"net\")}.'",
+   "check": "import pandas as _pd\np = _pd.read_csv('pos_december.csv', sep=';', decimal=',')\ndd = _pd.to_numeric(p['discount'].str.replace('%', '')).fillna(0) / 100\npp = need('pos', _pd.DataFrame)\nassert 'disc' in pp.columns, 'Нет столбца disc.'\nassert pp['disc'].notna().all(), 'В disc остались пропуски — пустая скидка значит 0.'\nassert pp['disc'].max() < 1, 'disc — доля: 10% → 0.1, а не 10.'\nassert 'id' in pp and 'id' in p, 'Оставьте в кассовой таблице номера заказов.'\nassert pp['id'].value_counts().to_dict() == p['id'].value_counts().to_dict() and len(pp) == len(p), 'Сохраните все строки сырой выгрузки, включая повторные отправки.'\n_by_id = p.assign(disc=dd).drop_duplicates('id').set_index('id')['disc']\nassert (pp['disc'] - pp['id'].map(_by_id)).abs().lt(1e-9).all(), 'Сопоставьте долю скидки с номером заказа.'\nassert close(need('net'), round((p['price'] * p['qty'] * (1 - dd)).sum(), 2)), f'net = {need(\"net\")}.'",
    "starter": "import pandas as pd\npos = pd.read_csv(\"pos_december.csv\", sep=\";\", decimal=\",\")",
    "solution": "import pandas as pd\npos = pd.read_csv(\"pos_december.csv\", sep=\";\", decimal=\",\")\npos[\"disc\"] = pd.to_numeric(pos[\"discount\"].str.replace(\"%\", \"\")).fillna(0) / 100\nnet = round((pos[\"price\"] * pos[\"qty\"] * (1 - pos[\"disc\"])).sum(), 2)",
    "hints": [
     "`pos[\"discount\"].str.replace(\"%\", \"\")` → `pd.to_numeric(...)` → делим на 100.",
     "Пустая скидка после `to_numeric` — `NaN`. Здесь пусто действительно значит «без скидки», поэтому `fillna(0)`."
    ],
-   "explain": "Без скидок — 105 590 ₽, со скидками — 103 249.50 ₽: скидки «съели» 2.2 % выручки. У 28 чеков скидка пустая — здесь это действительно «без скидки», поэтому 0. Если бы пустота означала «скидка не записалась», правильнее было бы выяснить, а не заполнять нулём."
+   "explain": "По 293 строкам кассы сумма до скидок составляет 105 590 ₽, после скидок — 103 249,50 ₽. Четыре записи отправлены повторно. Для отчёта по продажам каждую продажу нужно учесть один раз — это разберём в уроке о дубликатах. В 28 строках скидка пустая и по правилу задачи равна нулю. Если бы пустота означала «скидка не записалась», правильнее было бы выяснить, а не заполнять нулём."
   },
   "ch03/03-types/bonus-num": {
    "chapter": "ch03",
@@ -660,7 +660,7 @@
    ],
    "display": true,
    "setup": "",
-   "check": "import pandas as _pd\nr = need('reviews', _pd.DataFrame)\nassert 'stars' in r.columns, 'Нет столбца stars.'\nassert str(r['stars'].dtype) == 'Int64', f'Тип stars — {r[\"stars\"].dtype}, а нужен Int64 (с большой буквы).'\nr0 = _pd.read_csv('reviews.csv')\nassert (r['stars'].fillna(0) == _pd.to_numeric(r0['rating'].str[0]).fillna(0)).all(), 'Значения stars не совпадают с первой цифрой rating.'\nassert need('n_no_stars') == r0['rating'].isna().sum(), f'n_no_stars = {need(\"n_no_stars\")}.'",
+   "check": "import pandas as _pd\nr = need('reviews', _pd.DataFrame)\nassert 'stars' in r.columns, 'Нет столбца stars.'\nassert str(r['stars'].dtype) == 'Int64', f'Тип stars — {r[\"stars\"].dtype}, а нужен Int64 (с большой буквы).'\nr0 = _pd.read_csv('reviews.csv')\nwant = _pd.to_numeric(r0['rating'].str[0]).astype('Int64')\nassert 'review_id' in r and r['review_id'].is_unique and set(r['review_id']) == set(r0['review_id']), 'При добавлении stars сохраните по строке на каждый review_id.'\n_actual = r.set_index('review_id')['stars'].reindex(r0['review_id']).reset_index(drop=True)\nassert _actual.equals(want), 'Сверьте оценку с первой цифрой rating. Для отзыва без оценки оставьте пропуск в stars.'\nassert need('n_no_stars') == r0['rating'].isna().sum(), f'n_no_stars = {need(\"n_no_stars\")}.'",
    "starter": "import pandas as pd\nreviews = pd.read_csv(\"reviews.csv\")",
    "solution": "import pandas as pd\nreviews = pd.read_csv(\"reviews.csv\")\nreviews[\"stars\"] = pd.to_numeric(reviews[\"rating\"].str[0]).astype(\"Int64\")\nn_no_stars = reviews[\"stars\"].isna().sum()",
    "hints": [
@@ -685,14 +685,14 @@
    ],
    "display": true,
    "setup": "",
-   "check": "import pandas as _pd\np = _pd.read_csv('pos_december.csv', sep=';', decimal=',')\nwant = _pd.to_datetime(p['time'], format='%d.%m.%Y %H:%M').dt.hour.max()\nassert need('last_hour') == want, f'last_hour = {need(\"last_hour\")}, а нужно {want}.'\nassert 'format' in _code, 'Укажите формат даты явно — format=\"%d.%m.%Y %H:%M\".'",
+   "check": "import pandas as _pd\np = _pd.read_csv('pos_december.csv', sep=';', decimal=',')\nwant = _pd.to_datetime(p['time'], format='%d.%m.%Y %H:%M').dt.hour.max()\nassert need('last_hour') == want, f'last_hour = {need(\"last_hour\")}, а нужно {want}.'",
    "starter": "import pandas as pd\npos = pd.read_csv(\"pos_december.csv\", sep=\";\", decimal=\",\")",
    "solution": "import pandas as pd\npos = pd.read_csv(\"pos_december.csv\", sep=\";\", decimal=\",\")\npos[\"time\"] = pd.to_datetime(pos[\"time\"], format=\"%d.%m.%Y %H:%M\")\nlast_hour = pos[\"time\"].dt.hour.max()",
    "hints": [
     "`pd.to_datetime(pos[\"time\"], format=\"%d.%m.%Y %H:%M\")`, час — `.dt.hour`, наибольший — `max()`.",
     "Формат: `%d` — день, `%m` — месяц, `%Y` — год из четырёх цифр, `%H:%M` — часы и минуты."
    ],
-   "explain": "Последний заказ за неделю пробит в 21 час. Без `format` pandas мог бы прочитать «01.12.2026» как 12 января — и все дни недели перемешались бы. Явный формат — дешёвая страховка."
+   "explain": "Самый поздний час за всю неделю — 21. Например, если в понедельник касса пробила чек в 21:05, а во вторник последний чек был в 18:40, ответом останется 21. Явный формат даты понадобится и для группировки по дням."
   },
   "ch03/03-types/born": {
    "chapter": "ch03",
@@ -786,7 +786,7 @@
    ],
    "display": true,
    "setup": "",
-   "check": "import pandas as _pd\nm = ['Янв', 'Фев', 'Мар', 'Апр', 'Май', 'Июн', 'Июл', 'Авг', 'Сен', 'Окт', 'Ноя', 'Дек']\np0 = _pd.read_excel('zerno_finance.xlsx', sheet_name='План', header=3)\nb = p0[p0['Код'] != 'Итого'].set_index('Код')\nwant = b[m].sum(axis=1).round(1)\nassert 'header' in _code and 'skiprows' not in _code, 'Прочитайте лист через header= — номер строки с названиями столбцов, считая с нуля. skiprows здесь не используйте.'\nys = need('year_sum', _pd.Series)\nassert 'Итого' not in ys.index, 'В year_sum попала строка «Итого» — уберите её до расчёта.'\nassert set(ys.index) == set(want.index), f'Индекс year_sum: {sorted(map(str, ys.index))}. Нужны коды кофеен: set_index(\"Код\").'\nbad = [k for k in want.index if not close(ys[k], want[k], 0.051)]\nassert not bad, f'У {bad[0]} year_sum = {float(ys[bad[0]])}, ожидалось {float(want[bad[0]])}. Складывайте 12 месяцев по строке: sum(axis=1).'\nassert close(need('max_gap'), round((b[m].sum(axis=1) - b['Год']).abs().max(), 1), 0.051), f'max_gap = {need(\"max_gap\")}. Это максимум abs() от разности year_sum и столбца «Год».'\nassert need('top') == want.idxmax(), f'top = {need(\"top\")!r}. Ищите код с наибольшей суммой: idxmax().'",
+   "check": "import pandas as _pd\nm = ['Янв', 'Фев', 'Мар', 'Апр', 'Май', 'Июн', 'Июл', 'Авг', 'Сен', 'Окт', 'Ноя', 'Дек']\np0 = _pd.read_excel('zerno_finance.xlsx', sheet_name='План', header=3)\nb = p0[p0['Код'] != 'Итого'].set_index('Код')\nwant = b[m].sum(axis=1).round(1)\nys = need('year_sum', _pd.Series)\nassert 'Итого' not in ys.index, 'В year_sum попала строка «Итого» — уберите её до расчёта.'\nassert set(ys.index) == set(want.index), f'Индекс year_sum: {sorted(map(str, ys.index))}. Нужны коды кофеен: set_index(\"Код\").'\nbad = [k for k in want.index if not close(ys[k], want[k], 0.051)]\nassert not bad, f'У {bad[0]} year_sum = {float(ys[bad[0]])}, ожидалось {float(want[bad[0]])}. Складывайте 12 месяцев по строке: sum(axis=1).'\nassert close(need('max_gap'), round((b[m].sum(axis=1) - b['Год']).abs().max(), 1), 0.051), f'max_gap = {need(\"max_gap\")}. Это максимум abs() от разности year_sum и столбца «Год».'\nassert need('top') == want.idxmax(), f'top = {need(\"top\")!r}. Ищите код с наибольшей суммой: idxmax().'\n\"\"\"Check the monthly sums and absolute gap on temporary copies of the workbook.\"\"\"\nimport os as _os\nfrom pathlib import Path as _Path\nfrom tempfile import TemporaryDirectory as _TemporaryDirectory\nimport openpyxl as _xl\n\n_book_path = _Path('zerno_finance.xlsx')\n_workbook = _xl.load_workbook(_book_path)\n_sheet = _workbook['План']\n_headers = [cell.value for cell in _sheet[4]]\n_year_column = _headers.index('Год') + 1\n_code_column = _headers.index('Код') + 1\n_rows = {_sheet.cell(i, _code_column).value: i for i in range(5, _sheet.max_row + 1)}\n_previous = _Path.cwd()\n_parse_original = _pd.ExcelFile.parse\n\ndef _observe_parse(self, *args, **kwargs):\n    _header = kwargs.get('header')\n    _header_rows = list(_header) if _pd.api.types.is_list_like(_header) else [_header]\n    _headers_used.append(_header_rows)\n    return _parse_original(self, *args, **kwargs)\n\nwith _TemporaryDirectory() as _folder:\n    for _sign in (1, -1):\n        # Make the largest discrepancy switch sides; either one-sided max will miss it.\n        _changed_years = b['Год'].copy()\n        for _key, _delta in zip(want.index[:2], (137.5, -283.0)):\n            _changed_years.loc[_key] += _sign * _delta\n            _sheet.cell(_rows[_key], _year_column).value = _changed_years.loc[_key]\n        _gap = round((want - _changed_years).abs().max(), 1)\n        _workbook.save(_Path(_folder) / _book_path)\n        _env = {'__name__': '__main__'}\n        _headers_used = []\n        try:\n            _os.chdir(_folder)\n            _pd.ExcelFile.parse = _observe_parse\n            exec(compile(_code, '<ваш код>', 'exec'), _env)\n        except Exception as _error:\n            raise AssertionError(f'При сверке книги с исправленными ячейками «Год» код завершился с ошибкой: {_error}') from None\n        finally:\n            _pd.ExcelFile.parse = _parse_original\n            _os.chdir(_previous)\n\n        assert [3] in _headers_used, 'Прочитайте лист через header=: строка с названиями столбцов имеет номер 3.'\n        _revised = _env.get('year_sum')\n        assert isinstance(_revised, _pd.Series) and _revised.index.is_unique and set(_revised.index) == set(want.index), 'Сохраните по одной сумме за двенадцать месяцев на каждую кофейню.'\n        assert all(close(_revised[key], want[key], 0.00001) for key in want.index), 'Изменился только столбец «Год». Посчитайте year_sum независимо по двенадцати месячным столбцам.'\n        assert close(_env.get('max_gap'), _gap, 0.00001), 'Годовой план может быть как завышен, так и занижен. Сравните абсолютные величины расхождений у всех кофеен.'",
    "starter": "import pandas as pd\nmonths = [\"Янв\", \"Фев\", \"Мар\", \"Апр\", \"Май\", \"Июн\", \"Июл\", \"Авг\", \"Сен\", \"Окт\", \"Ноя\", \"Дек\"]",
    "solution": "import pandas as pd\nmonths = [\"Янв\", \"Фев\", \"Мар\", \"Апр\", \"Май\", \"Июн\", \"Июл\", \"Авг\", \"Сен\", \"Окт\", \"Ноя\", \"Дек\"]\nplan = pd.read_excel(\"zerno_finance.xlsx\", sheet_name=\"План\", header=3)\nbody = plan[plan[\"Код\"] != \"Итого\"].set_index(\"Код\")\nyear_sum = body[months].sum(axis=1).round(1)\nmax_gap = round((year_sum - body[\"Год\"]).abs().max(), 1)\ntop = year_sum.idxmax()",
    "hints": [
@@ -811,7 +811,7 @@
    ],
    "display": true,
    "setup": "",
-   "check": "import pandas as _pd\nf0 = _pd.read_excel('zerno_finance.xlsx', sheet_name='Факт', skiprows=4)\nq = ['Янв', 'Фев', 'Мар']\nbody = f0[f0['Код'] != 'Итого']\nwant = round(body[q].sum().sum(), 1)\nwant_check = round(f0.loc[f0['Код'] == 'Итого', q].sum().sum(), 1)\nf = need('fact', _pd.DataFrame)\nassert calls('read_excel') >= 1, 'Читайте лист из книги: pd.read_excel(\"zerno_finance.xlsx\", sheet_name=\"Факт\", ...).'\nassert 'Код' in f.columns, f'Столбцы fact: {list(f.columns)[:4]}… Пропустите четыре строки шапки.'\nassert list(f.columns) == ['Код'] + q, f'Столбцы fact: {list(f.columns)}. Нужны только «Код», «Янв», «Фев», «Мар» — задайте usecols.'\ngot = need('q1')\nassert not close(got, round(want + want_check, 1), 0.05), f'q1 = {got} — это вдвое больше нужного: в сумму попала строка «Итого».'\nassert close(got, want, 0.05), f'q1 = {got} — не сходится с суммой января–марта по строкам кофеен. Проверьте, что «Итого» убрана, а округление — до одного знака.'\nassert close(need('q1_check'), want_check, 0.05), f'q1_check = {need(\"q1_check\")}. Возьмите три месяца из строки, где Код == «Итого».'",
+   "check": "import pandas as _pd\nf0 = _pd.read_excel('zerno_finance.xlsx', sheet_name='Факт', skiprows=4)\nq = ['Янв', 'Фев', 'Мар']\nbody = f0[f0['Код'] != 'Итого']\nwant = round(body[q].sum().sum(), 1)\nwant_check = round(f0.loc[f0['Код'] == 'Итого', q].sum().sum(), 1)\nf = need('fact', _pd.DataFrame)\nassert calls('read_excel') >= 1, 'Читайте лист из книги: pd.read_excel(\"zerno_finance.xlsx\", sheet_name=\"Факт\", ...).'\nassert 'Код' in f.columns, f'Столбцы fact: {list(f.columns)[:4]}… Пропустите четыре строки шапки.'\nassert f.columns.is_unique and set(f.columns) == {'Код', *q}, f'Столбцы fact: {list(f.columns)}. Нужны только «Код», «Янв», «Фев», «Мар» — задайте usecols.'\nassert f['Код'].is_unique and set(f['Код']) == set(f0['Код']), 'Сохраните строку каждой точки и «Итого» в fact.'\n_w = f0.set_index('Код')[q]\n_g = f.set_index('Код').reindex(_w.index)[q]\nassert _g.isna().equals(_w.isna()) and ((_g == _w) | _w.isna()).all().all(), 'Сверьте значения по коду кофейни и месяцу, включая пустые ячейки.'\ngot = need('q1')\nassert not close(got, round(want + want_check, 1), 0.05), f'q1 = {got} — это вдвое больше нужного: в сумму попала строка «Итого».'\nassert close(got, want, 0.05), f'q1 = {got} — не сходится с суммой января–марта по строкам кофеен. Проверьте, что «Итого» убрана, а округление — до одного знака.'\nassert close(need('q1_check'), want_check, 0.05), f'q1_check = {need(\"q1_check\")}. Возьмите три месяца из строки, где Код == «Итого».'",
    "starter": "import pandas as pd\nfact = pd.read_excel(\"zerno_finance.xlsx\", sheet_name=\"Факт\")",
    "solution": "import pandas as pd\nq = [\"Янв\", \"Фев\", \"Мар\"]\nfact = pd.read_excel(\"zerno_finance.xlsx\", sheet_name=\"Факт\", skiprows=4, usecols=\"A,D:F\")\nbody = fact[fact[\"Код\"] != \"Итого\"]\ntotal = fact[fact[\"Код\"] == \"Итого\"]\nq1 = round(body[q].sum().sum(), 1)\nq1_check = round(total[q].sum().sum(), 1)",
    "hints": [
@@ -819,7 +819,7 @@
     "Сначала отделите кофейни от итога: `body = fact[fact[\"Код\"] != \"Итого\"]`. Сумма всей таблицы чисел — две `sum()` подряд: по столбцам, потом сумма трёх месяцев.",
     "`q1 = round(body[[\"Янв\", \"Фев\", \"Мар\"]].sum().sum(), 1)`; для `q1_check` — та же формула для `fact[fact[\"Код\"] == \"Итого\"]`."
    ],
-   "explain": "По заполненным ячейкам факта за первый квартал получилось 16 546,5 тыс. ₽. Та же сумма стоит в итоговой строке. Если из выгрузки исчезнет точка, у которой январь–март пусты, оба числа останутся прежними. Проверить наличие её строки можно по независимому перечню ожидаемых кодов, а охват по месяцам — по числу заполненных ячеек факта для каждого кода. Если бы «Итого» осталась в `body`, получилось бы 33 093.0 — ровно вдвое больше: удвоенная сумма — верный признак забытой итоговой строки. Без `usecols` в таблицу попали бы ещё «Кофейня», «Город», «Итого» и текстовый «Комментарий» — для расчёта они не нужны, а `fact.sum()` по текстовым столбцам склеил бы строки. Буквы `\"A,D:F\"` удобны, когда смотришь на лист в Excel, но хрупки: вставят на лист столбец — и под теми же буквами окажутся другие данные. Список имён такую перестановку переживёт."
+   "explain": "По заполненным ячейкам факта за первый квартал получилось 16 546,5 тыс. ₽. Та же сумма стоит в итоговой строке. Если завысить январь на 100 тыс. ₽ и занизить февраль на столько же, квартал всё равно сойдётся. Для помесячной сверки сравните суммы каждого месяца с его ячейкой «Итого». Если из выгрузки исчезнет точка, у которой январь–март пусты, оба числа останутся прежними. Проверить наличие её строки можно по независимому перечню ожидаемых кодов, а охват по месяцам — по числу заполненных ячеек факта для каждого кода. Если бы «Итого» осталась в `body`, получилось бы 33 093.0 — ровно вдвое больше: удвоенная сумма — верный признак забытой итоговой строки. Без `usecols` в таблицу попали бы ещё «Кофейня», «Город», «Итого» и текстовый «Комментарий» — для расчёта они не нужны, а `fact.sum()` по текстовым столбцам склеил бы строки. Буквы `\"A,D:F\"` удобны, когда смотришь на лист в Excel, но хрупки: вставят на лист столбец — и под теми же буквами окажутся другие данные. Список имён такую перестановку переживёт."
   },
   "ch03/03b-excel/p-plan-csv": {
    "chapter": "ch03",
@@ -1070,7 +1070,7 @@
    ],
    "display": true,
    "setup": "",
-   "check": "import pandas as _pd\no = _pd.read_csv('orders_3m.csv')\no['price'] = o['amount'] / o['qty']\nwant = o[['drink', 'size', 'price']].drop_duplicates()\npr = need('prices', _pd.DataFrame)\nassert list(pr.columns) == ['drink', 'size', 'price'], f'Столбцы prices: {list(pr.columns)}. Нужны drink, size, price — в этом порядке.'\nassert len(pr) != len(o), f'В prices {len(pr)} строк — столько же, сколько заказов. Уберите повторы.'\nassert len(pr) == len(want), f'В prices {len(pr)} строк, а разных пар «напиток + размер» — {len(want)}.'\nm = pr.merge(want, on=['drink', 'size'], suffixes=('', '_w'))\nassert len(m) == len(want) and (m['price'] - m['price_w']).abs().max() < 1e-9, 'Цены не совпадают с amount / qty.'\nassert bool(need('ok')) is True, 'ok должен получиться True: проверьте, что пары drink + size не повторяются.'\nimport ast as _ast\n_lit = [n for n in _ast.walk(_ast.parse(_code)) if isinstance(n, _ast.Assign) and isinstance(n.value, _ast.Constant)\n        and any(isinstance(t, _ast.Name) and t.id == 'ok' for t in n.targets)]\nassert not _lit, 'Получите ok проверкой (duplicated или is_unique), а не вписывайте True.'",
+   "check": "import pandas as _pd\no = _pd.read_csv('orders_3m.csv')\no['price'] = o['amount'] / o['qty']\nwant = o[['drink', 'size', 'price']].drop_duplicates()\npr = need('prices', _pd.DataFrame)\nassert pr.columns.is_unique and set(pr.columns) == {'drink', 'size', 'price'}, f'Столбцы prices: {list(pr.columns)}. Нужны drink, size и price.'\nassert not pr.duplicated(['drink', 'size']).any(), 'Для каждой пары drink и size оставьте одну цену.'\nassert len(pr) != len(o), f'В prices {len(pr)} строк — столько же, сколько заказов. Уберите повторы.'\nassert len(pr) == len(want), f'В prices {len(pr)} строк, а разных пар «напиток + размер» — {len(want)}.'\nm = pr.merge(want, on=['drink', 'size'], suffixes=('', '_w'))\nassert len(m) == len(want) and m['price'].notna().all() and (m['price'] - m['price_w']).abs().lt(1e-9).all(), 'Цены не совпадают с amount / qty.'\nassert bool(need('ok')) is True, 'ok должен получиться True: проверьте, что пары drink + size не повторяются.'\nimport ast as _ast\n_lit = [n for n in _ast.walk(_ast.parse(_code)) if isinstance(n, _ast.Assign) and isinstance(n.value, _ast.Constant)\n        and any(isinstance(t, _ast.Name) and t.id == 'ok' for t in n.targets)]\nassert not _lit, 'Получите ok проверкой (duplicated или is_unique), а не вписывайте True.'",
    "starter": "import pandas as pd\norders = pd.read_csv(\"orders_3m.csv\")",
    "solution": "import pandas as pd\norders = pd.read_csv(\"orders_3m.csv\")\norders[\"price\"] = orders[\"amount\"] / orders[\"qty\"]\nprices = orders[[\"drink\", \"size\", \"price\"]].drop_duplicates()\nok = not prices.duplicated(subset=[\"drink\", \"size\"]).any()",
    "hints": [
@@ -1228,7 +1228,7 @@
    ],
    "display": true,
    "setup": "",
-   "check": "import pandas as _pd\nt = _pd.read_csv('reviews.csv')['text']\nwant = t.str.contains('холодн|остыл', case=False, na=False).sum()\nonly = t.str.contains('холодн', case=False, na=False).sum()\ngot = need('n_cold')\nassert not (got == only and only != want), f'n_cold = {got} — это только «холодн». Добавьте «или остыл»: шаблон \"холодн|остыл\".'\nassert got == want, f'n_cold = {got}, а нужно {want}. Регистр учли (case=False)?'",
+   "check": "import pandas as _pd\nt = _pd.read_csv('reviews.csv')['text']\nwant = t.str.contains('холодн|остыл', case=False, na=False).sum()\nonly = t.str.contains('холодн', case=False, na=False).sum()\ngot = need('n_cold')\nassert not (got == only and only != want), f'n_cold = {got} — это только «холодн». Добавьте «или остыл»: шаблон \"холодн|остыл\".'\nassert got == want, f'n_cold = {got}, а нужно {want}. Регистр учли (case=False)?'\n\"\"\"Repeat a CSV exercise in a temporary folder, preserving learner files.\"\"\"\ndef _replay_csv(_source, _tables, **_inputs):\n    import os as _os\n    import tempfile as _tempfile\n\n    _previous = _os.getcwd()\n    with _tempfile.TemporaryDirectory(prefix='ch02-check-') as _folder:\n        for _name, _frame in _tables.items():\n            _frame.to_csv(_os.path.join(_folder, _name), index=False)\n        try:\n            _os.chdir(_folder)\n            _result = dict(_inputs, __name__='__main__')\n            exec(compile(_source, '<ваш код>', 'exec'), _result)\n            return _result\n        except Exception as _error:\n            raise AssertionError(f'На другом небольшом наборе тех же CSV программа завершилась с ошибкой: {type(_error).__name__}: {_error}') from None\n        finally:\n            _os.chdir(_previous)\n_sample = _pd.read_csv('reviews.csv').iloc[:5].copy()\n_sample['text'] = ['Холодный кофе успел остыть', 'Кофе остыл и был холодным', 'Кофе уже ОСТЫЛ', None, 'Вкусный кофе']\n_answer = _replay_csv(_code, {'reviews.csv': _sample})\nassert _answer.get('n_cold') == 3, 'Считайте отзывы: отзыв с обеими основами даёт одно совпадение. Объедините условия через | до суммирования.'",
    "starter": "import pandas as pd\nreviews = pd.read_csv(\"reviews.csv\")",
    "solution": "import pandas as pd\nreviews = pd.read_csv(\"reviews.csv\")\nn_cold = reviews[\"text\"].str.contains(\"холодн|остыл\", case=False, na=False).sum()",
    "hints": [
@@ -1287,7 +1287,7 @@
     "Цепочка: `str.strip()` → `str.lower()` → `str.removeprefix(\"г.\")` → `str.strip()`.",
     "После этого — словарь для сокращения `replace({\"екб\": \"екатеринбург\"})` и `str.capitalize()`. Проверка: `df[\"city\"].value_counts(dropna=False)`."
    ],
-   "explain": "Из 29 написаний осталось 6 городов. Самые частые проблемы — «г.» в начале (23 анкеты) и сокращение «екб» (8). Без чистки отчёт «гости по городам» показал бы Пермь четырьмя строками и занизил бы её почти в 1.3 раза."
+   "explain": "Из 29 написаний осталось 6 городов. Самые частые проблемы — «г.» в начале (23 анкеты) и сокращение «екб» (8). В сыром файле у Перми шесть написаний. Фильтр по точной строке «Пермь» нашёл бы 76 анкет. После объединения вариантов их 97."
   },
   "ch03/05-strings/phone10": {
    "chapter": "ch03",
@@ -1306,7 +1306,7 @@
    ],
    "display": true,
    "setup": "",
-   "check": "import pandas as _pd\np0 = _pd.read_csv('clients_raw.csv')['phone']\nwant = p0.str.replace(r'\\D', '', regex=True).where(p0.str.replace(r'\\D', '', regex=True).str.fullmatch(r'[78]?\\d{10}')).str[-10:]\nd = need('df', _pd.DataFrame)\nassert 'phone10' in d.columns, 'Нет столбца phone10.'\ngot = d['phone10']\nassert got.isna().sum() == want.isna().sum(), 'Неизвестные или невалидные номера должны остаться пропусками.'\nassert (got.fillna('-') == want.fillna('-')).all(), f'phone10 не совпадает с ожидаемым. Например, {p0[got.fillna(\"-\") != want.fillna(\"-\")].iloc[0]!r} → {got[got.fillna(\"-\") != want.fillna(\"-\")].iloc[0]!r}.'\nassert need('n_bad') == (want.dropna().str.len() != 10).sum(), f'n_bad = {need(\"n_bad\")}.'",
+   "check": "import pandas as _pd\n_raw = _pd.read_csv('clients_raw.csv')\n_digits = _raw['phone'].str.replace(r'\\D', '', regex=True)\n_want = _digits.where(_digits.str.fullmatch(r'[78]?\\d{10}')).str[-10:]\nd = need('df', _pd.DataFrame)\nassert 'phone10' in d.columns, 'Нет столбца phone10.'\nassert d['phone10'].isna().sum() == _want.isna().sum(), 'Неизвестные или невалидные номера должны остаться пропусками.'\n\"\"\"Compare promised records, including missing values, without fixing dtypes or row order.\"\"\"\nimport pandas as _pd\n\ndef _assert_records(_actual, _expected, _label, *, keys=None, ordered=False):\n    assert isinstance(_actual, _pd.DataFrame), f'{_label} должна быть таблицей DataFrame.'\n    assert _actual.columns.is_unique, f'{_label}: названия столбцов не должны повторяться.'\n    _missing = [c for c in _expected.columns if c not in _actual.columns]\n    assert not _missing, f'{_label}: отсутствуют столбцы {_missing}.'\n    assert len(_actual) == len(_expected), f'{_label}: {_actual.shape[0]} строк, ожидалось {len(_expected)}. Проверьте отбор анкет.'\n    _a = _actual[list(_expected.columns)].copy()\n    _w = _expected.copy()\n    if keys:\n        assert not _a.duplicated(keys).any(), f'{_label}: ключ {keys} повторяется.'\n    if not ordered:\n        _sort = keys or list(_expected.columns)\n        _a = _a.sort_values(_sort)\n        _w = _w.sort_values(_sort)\n    _a = _a.reset_index(drop=True)\n    _w = _w.reset_index(drop=True)\n    for _col in _w.columns:\n        try:\n            _pd.testing.assert_series_equal(_a[_col], _w[_col], check_dtype=False,\n                                           check_categorical=False, check_names=False,\n                                           check_exact=True)\n        except AssertionError:\n            raise AssertionError(f'{_label}: значения столбца {_col} не совпадают с исходными записями после нужных шагов. Сохраняйте содержимое выбранной анкеты и привязку к ключу.') from None\n_assert_records(d, _raw[['client_id', 'signup_date']].assign(phone10=_want), 'df')\nassert need('n_bad') == (_want.dropna().str.len() != 10).sum(), f'n_bad = {need(\"n_bad\")}.'\n\"\"\"Repeat a CSV exercise in a temporary folder, preserving learner files.\"\"\"\ndef _replay_csv(_source, _tables, **_inputs):\n    import os as _os\n    import tempfile as _tempfile\n\n    _previous = _os.getcwd()\n    with _tempfile.TemporaryDirectory(prefix='ch02-check-') as _folder:\n        for _name, _frame in _tables.items():\n            _frame.to_csv(_os.path.join(_folder, _name), index=False)\n        try:\n            _os.chdir(_folder)\n            _result = dict(_inputs, __name__='__main__')\n            exec(compile(_source, '<ваш код>', 'exec'), _result)\n            return _result\n        except Exception as _error:\n            raise AssertionError(f'На другом небольшом наборе тех же CSV программа завершилась с ошибкой: {type(_error).__name__}: {_error}') from None\n        finally:\n            _os.chdir(_previous)\n_sample = _pd.read_csv('clients_raw.csv').iloc[:6].copy()\n_sample['phone'] = ['+7 912 345-67-89 доб. 12', '29123456789', '8 (912) 345-67-89', '9123456789', None, '123']\n_answer = _replay_csv(_code, {'clients_raw.csv': _sample})\n_probe = _answer.get('df')\nassert isinstance(_probe, _pd.DataFrame) and 'phone10' in _probe and 'client_id' in _probe, 'Сохраните phone10 рядом с картой в df.'\nassert _probe['client_id'].is_unique and set(_probe['client_id']) == set(_sample['client_id']), 'Оставьте исходные анкеты, в том числе с неподходящими телефонами.'\n_values = _probe.set_index('client_id').reindex(_sample['client_id'])['phone10']\nassert _values.isna().tolist() == [True, True, False, False, True, True], 'Проверьте длину и первую цифру до среза: добавочный номер, короткая запись и 11 цифр с первой 2 должны стать пропусками.'\nassert _values.iloc[2:4].tolist() == ['9123456789', '9123456789'], 'Один телефон с кодом 8 и без кода должен нормализоваться одинаково.'",
    "starter": "import pandas as pd\ndf = pd.read_csv(\"clients_raw.csv\")",
    "solution": "import pandas as pd\ndf = pd.read_csv(\"clients_raw.csv\")\ndigits = df[\"phone\"].str.replace(r\"\\D\", \"\", regex=True)\ndf[\"phone10\"] = digits.where(digits.str.fullmatch(r\"[78]?\\d{10}\")).str[-10:]\nn_bad = (df[\"phone10\"].dropna().str.len() != 10).sum()",
    "hints": [
@@ -1372,7 +1372,7 @@
    "lesson": "05-strings",
    "lesson_title": "Строки: чистим и ищем по тексту",
    "id": "themes",
-   "title": "Темы жалоб",
+   "title": "Темы отзывов по ключевым словам",
    "level": "plus",
    "exam": false,
    "parsons": false,
@@ -1391,7 +1391,7 @@
     "Шаблоны тем удобно держать в словаре: `{\"холодно\": \"холодн|остыл\", ...}`, а потом пройти по нему циклом.",
     "Внутри цикла: `themes[name] = int(reviews[\"text\"].str.contains(pattern, case=False, na=False).sum())`. Без `int()` число напечатается как `np.int64(14)` — это то же число 14, просто тип из библиотеки numpy, на которой построен pandas. `int()` делает из него обычное число Python."
    ],
-   "explain": "Это простейший анализ текстов — поиск по ключевым словам. Он грубый: «недорого» попадёт в тему «дорого». Методы точнее будут в главе про тексты, но для первого взгляда на отзывы этого часто хватает.\n\nНа 150 отзывов — 14 про холодный напиток, 14 про ожидание и 13 про цену: три темы почти поровну. Простые шаблоны ловят большинство жалоб, но не все: «чуть тёплый» или «пришлось стоять» они пропустят. Для отчёта это честная нижняя оценка."
+   "explain": "Из 150 отзывов 14 содержат одну из основ для темы «холодно», 14 — для «долго», 13 — для «дорого». Отзыв «Быстро и недорого, спасибо» даёт совпадение по цене, хотя автор доволен. Отзыв «Кофе чуть тёплый» выражает жалобу, которую поиск по «холодн» и «остыл» пропустит.\n\nДля отчёта подпишите эти числа как «отзывы с совпадением по словарю». Чтобы оценить, сколько жалоб словарь находит и сколько совпадений ошибочны, разметьте выборку отзывов вручную, включая тексты без совпадений, и сравните результаты по каждой теме."
   },
   "ch03/05-strings/shared-phone": {
    "chapter": "ch03",
@@ -1626,7 +1626,7 @@
    ],
    "display": true,
    "setup": "",
-   "check": "import pandas as _pd\ng = _pd.read_csv('orders_3m.csv').groupby('client_id').agg(orders=('order_id', 'count'), avg_check=('amount', 'mean'))\nm = g['avg_check'].median()\nf, h = g['orders'] >= 7, g['avg_check'] >= m\nwant = _pd.Series('обычный', index=g.index)\nwant[f & h] = 'VIP'\nwant[f & ~h] = 'частый'\nwant[~f & h] = 'щедрый'\ngg = need('guests', _pd.DataFrame)\nif 'client_id' in gg.columns:\n    gg = gg.set_index('client_id')\nassert 'segment' in gg.columns, 'Нет столбца segment.'\ngot = gg['segment'].reindex(want.index)\nassert (got == want).all(), f'Сегменты не совпадают, например у {want.index[got != want][0]}: {got[got != want].iloc[0]!r}, а нужно {want[got != want].iloc[0]!r}.'\nassert need('n_vip') == int((want == 'VIP').sum()), f'n_vip = {need(\"n_vip\")}.'",
+   "check": "import pandas as _pd\n\"\"\"Repeat a CSV exercise in a temporary folder, preserving learner files.\"\"\"\ndef _replay_csv(_source, _tables, **_inputs):\n    import os as _os\n    import tempfile as _tempfile\n\n    _previous = _os.getcwd()\n    with _tempfile.TemporaryDirectory(prefix='ch02-check-') as _folder:\n        for _name, _frame in _tables.items():\n            _frame.to_csv(_os.path.join(_folder, _name), index=False)\n        try:\n            _os.chdir(_folder)\n            _result = dict(_inputs, __name__='__main__')\n            exec(compile(_source, '<ваш код>', 'exec'), _result)\n            return _result\n        except Exception as _error:\n            raise AssertionError(f'На другом небольшом наборе тех же CSV программа завершилась с ошибкой: {type(_error).__name__}: {_error}') from None\n        finally:\n            _os.chdir(_previous)\ndef check_segments(gg, n_vip, orders):\n    g = orders.groupby('client_id').agg(orders=('order_id', 'count'), avg_check=('amount', 'mean'))\n    m = g['avg_check'].median()\n    f, h = g['orders'] >= 7, g['avg_check'] >= m\n    want = _pd.Series('обычный', index=g.index)\n    want[f & h] = 'VIP'\n    want[f & ~h] = 'частый'\n    want[~f & h] = 'щедрый'\n    assert isinstance(gg, _pd.DataFrame), 'Сохраните таблицу карт в guests.'\n    if 'client_id' in gg.columns:\n        gg = gg.set_index('client_id')\n    assert gg.index.is_unique and set(gg.index) == set(g.index), 'В guests нужна одна строка на каждую карту с заказами. Проверьте ключ client_id до подсчёта сегментов.'\n    for col in ['orders', 'avg_check', 'segment']:\n        assert col in gg, f'В guests отсутствует {col}. Сохраните показатели, которыми объясняется сегмент гостя.'\n    gg = gg.reindex(g.index)\n    for col in ['orders', 'avg_check']:\n        equal = gg[col].notna() & (gg[col] - g[col]).abs().le(1e-6)\n        assert equal.all(), f'Проверьте {col} для карты {g.index[~equal][0]}. Считайте показатель по заказам этой карты.'\n    equal = gg['segment'].notna() & gg['segment'].eq(want)\n    if not equal.all():\n        key = g.index[~equal][0]\n        count, avg = g.at[key, 'orders'], g.at[key, 'avg_check']\n        raise AssertionError(f'У карты {key} заказов: {count}, средний чек: {avg:g} ₽. Сверьте обе границы: 7 заказов уже достаточно, а чек, равный медиане ({m:g} ₽), входит в верхнюю группу.')\n    assert n_vip == int((want == 'VIP').sum()), 'Пересчитайте число VIP по полученным сегментам карт.'\n\norders = _pd.read_csv('orders_3m.csv')\ncheck_segments(need('guests', _pd.DataFrame), need('n_vip'), orders)\n\n# Пять карт со средними чеками 50, 90, 100, 110 и 150. У карты с медианным чеком ровно семь заказов.\namounts = {'C9010': [90] * 6 + [160], 'C9011': [50] * 7, 'C9012': [90],\n           'C9013': [110], 'C9014': [150] * 8}\nrows = [(card, value) for card, values in amounts.items() for value in values] + [(None, 200)]\nsample = _pd.DataFrame(rows, columns=['client_id', 'amount'])\nsample = sample.assign(order_id=[f'O-{i:05d}' for i in range(1, len(rows) + 1)],\n                       datetime='2026-10-05 10:00', shop_id='PRM-1', drink='Чай', size='S', qty=1, channel='зал')\nsample = sample[orders.columns]\nsecond = _replay_csv(_code, {'orders_3m.csv': sample})\ncheck_segments(second.get('guests'), second.get('n_vip'), sample)",
    "starter": "import pandas as pd\ndf = pd.read_csv(\"orders_3m.csv\")",
    "solution": "import pandas as pd\ndf = pd.read_csv(\"orders_3m.csv\")\nguests = df.groupby(\"client_id\").agg(orders=(\"order_id\", \"count\"), avg_check=(\"amount\", \"mean\"))\nmed = guests[\"avg_check\"].median()\n\ndef segment(row):\n    frequent = row[\"orders\"] >= 7\n    generous = row[\"avg_check\"] >= med\n    if frequent and generous:\n        return \"VIP\"\n    if frequent:\n        return \"частый\"\n    if generous:\n        return \"щедрый\"\n    return \"обычный\"\n\nguests[\"segment\"] = guests.apply(segment, axis=1)\nn_vip = (guests[\"segment\"] == \"VIP\").sum()",
    "hints": [
@@ -1782,7 +1782,7 @@
    ],
    "display": true,
    "setup": "",
-   "check": "import pandas as _pd\nd = _pd.read_csv('clients_raw.csv')\nb = _pd.to_datetime(d['birth_date'], format='%Y-%m-%d', errors='coerce').fillna(_pd.to_datetime(d['birth_date'], format='%d.%m.%Y', errors='coerce'))\nbad = d[b == '1900-01-01']\nr = need('report', dict)\nkeys = ['где', 'правило', 'строк', 'всего', 'доля_%', 'примеры', 'как_найти']\nmiss = [k for k in keys if k not in r]\nassert not miss, f'В report нет ключей: {miss}.'\nfor k in ['где', 'правило', 'как_найти']:\n    assert isinstance(r[k], str) and r[k].strip(), f'«{k}» — непустая строка с пояснением.'\nassert r['строк'] == len(bad), f'строк = {r[\"строк\"]}, а анкет с 1900-01-01 — {len(bad)}.'\nassert r['всего'] == len(d), f'всего = {r[\"всего\"]}. Это все анкеты выгрузки.'\nassert close(r['доля_%'], round(len(bad) / len(d) * 100, 1), 0.05), f'доля_% = {r[\"доля_%\"]}. Доля = строк / всего × 100, один знак.'\nex = list(r['примеры'])\nassert all(isinstance(x, str) for x in ex) and set(ex) <= set(d['client_id']), 'В примерах должны быть номера карт (client_id), без имён и телефонов.'\nassert ex == bad['client_id'].head(5).tolist(), f'примеры = {ex}. Нужны номера карт анкет с заглушкой, в порядке файла.'\nassert '1900' in r['как_найти'], 'В «как_найти» укажите условие с самой заглушкой, например дату 1900-01-01.'\nassert not has_literal(len(bad)) and not has_literal(len(d)), 'Посчитайте строк и всего кодом (len), а не впишите.'",
+   "check": "import pandas as _pd\nd = _pd.read_csv('clients_raw.csv')\nb = _pd.to_datetime(d['birth_date'], format='%Y-%m-%d', errors='coerce').fillna(_pd.to_datetime(d['birth_date'], format='%d.%m.%Y', errors='coerce'))\nbad = d[b == '1900-01-01']\nr = need('report', dict)\nimport re as _re\nkeys = ['где', 'правило', 'строк', 'всего', 'доля_%', 'примеры', 'как_найти']\nmiss = [k for k in keys if k not in r]\nassert not miss, f'В report нет ключей: {miss}.'\nfor k in ['где', 'правило', 'как_найти']:\n    assert isinstance(r[k], str) and r[k].strip(), f'«{k}» — непустая строка с пояснением.'\nwhere = r['где'].casefold()\nassert 'clients_raw.csv' in where and 'birth_date' in where, 'В «где» назовите исходный файл clients_raw.csv и поле birth_date.'\ndate_text = r['как_найти'].casefold()\nseparator = r'[\\s.,/\\-]+'\ndate_in_digits = rf'(?<!\\d)(?:1900{separator}0?1{separator}0?1|0?1{separator}0?1{separator}1900|19000101)(?!\\d)'\ndate_in_words = r'\\b(?:0?1(?:-?го)?|перв\\w*)\\s+(?:январ\\w*|день|дн[яеюём]+)\\s+1900\\b'\nenglish_date = rf'\\b(?:jan(?:uary)?{separator}0?1(?:st)?|0?1(?:st)?{separator}jan(?:uary)?){separator}1900\\b'\nassert any(_re.search(pattern, date_text) for pattern in (date_in_digits, date_in_words, english_date)), 'В «как_найти» укажите полную дату заглушки, чтобы владелец повторил отбор. Например, 1 января 1900 года.'\ndef check_counts_and_examples(ticket, all_rows, bad_ids):\n    assert ticket['строк'] == len(bad_ids), 'В «строк» посчитайте строки с датой 1900-01-01.'\n    assert ticket['всего'] == len(all_rows), 'В «всего» посчитайте все исходные строки анкет.'\n    assert close(ticket['доля_%'], round(len(bad_ids) / len(all_rows) * 100, 1), 0.05), 'Доля в процентах = строки с заглушкой / все строки × 100. Округлите до одного знака.'\n    examples = ticket['примеры']\n    assert isinstance(examples, list) and int(bool(len(bad_ids))) <= len(examples) <= min(5, len(bad_ids)), 'Представьте до пяти примеров списком. Если совпадения есть, нужен хотя бы один пример.'\n    remaining = iter(bad_ids)\n    assert all(isinstance(key, str) and key in remaining for key in examples), 'Берите client_id только из строк с заглушкой, сохраняя порядок этих строк в файле.'\n\ncheck_counts_and_examples(r, d, bad['client_id'])\n\"\"\"Repeat a CSV exercise in a temporary folder, preserving learner files.\"\"\"\ndef _replay_csv(_source, _tables, **_inputs):\n    import os as _os\n    import tempfile as _tempfile\n\n    _previous = _os.getcwd()\n    with _tempfile.TemporaryDirectory(prefix='ch02-check-') as _folder:\n        for _name, _frame in _tables.items():\n            _frame.to_csv(_os.path.join(_folder, _name), index=False)\n        try:\n            _os.chdir(_folder)\n            _result = dict(_inputs, __name__='__main__')\n            exec(compile(_source, '<ваш код>', 'exec'), _result)\n            return _result\n        except Exception as _error:\n            raise AssertionError(f'На другом небольшом наборе тех же CSV программа завершилась с ошибкой: {type(_error).__name__}: {_error}') from None\n        finally:\n            _os.chdir(_previous)\n_sample = d.iloc[:8].copy()\n_sample['client_id'] = ['TEST-' + str(i) for i in range(len(_sample))]\n_sample['birth_date'] = ['01.01.1900', '1990-05-11', '1900-01-01', '2001-01-01'] * 2\n_sample['name'] = [f'ТестовоеИмя{i}' for i in range(len(_sample))]\n_sample['phone'] = [f'+7 (000) 123-45-{i:02d}' for i in range(len(_sample))]\n_ticket = _replay_csv(_code, {'clients_raw.csv': _sample}).get('report')\ncheck_counts_and_examples(_ticket, _sample, _sample.loc[_sample['birth_date'].isin(['1900-01-01', '01.01.1900']), 'client_id'])\n_ticket_text = str(_ticket).casefold()\n_ticket_digits = _re.sub(r'\\D', '', _ticket_text)\nassert not any(name.casefold() in _ticket_text for name in _sample['name']), 'В тикет попало имя из анкеты. Приведите только номер карты.'\nassert not any(_re.sub(r'\\D', '', phone)[-10:] in _ticket_digits for phone in _sample['phone']), 'В тикет попал телефон из анкеты. Приведите только номер карты.'",
    "starter": "import pandas as pd\ndf = pd.read_csv(\"clients_raw.csv\")\niso = pd.to_datetime(df[\"birth_date\"], format=\"%Y-%m-%d\", errors=\"coerce\")\nru = pd.to_datetime(df[\"birth_date\"], format=\"%d.%m.%Y\", errors=\"coerce\")\nborn = iso.fillna(ru)\n\nreport = {}",
    "solution": "import pandas as pd\ndf = pd.read_csv(\"clients_raw.csv\")\niso = pd.to_datetime(df[\"birth_date\"], format=\"%Y-%m-%d\", errors=\"coerce\")\nru = pd.to_datetime(df[\"birth_date\"], format=\"%d.%m.%Y\", errors=\"coerce\")\nborn = iso.fillna(ru)\nbad = df[born == \"1900-01-01\"]\n\nreport = {\n    \"где\": \"clients_raw.csv, столбец birth_date\",\n    \"правило\": \"дата рождения — настоящая дата; пустое поле не заменять на 1900-01-01\",\n    \"строк\": len(bad),\n    \"всего\": len(df),\n    \"доля_%\": round(len(bad) / len(df) * 100, 1),\n    \"примеры\": bad[\"client_id\"].head(5).tolist(),\n    \"как_найти\": \"birth_date == 1900-01-01\",\n}",
    "hints": [
@@ -1835,14 +1835,14 @@
    ],
    "display": true,
    "setup": "",
-   "check": "import pandas as _pd\np = _pd.read_csv('pos_december.csv', sep=';', decimal=',')\nflag = (p['qty'] == 0) | (p['qty'] > 10)\npp = need('pos', _pd.DataFrame)\nassert len(pp) == len(p), 'Строки удалять не нужно — только пометить.'\nassert 'suspicious' in pp.columns and (pp['suspicious'] == flag).all(), 'Флаг suspicious не совпадает с ожидаемым.'\ntot = p['price'] * p['qty']\nassert close(need('avg_with'), round(tot.mean(), 2)), f'avg_with = {need(\"avg_with\")}. Нужна средняя сумма заказа price × qty по всем строкам.'\nassert close(need('avg_without'), round(tot[~flag].mean(), 2)), f'avg_without = {need(\"avg_without\")}. Нужна средняя сумма заказа без строк, где suspicious == True.'",
+   "check": "import pandas as _pd\np = _pd.read_csv('pos_december.csv', sep=';', decimal=',')\nflag = (p['qty'] == 0) | (p['qty'] > 10)\npp = need('pos', _pd.DataFrame)\nassert len(pp) == len(p), 'Строки удалять не нужно — только пометить.'\nassert 'suspicious' in pp.columns and (pp['suspicious'] == flag).all(), 'Флаг suspicious не совпадает с ожидаемым.'\ntot = p['price'] * p['qty']\nassert close(need('avg_with'), round(tot.mean(), 2)), f'avg_with = {need(\"avg_with\")}. Умножьте цену на количество и возьмите среднее по всем исходным строкам.'\nassert close(need('avg_without'), round(tot[~flag].mean(), 2)), f'avg_without = {need(\"avg_without\")}. Из расчёта среднего по строкам исключите только строки с флагом.'",
    "starter": "import pandas as pd\npos = pd.read_csv(\"pos_december.csv\", sep=\";\", decimal=\",\")",
    "solution": "import pandas as pd\npos = pd.read_csv(\"pos_december.csv\", sep=\";\", decimal=\",\")\npos[\"suspicious\"] = (pos[\"qty\"] == 0) | (pos[\"qty\"] > 10)\ntotal = pos[\"price\"] * pos[\"qty\"]\navg_with = round(total.mean(), 2)\navg_without = round(total[~pos[\"suspicious\"]].mean(), 2)",
    "hints": [
     "`pos[\"suspicious\"] = (pos[\"qty\"] == 0) | (pos[\"qty\"] > 10)`.",
-    "Сумма заказа — `pos[\"price\"] * pos[\"qty\"]`; без подозрительных — та же сумма по маске `~pos[\"suspicious\"]`."
+    "Сумма в строке до скидки — `pos[\"price\"] * pos[\"qty\"]`. Для второго среднего отберите строки по маске `~pos[\"suspicious\"]`."
    ],
-   "explain": "Подозрительных строк три: два заказа с нулём чашек и один на 40 чашек (8 400 ₽). Средняя сумма заказа со всеми строками — 360.38 ₽, без подозрительных — 335.14 ₽. Разница в 25 ₽ почти целиком из-за одного заказа на 40 чашек: нулевые заказы, наоборот, чуть тянут среднее вниз. Флаг позволяет показать обе цифры и честно написать в отчёте, от чего зависит разница."
+   "explain": "Подозрительных строк три: два заказа с нулём чашек и один на 40 чашек (8 400 ₽). В среднем на строку исходной выгрузки приходится 360,38 ₽ до скидки. После отбора — 335,14 ₽. Для среднего чека на заказ предстоит отдельно разобраться с повторяющимися ID и скидками. Разница в 25 ₽ почти целиком из-за одного заказа на 40 чашек: нулевые заказы, наоборот, чуть тянут среднее вниз. Флаг позволяет показать обе цифры и честно написать в отчёте, от чего зависит разница."
   },
   "ch03/07-anomalies/age-sane": {
    "chapter": "ch03",
@@ -1887,7 +1887,7 @@
    ],
    "display": true,
    "setup": "",
-   "check": "import pandas as _pd\nd = _pd.read_csv('clients_raw.csv')\nd['city'] = d['city'].str.strip().str.lower().str.removeprefix('г.').str.strip().replace({'екб': 'екатеринбург'}).str.capitalize()\nfirst = _pd.read_csv('shops.csv').groupby('city', as_index=False)['opened'].min()\nt = d.merge(first, on='city', how='inner')\nearly = t[_pd.to_datetime(t['signup_date']) < _pd.to_datetime(t['opened'])]\nassert need('n_early') == len(early), f'n_early = {need(\"n_early\")}, а нужно {len(early)}.'\ngot = {k: int(v) for k, v in dict(need('by_city')).items() if v}\nassert got == {k: int(v) for k, v in early['city'].value_counts().items()}, f'by_city = {got}.'",
+   "check": "import pandas as _pd\nd = _pd.read_csv('clients_raw.csv')\nd['city'] = d['city'].str.strip().str.lower().str.removeprefix('г.').str.strip().replace({'екб': 'екатеринбург'}).str.capitalize()\nfirst = _pd.read_csv('shops.csv').groupby('city', as_index=False)['opened'].min()\nt = d.merge(first, on='city', how='inner')\nearly = t[_pd.to_datetime(t['signup_date']) < _pd.to_datetime(t['opened'])]\nassert need('n_early') == len(early), 'Сравните signup_date каждой исходной строки с самой ранней датой открытия в её городе. Повторы анкет здесь учитываются.'\ngot = {k: int(v) for k, v in dict(need('by_city')).items() if v}\nassert got == {k: int(v) for k, v in early['city'].value_counts().items()}, f'by_city = {got}.'",
    "starter": "import pandas as pd\ndf = pd.read_csv(\"clients_raw.csv\")\nshops = pd.read_csv(\"shops.csv\")\ndf[\"city\"] = (df[\"city\"].str.strip().str.lower().str.removeprefix(\"г.\").str.strip()\n              .replace({\"екб\": \"екатеринбург\"}).str.capitalize())",
    "solution": "import pandas as pd\ndf = pd.read_csv(\"clients_raw.csv\")\nshops = pd.read_csv(\"shops.csv\")\ndf[\"city\"] = (df[\"city\"].str.strip().str.lower().str.removeprefix(\"г.\").str.strip()\n              .replace({\"екб\": \"екатеринбург\"}).str.capitalize())\nfirst = shops.groupby(\"city\", as_index=False)[\"opened\"].min()\nt = df.merge(first, on=\"city\", how=\"inner\")\nearly = t[pd.to_datetime(t[\"signup_date\"]) < pd.to_datetime(t[\"opened\"])]\nn_early = len(early)\nby_city = dict(early[\"city\"].value_counts())",
    "hints": [
@@ -1906,7 +1906,8 @@
    "exam": false,
    "parsons": false,
    "files": [
-    "clients_raw.csv"
+    "clients_raw.csv",
+    "clients_raw_jan.csv"
    ],
    "display": true,
    "setup": "",
@@ -1929,7 +1930,8 @@
    "exam": false,
    "parsons": false,
    "files": [
-    "clients_raw.csv"
+    "clients_raw.csv",
+    "clients_raw_jan.csv"
    ],
    "display": true,
    "setup": "",
@@ -1952,7 +1954,8 @@
    "exam": false,
    "parsons": true,
    "files": [
-    "clients_raw.csv"
+    "clients_raw.csv",
+    "clients_raw_jan.csv"
    ],
    "display": true,
    "setup": "",
@@ -1975,7 +1978,8 @@
    "exam": false,
    "parsons": false,
    "files": [
-    "clients_raw.csv"
+    "clients_raw.csv",
+    "clients_raw_jan.csv"
    ],
    "display": true,
    "setup": "",
@@ -1998,7 +2002,8 @@
    "exam": false,
    "parsons": false,
    "files": [
-    "clients_raw.csv"
+    "clients_raw.csv",
+    "clients_raw_jan.csv"
    ],
    "display": true,
    "setup": "",
@@ -2022,7 +2027,8 @@
    "exam": false,
    "parsons": false,
    "files": [
-    "clients_raw.csv"
+    "clients_raw.csv",
+    "clients_raw_jan.csv"
    ],
    "display": true,
    "setup": "import pandas as pd\nclients = pd.DataFrame({\n    \"client_id\": [\"C1000\", \"C1001\", \"C1002\"],\n    \"city\": [\"Пермь\", \"Казань\", None],\n    \"signup_date\": pd.to_datetime([\"2025-03-14\", \"2026-01-20\", \"2024-11-02\"]),\n})",
@@ -2045,7 +2051,8 @@
    "exam": false,
    "parsons": false,
    "files": [
-    "clients_raw.csv"
+    "clients_raw.csv",
+    "clients_raw_jan.csv"
    ],
    "display": true,
    "setup": "",
@@ -2068,7 +2075,8 @@
    "exam": false,
    "parsons": false,
    "files": [
-    "clients_raw.csv"
+    "clients_raw.csv",
+    "clients_raw_jan.csv"
    ],
    "display": true,
    "setup": "",
@@ -2091,7 +2099,8 @@
    "exam": false,
    "parsons": false,
    "files": [
-    "clients_raw.csv"
+    "clients_raw.csv",
+    "clients_raw_jan.csv"
    ],
    "display": true,
    "setup": "",
@@ -2114,11 +2123,12 @@
    "exam": false,
    "parsons": false,
    "files": [
-    "clients_raw.csv"
+    "clients_raw.csv",
+    "clients_raw_jan.csv"
    ],
    "display": true,
-   "setup": "import pandas as pd\npd.DataFrame({\"city\": [\"гор. Уфа\", \"Пермь, Россия\", \" г. Казань\", \"ЕКБ\", \"тюмень\", None,\n                       \"Гор. Пермь\", \"Казань, Россия\", \"Москва\"]}).to_csv(\"clients_raw_jan.csv\", index=False)",
-   "check": "import pandas as _pd\nf = need('clean_city')\nold = _pd.Series([' г. Пермь', 'ЕКБ', 'казань ', 'г.Уфа', 'Екб', 'Тюмень'])\nassert [x for x in f(old)] == ['Пермь', 'Екатеринбург', 'Казань', 'Уфа', 'Екатеринбург', 'Тюмень'], f'Старые варианты сломались: {f(old).tolist()}.'\nnew = _pd.Series(['гор. Уфа', 'Пермь, Россия', 'Гор. Пермь', 'Казань, Россия'])\nassert f(new).tolist() == ['Уфа', 'Пермь', 'Пермь', 'Казань'], f'Новые варианты: {f(new).tolist()}.'\nassert need('jan_cities') == {'Уфа', 'Пермь', 'Казань', 'Екатеринбург', 'Тюмень', 'Москва'}, f'jan_cities = {need(\"jan_cities\")}.'\n_other = _pd.Series(['Горячий Ключ', 'Горно-Алтайск', None], index=[7, 3, 9])\n_result = f(_other)\nassert isinstance(_result, _pd.Series) and _result.index.equals(_other.index), 'clean_city должна сохранять индекс переданной Series.'\nassert _result.iloc[:2].tolist() == ['Горячий ключ', 'Горно-алтайск'] and _pd.isna(_result.iloc[2]), 'Удаляйте точный префикс «гор.», а не начало настоящего названия; пропуск должен остаться пропуском.'",
+   "setup": "",
+   "check": "import pandas as _pd\nf = need('clean_city')\nold = _pd.Series([' г. Пермь', 'ЕКБ', 'казань ', 'г.Уфа', 'Екб', 'Тюмень'])\nassert [x for x in f(old)] == ['Пермь', 'Екатеринбург', 'Казань', 'Уфа', 'Екатеринбург', 'Тюмень'], f'Старые варианты сломались: {f(old).tolist()}.'\nnew = _pd.Series(['гор. Уфа', 'Пермь, Россия', 'Гор. Пермь', 'Казань, Россия'])\nassert f(new).tolist() == ['Уфа', 'Пермь', 'Пермь', 'Казань'], f'Новые варианты: {f(new).tolist()}.'\nassert need('jan_cities') == {'Уфа', 'Пермь', 'Казань', 'Екатеринбург', 'Тюмень', 'Москва'}, f'jan_cities = {need(\"jan_cities\")}.'\n_other = _pd.Series(['Горячий Ключ', 'Горно-Алтайск', None], index=[7, 3, 9])\n_result = f(_other)\nassert isinstance(_result, _pd.Series) and _result.index.equals(_other.index), 'clean_city должна сохранять индекс переданной Series.'\nassert _result.iloc[:2].str.lower().tolist() == ['горячий ключ', 'горно-алтайск'] and _pd.isna(_result.iloc[2]), 'Удаляйте точный префикс «гор.», а не начало настоящего названия; пропуск должен остаться пропуском.'",
    "starter": "import pandas as pd\n\ndef clean_city(s):\n    return (s.str.strip().str.lower().str.removeprefix(\"г.\").str.strip()\n             .replace({\"екб\": \"екатеринбург\"}).str.capitalize())\n\njan = pd.read_csv(\"clients_raw_jan.csv\")\njan_cities = set(clean_city(jan[\"city\"]).dropna())\njan_cities",
    "solution": "import pandas as pd\n\ndef clean_city(s):\n    return (s.str.strip().str.lower()\n             .str.split(\",\").str[0]\n             .str.removeprefix(\"гор.\").str.removeprefix(\"г.\").str.strip()\n             .replace({\"екб\": \"екатеринбург\"}).str.capitalize())\n\njan = pd.read_csv(\"clients_raw_jan.csv\")\njan_cities = set(clean_city(jan[\"city\"]).dropna())\njan_cities",
    "hints": [
@@ -2226,7 +2236,7 @@
     "После LEFT JOIN у гостей без заказов — `NaN`. Здесь пусто действительно значит ноль: `fillna(0)`.",
     "Номера без анкеты — разность множеств: `set(orders[\"client_id\"].dropna()) - set(clients[\"client_id\"])`."
    ],
-   "explain": "`n_orphans = 0` — хороший знак: у каждой карты из заказов есть анкета. Проверку всё равно оставляют в блокноте: в следующей выгрузке «сироты» могут появиться, и она их сразу поймает. Если бы такие номера нашлись, это была бы либо ошибка нормализации (« c1012» не совпал с «C1012»), либо потерянные анкеты. А вот обратное — анкеты без заказов — нормально: гость зарегистрировался, но осенью не заходил."
+   "explain": "`n_orphans = 0` — хороший знак: у каждой карты из заказов есть анкета. Проверку всё равно оставляют в блокноте: в следующей выгрузке «сироты» могут появиться, и она их сразу поймает. Если бы такие номера нашлись, это была бы либо ошибка нормализации (« c1012» не совпал с «C1012»), либо потерянные анкеты. А вот обратное — анкеты без заказов — нормально: осенью к этим картам не привязали заказов."
   },
   "ch03/09-project/sources": {
    "chapter": "ch03",

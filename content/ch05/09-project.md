@@ -35,7 +35,9 @@ recap:
 7. График для руководителя.
 8. Отчёт и решение одной функцией.
 
-Правило решения зафиксировано заранее. Бизнес согласен потерять на новом обещании не больше **δ = 10 ₽ выручки на сессию** (около 5 % от нынешних ~206 ₽). Тогда:
+Правило решения зафиксировано заранее. Бизнес согласен потерять на новом обещании не больше **δ = 10 ₽ выручки на сессию** (около 5 % от нынешних ~206 ₽).
+
+Сначала проверьте разбиение сессий. При p-value проверки SRM ниже 0.01 решение по правилу — **не внедрять**. Выясните причину перекоса между группами. Если p-value SRM не меньше 0.01, примените правило к метрикам:
 
 - **внедрять** — опоздания значимо снизились, а нижняя граница 95 %-го интервала разницы выручки (B − A) выше −10 ₽: потеря больше допустимой исключена;
 - **не внедрять** — если значимое снижение опозданий не подтверждено либо верхняя граница интервала по выручке ниже −10 ₽. Во втором случае весь интервал указывает на недопустимую потерю;
@@ -98,7 +100,7 @@ recap:
 
 - `srm_p` — p-value проверки SRM по числу сессий в группах;
 - `promise_ok` — `True`, если в зоне до 2 км **все** сессии группы A видели обещание 30 минут, а группы B — 40 минут;
-- `far_same` — `True`, если в каждой сессии обеих групп обещание равно 45 минут при `2 <= distance_km < 5` и 60 минут при `distance_km >= 5`. Совпадение множеств без проверки строк недостаточно.
+- `far_same` — `True`, если в каждой сессии обеих групп обещание равно 45 минут при `2 <= distance_km < 5` и 60 минут при `distance_km >= 5`. Совпадение множеств без проверки строк недостаточно. Проверка повторит программу с другой копией CSV, где два обещания одной группы могут поменяться местами. Все три результата посчитайте по прочитанным данным.
 
 ### setup
 ```python
@@ -138,6 +140,13 @@ f = a[a['distance_km'] >= 2]
 same = bool((f['promise_min'] == f['distance_km'].map(lambda x: 45 if x < 5 else 60)).all())
 assert need('far_same') == same, f'far_same должно быть {same}.'
 assert 0 <= need('srm_p') <= 1, 'srm_p должен быть вероятностью от 0 до 1.'
+# include-check: ch02_csv_replay.py
+_other = a.copy()
+_mid = _other.index[(_other['group'] == 'A') & _other['distance_km'].between(2, 5, inclusive='left')][0]
+_long = _other.index[(_other['group'] == 'A') & (_other['distance_km'] >= 5)][0]
+_other.loc[[_mid, _long], 'promise_min'] = [60, 45]
+_again = _replay_csv(_code, {'ab_promise.csv': _other})
+assert _again.get('far_same') == False, 'В другой выгрузке у двух сессий одной группы дальние обещания перепутаны. Проверьте обещание по расстоянию в каждой строке.'
 ```
 
 ### hint
@@ -200,7 +209,7 @@ assert close(need('diff_pp'), round(d * 100, 1)), f'diff_pp = {need("diff_pp")}.
 c = tuple(need('ci'))
 assert len(c) == 2 and close(c[0], round(lo * 100, 1)) and close(c[1], round(hi * 100, 1)), f'ci = {c}, а нужно {(round(lo * 100, 1), round(hi * 100, 1))}.'
 assert 0 <= need('p_late') <= 1, 'p_late — вероятность от 0 до 1.'
-assert close(need('p_late'), p, 6e-5), f'p_late = {need("p_late")}.'
+assert _np0.isclose(need('p_late'), p, rtol=1e-6, atol=0), 'Сохраните положительное p_late без округления. Для двустороннего z-теста используйте proportions_ztest или 2 * norm.sf(abs(z)).'
 ```
 
 ### hint
@@ -461,12 +470,13 @@ ph = _m([v[3] for v in rows.values()], method='holm')[1]
 t = need('by_city', _pd0.DataFrame)
 if 'city' in t.columns:
     t = t.set_index('city')
-assert list(t.columns) == ['late_a', 'late_b', 'diff_pp', 'p', 'p_holm'], f'Столбцы: {list(t.columns)}.'
+assert t.columns.is_unique and set(t.columns) == {'late_a', 'late_b', 'diff_pp', 'p', 'p_holm'}, f'Нужны столбцы late_a, late_b, diff_pp, p, p_holm, в любом порядке. Сейчас: {list(t.columns)}.'
+assert t.index.is_unique and set(t.index) == set(rows), 'Соберите по одной строке для каждого города из столбца city. Проверьте пропущенные и повторяющиеся города.'
 for (c, v), h in zip(rows.items(), ph):
     assert close(t.loc[c, 'late_a'], v[0], 1e-3) and close(t.loc[c, 'late_b'], v[1], 1e-3), f'{c}: доли не совпадают.'
     assert close(t.loc[c, 'diff_pp'], v[2], 0.06), f'{c}: diff_pp не совпадает.'
-    assert 0 <= t.loc[c, 'p'] <= 1 and close(t.loc[c, 'p'], v[3], 6e-5), f'{c}: пересчитайте исходное p-value до поправки Холма.'
-    assert close(t.loc[c, 'p_holm'], h, 1e-6), f'{c}: p_holm не совпадает.'
+    assert 0 <= t.loc[c, 'p'] <= 1 and _np0.isclose(t.loc[c, 'p'], v[3], rtol=1e-6, atol=0), f'{c}: пересчитайте исходное p-value до поправки Холма.'
+    assert _np0.isclose(t.loc[c, 'p_holm'], h, rtol=1e-6, atol=0), f'{c}: примените поправку Холма к исходным p и сохраните p_holm без округления.'
 assert need('all_cities') == bool((ph < 0.05).all())
 ```
 
@@ -597,7 +607,7 @@ fig.tight_layout()
 
 Допустимая потеря выручки — 10 ₽ на сессию. Какую нижнюю границу вы сравните с −10 ₽ и какую покажете руководителю? Например, −9,96 и −10,04 ₽ в отчёте обе выглядят как −10,0 ₽. Сохраните в блокноте неокруглённые границы интервала рядом с решением. Сравните их с порогом и затем округлите поля итогового словаря для вывода. Так по сохранённому анализу можно проверить, почему одинаковые подписи привели к разным решениям.
 
-Напишите `promise_report(ab)`. Функция принимает выгрузку эксперимента и возвращает словарь:
+Напишите `promise_report(ab)`. Функция принимает выгрузку эксперимента и возвращает словарь. Во всех трёх полях p-value сохраняйте полную точность:
 
 - `"srm_ok"` — p SRM не меньше 0.01;
 - `"late_diff_pp"` и `"late_p"` — изменение доли опозданий среди заказов (B − A, п.п., 1 знак) и p-value;
@@ -688,19 +698,40 @@ _late_boundary['distance_km'] = 1.0
 _late_boundary['late'] = [1] * 162 + [0] * 1838 + [1] * 131 + [0] * 1869
 _late_boundary['amount'] = _np0.r_[_np0.tile([100., 102.], 500), _np0.zeros(1000), _np0.tile([101., 103.], 500), _np0.zeros(1000)]
 assert .04995 < _w(_late_boundary)['late_p'] < .05
+_bad_srm = a[(a['group'] == 'B') | (a.index % 2 == 0)].copy()
+_bad_srm['amount'] = _bad_srm['amount'].astype(float)
+_bad_srm.loc[_bad_srm['group'] == 'B', 'amount'] *= 1.5
+def _at_limit(amount_a, amount_b):
+    # The two sample variance contributions are 400 and 225, so 1.96 × SE is exactly 49.
+    x = a.iloc[:8].copy()
+    x['group'] = ['A'] * 4 + ['B'] * 4
+    x['distance_km'] = 1.
+    x['amount'] = amount_a + amount_b
+    x['ordered'] = x['amount'].gt(0).astype(int)
+    x['late'] = (x['group'] == 'A').astype(float).where(x['ordered'] == 1)
+    return x
+_at_lo = _at_limit([0., 0., 0., 80.], [44., 44., 44., 104.])
+_at_hi = _at_limit([64., 64., 64., 124.], [0., 0., 0., 80.])
 _cases = ((a, 'весь тест'), (a[a['city'] == 'Казань'], 'только Казань'),
           (_scaled(0.7), 'выручка B упала на 30 %'), (_scaled(1.15), 'выручка B выросла на 15 %'),
           (_near_revenue_limit(-9.96, True), 'нижняя граница −9.96 до округления'),
           (_near_revenue_limit(-10.04, True), 'нижняя граница −10.04 до округления'),
           (_near_revenue_limit(-9.96, False), 'верхняя граница −9.96 до округления'),
           (_near_revenue_limit(-10.04, False), 'верхняя граница −10.04 до округления'),
-          (_late_boundary, 'p опозданий чуть ниже 0.05 до округления'))
+          (_late_boundary, 'p опозданий чуть ниже 0.05 до округления'),
+          (_bad_srm, 'при нарушении SRM остановитесь даже при благоприятных метриках'),
+          (_at_lo, 'нижняя граница равна −10'), (_at_hi, 'верхняя граница равна −10'))
 assert {_w(x)['decision'] for x, _ in _cases} == {'внедрять', 'не внедрять', 'неопределённо'}
 for x, name in _cases:
     got, want = f(x.copy()), _w(x)
     for k, v in want.items():
         assert k in got, f'Нет ключа {k!r}.'
-        ok = (got[k] == v) if isinstance(v, (str, bool)) else close(got[k], v, 6e-5 if k.endswith('_p') else 0.051 if k in ('rev_lo', 'rev_hi') else 1e-6)
+        if isinstance(v, (str, bool)):
+            ok = got[k] == v
+        elif k.endswith('_p'):
+            ok = _np0.isclose(got[k], v, rtol=1e-6, atol=0)
+        else:
+            ok = close(got[k], v, 0.051 if k in ('rev_lo', 'rev_hi') else 1e-6)
         assert ok, f'{name}: {k} = {got[k]!r}, а нужно {v!r}.'
 ```
 

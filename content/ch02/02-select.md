@@ -196,11 +196,11 @@ df = pd.read_csv("orders_3m.csv")
 kazan = df[df["shop_id"].isin(["KZN-1", "KZN-2"])]                # IN (...)
 mid = df[df["amount"].between(300, 500)]                         # BETWEEN 300 AND 500
 october = df[df["datetime"].str.startswith("2026-10")]           # LIKE '2026-10%'
-with_f = df[df["drink"].str.contains("ф", case=False)]           # LIKE '%ф%' без учёта регистра
+with_f = df[df["drink"].str.contains("ф", case=False, regex=False)]           # LIKE '%ф%' без учёта регистра
 print(len(kazan), len(mid), len(october), len(with_f))
 ```
 
-`between` включает обе границы — как в SQL. У текстовых столбцов есть набор строковых методов после `.str`: `startswith`, `contains`, `lower`, `len` и другие — те же, что у обычных строк из урока «Строки и f-строки» главы 1.
+`between` включает обе границы — как в SQL. После `.str` операция применяется к каждой строке столбца: `.str.startswith("Р")` проверяет начало каждого названия, `.str.len()` считает символы. Для одной строки буквальную подстроку ищут как `"." in text`, для столбца — как `s.str.contains(".", regex=False)`. Без `regex=False` точка в шаблоне означает любой символ, кроме перевода строки.
 
 ::: sql
 | SQL | pandas |
@@ -209,7 +209,7 @@ print(len(kazan), len(mid), len(october), len(with_f))
 | `WHERE a IN (1, 2)` | `df[df["a"].isin([1, 2])]` |
 | `WHERE a BETWEEN 1 AND 5` | `df[df["a"].between(1, 5)]` |
 | `WHERE s LIKE 'abc%'` | `df[df["s"].str.startswith("abc")]` |
-| `WHERE s LIKE '%abc%'` | `df[df["s"].str.contains("abc")]` |
+| `WHERE s LIKE '%abc%'` | `df[df["s"].str.contains("abc", regex=False)]` |
 | `WHERE a IS NULL` | `df[df["a"].isna()]` |
 | `WHERE NOT (…)` | `df[~(…)]` |
 :::
@@ -344,6 +344,9 @@ import pandas as _pd
 s = need('sub', _pd.DataFrame)
 assert list(s.columns) == ['drink', 'amount'], f'Столбцы sub: {list(s.columns)}.'
 assert len(s) == len(df), 'Строки при выборе столбцов не должны теряться.'
+from collections import Counter as _Counter
+_ref = _pd.read_csv('orders_3m.csv')[['drink', 'amount']]
+assert _Counter(s.itertuples(index=False, name=None)) == _Counter(_ref.itertuples(index=False, name=None)), 'В sub нужны исходные пары «напиток, сумма» каждого заказа.'
 ```
 
 ### hint
@@ -378,6 +381,11 @@ want = d[d['amount'] > 800]
 b = need('big', _pd.DataFrame)
 assert len(b) == len(want) and (b['amount'] > 800).all(), f'В big {len(b)} строк, а заказов дороже 800 — {len(want)}.'
 assert need('n_big') == len(want), f'n_big = {need("n_big")}.'
+# include-check: ch02_table.py
+_wanted = want.set_index('order_id')
+_by_order = _indexed(b, 'order_id')
+assert set(_wanted.columns) <= set(_by_order.columns), 'Сохраните исходные поля отобранных заказов.'
+_check_table(_by_order[_wanted.columns], _wanted, 'big')
 ```
 
 ### hint
@@ -396,7 +404,7 @@ n_big = len(big)
 
 ## task: p-loc | Соберите выборку через loc | warmup
 
-Соберите программу, которая показывает напиток и сумму для заказов размера L с доставкой.
+Соберите программу, которая отбирает заказы размера L с доставкой, сохраняет их напитки и суммы в `result` и выводит число отобранных заказов.
 
 ### parsons
 ```python
@@ -437,7 +445,7 @@ df = pd.read_csv("orders_3m.csv")
 import pandas as _pd
 want = (_pd.read_csv('orders_3m.csv')['channel'] == 'доставка').sum()
 assert need('n_delivery') == want, f'n_delivery = {need("n_delivery")}.'
-assert 'sum()' in _code, 'Посчитайте суммой маски: (условие).sum().'
+assert calls('sum'), 'Посчитайте суммой маски: sum(маска) или маска.sum().'
 ```
 
 ### hint
@@ -580,6 +588,9 @@ l = need('large', _pd.DataFrame)
 assert list(l.columns) == ['order_id', 'drink', 'amount'], f'Столбцы: {list(l.columns)}.'
 assert len(l) == (d['size'] == 'L').sum(), f'Строк {len(l)}, а заказов размера L — {(d["size"] == "L").sum()}.'
 assert calls('loc') or '.loc[' in _code, 'Используйте loc.'
+# include-check: ch02_table.py
+_want = d.loc[d['size'] == 'L', ['order_id', 'drink', 'amount']]
+_check_table(l.set_index('order_id'), _want.set_index('order_id'), 'large')
 ```
 
 ### hint
@@ -659,7 +670,9 @@ _d = _pd.read_csv('orders_3m.csv')
 _q = _d[_d['drink'].isin(['Раф', 'Мокко', 'Какао']) & (_d['amount'] >= 450)]
 assert calls('query'), 'Используйте метод query.'
 assert '@threshold' in _code and '@drinks' in _code, 'Сошлитесь на параметры через @: @threshold и @drinks.'
-assert '450' not in _code.replace('threshold = 450', '').replace('threshold=450', ''), 'Число 450 встречается не только в параметре. Внутри условия — @threshold.'
+_other = rerun_with(threshold=386, drinks=['Латте'])
+_changed = _d[(_d['amount'] >= 386) & (_d['drink'] == 'Латте')]
+assert _other.get('n_sweet') == len(_changed) and _other.get('rev_sweet') == _changed['amount'].sum(), 'При смене threshold и drinks должны измениться и число заказов, и выручка.'
 assert need('n_sweet') == len(_q), f'n_sweet = {need("n_sweet")}, а нужно {len(_q)}. Проверьте знак: «не меньше» — это >=.'
 assert need('rev_sweet') == _q['amount'].sum(), f'rev_sweet = {need("rev_sweet")}. Нужна сумма amount по отобранным заказам.'
 ```

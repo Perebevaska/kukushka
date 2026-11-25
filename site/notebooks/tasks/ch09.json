@@ -1053,7 +1053,7 @@
     "`np.linalg.matrix_rank(P)` для каждой матрицы. Размер — 3, значит пригодны матрицы ранга 3.",
     "Удобно сложить матрицы в словарь `{\"P1\": P1, ...}` и пройти по нему циклом: ранги — в одном списке, подходящие имена — в другом."
    ],
-   "explain": "В P2 вторая строка — удвоенная первая, в P3 нулевой столбец просто стирает второй признак. После умножения на такие матрицы часть информации пропадает навсегда."
+   "explain": "В P2 вторая строка — удвоенная первая; в P3 нулевой столбец стирает второй признак. Поэтому эти преобразования могут склеить разные строки. На конкретной таблице проверьте, был ли отброшенный признак независимым."
   },
   "ch09/04-transform/drop-col": {
    "chapter": "ch09",
@@ -1076,7 +1076,7 @@
     "Ранг — `np.linalg.matrix_rank(Pd)`, форма — `(X @ Pd).shape`.",
     "Две модели: `LinearRegression().fit(X, y)` и `LinearRegression().fit(X @ Pd, y)`, каждую оцените `r2_score` на её же признаках."
    ],
-   "explain": "R² упал с 0.5053 до 0.2817 — почти половина объяснённого разброса держалась на флаге пешего. Обратимое P линейная регрессия «не замечает», а необратимое — замечает сразу: выброшенную информацию никакие веса не вернут."
+   "explain": "На этих обучающих строках без флага пешего курьера R² снизился с 0.5053 до 0.2817. Вклад флага оценили при сохранённых расстоянии и числе позиций. Если вместо флага удалить точную копию расстояния, модели останутся доступны те же прогнозы."
   },
   "ch09/04-transform/same-quality": {
    "chapter": "ch09",
@@ -1092,12 +1092,12 @@
    ],
    "display": true,
    "setup": "",
-   "check": "import numpy as _np, pandas as _pd\nfrom sklearn.linear_model import LinearRegression as _LR\nfrom sklearn.metrics import r2_score as _r2\nd = _pd.read_csv('deliveries.csv'); ok = d[d['actual_min'].between(1, 299)].copy()\nok['walk'] = (ok['courier'] == 'пеший').astype(int)\nX0 = ok[['distance_km', 'items', 'walk']].values; y0 = ok['actual_min'].values\nP0 = _np.random.default_rng(7).normal(size=(3, 3))\na = _LR().fit(X0, y0).predict(X0); b = _LR().fit(X0 @ P0, y0).predict(X0 @ P0)\nassert close(need('r2_x'), round(_r2(y0, a), 4)) and close(need('r2_p'), round(_r2(y0, b), 4)), f'r2_x, r2_p = {need(\"r2_x\")}, {need(\"r2_p\")}.'\nassert need('max_pred_diff') < 1e-6, f'max_pred_diff = {need(\"max_pred_diff\")} — прогнозы должны совпасть.'\n\n_submitted_x=_np.asarray(need('pred_x'),dtype=float)\n_submitted_p=_np.asarray(need('pred_p'),dtype=float)\nassert _submitted_x.shape==y0.shape and _submitted_p.shape==y0.shape, 'pred_x и pred_p — по одному прогнозу на каждую исходную строку X.'\nassert _np.allclose(_submitted_x,a,rtol=1e-8,atol=1e-8) and _np.allclose(_submitted_p,b,rtol=1e-8,atol=1e-8), 'pred_x и pred_p должны содержать прогнозы двух обученных моделей на X и X @ P в исходном порядке строк.'\n_actual=float(_np.abs(_submitted_x-_submitted_p).max()); _claim=float(need('max_pred_diff'))\nassert _np.isfinite(_claim) and _claim>=0 and _np.isclose(_claim,_actual,rtol=0,atol=1e-9), 'max_pred_diff — максимальная абсолютная разница переданных pred_x и pred_p, конечное неотрицательное число.'\nassert close(need('r2_x'),round(_r2(y0,_submitted_x),4)) and close(need('r2_p'),round(_r2(y0,_submitted_p),4)), 'r2_x и r2_p пересчитываются по переданным массивам прогнозов.'",
+   "check": "import numpy as _np, pandas as _pd\nfrom sklearn.linear_model import LinearRegression as _LR\nfrom sklearn.metrics import r2_score as _r2\nd = _pd.read_csv('deliveries.csv'); ok = d[d['actual_min'].between(1, 299)].copy()\nok['walk'] = (ok['courier'] == 'пеший').astype(int)\nX0 = ok[['distance_km', 'items', 'walk']].values; y0 = ok['actual_min'].values\nP0 = _np.random.default_rng(7).normal(size=(3, 3))\n_reference = _LR().fit(X0, y0)\na = _reference.predict(X0)\nb = _LR().fit(X0 @ P0, y0).predict(X0 @ P0)\n_new = _np.array([[3.5, 4., 1.], [8., 2., 0.], [1., 1., 0.], [2., 5., 1.]])\nfor _name, _rows in [(\"model_x\", _new), (\"model_p\", _new @ P0)]:\n    _model = need(_name)\n    assert callable(getattr(_model, \"predict\", None)), f\"Сохраните в {_name} обученную модель с методом predict.\"\n    try:\n        _pred = _np.asarray(_model.predict(_rows))\n    except Exception:\n        raise AssertionError(f\"Проверьте, что {_name} обучена и принимает три признака.\")\n    assert _pred.shape == (len(_new),) and _np.allclose(_pred, _reference.predict(_new), rtol=1e-8, atol=1e-8), f\"Прогноз {_name} на новой доставке отличается. Проверьте, на каких признаках обучена модель.\"\n\nassert close(need('r2_x'), round(_r2(y0, a), 4)) and close(need('r2_p'), round(_r2(y0, b), 4)), f'r2_x, r2_p = {need(\"r2_x\")}, {need(\"r2_p\")}.'\nassert need('max_pred_diff') < 1e-6, f'max_pred_diff = {need(\"max_pred_diff\")} — прогнозы должны совпасть.'\n\n_submitted_x=_np.asarray(need('pred_x'),dtype=float)\n_submitted_p=_np.asarray(need('pred_p'),dtype=float)\nassert _submitted_x.shape==y0.shape and _submitted_p.shape==y0.shape, 'pred_x и pred_p — по одному прогнозу на каждую исходную строку X.'\nassert _np.allclose(_submitted_x,a,rtol=1e-8,atol=1e-8) and _np.allclose(_submitted_p,b,rtol=1e-8,atol=1e-8), 'pred_x и pred_p должны содержать прогнозы двух обученных моделей на X и X @ P в исходном порядке строк.'\n_actual=float(_np.abs(_submitted_x-_submitted_p).max()); _claim=float(need('max_pred_diff'))\nassert _np.isfinite(_claim) and _claim>=0 and _np.isclose(_claim,_actual,rtol=0,atol=1e-9), 'max_pred_diff — максимальная абсолютная разница переданных pred_x и pred_p, конечное неотрицательное число.'\nassert close(need('r2_x'),round(_r2(y0,_submitted_x),4)) and close(need('r2_p'),round(_r2(y0,_submitted_p),4)), 'r2_x и r2_p пересчитываются по переданным массивам прогнозов.'",
    "starter": "import numpy as np\nimport pandas as pd\nfrom sklearn.linear_model import LinearRegression\nfrom sklearn.metrics import r2_score\n\nd = pd.read_csv(\"deliveries.csv\")\nok = d[d[\"actual_min\"].between(1, 299)].copy()\nok[\"walk\"] = (ok[\"courier\"] == \"пеший\").astype(int)\nX = ok[[\"distance_km\", \"items\", \"walk\"]].values\ny = ok[\"actual_min\"].values\nP = np.random.default_rng(7).normal(size=(3, 3))",
-   "solution": "import numpy as np\nimport pandas as pd\nfrom sklearn.linear_model import LinearRegression\nfrom sklearn.metrics import r2_score\n\nd = pd.read_csv(\"deliveries.csv\")\nok = d[d[\"actual_min\"].between(1, 299)].copy()\nok[\"walk\"] = (ok[\"courier\"] == \"пеший\").astype(int)\nX = ok[[\"distance_km\", \"items\", \"walk\"]].values\ny = ok[\"actual_min\"].values\nP = np.random.default_rng(7).normal(size=(3, 3))\n\nXp = X @ P\npred_x = LinearRegression().fit(X, y).predict(X)\npred_p = LinearRegression().fit(Xp, y).predict(Xp)\nr2_x = round(r2_score(y, pred_x), 4)\nr2_p = round(r2_score(y, pred_p), 4)\nmax_pred_diff = np.abs(pred_x - pred_p).max()",
+   "solution": "import numpy as np\nimport pandas as pd\nfrom sklearn.linear_model import LinearRegression\nfrom sklearn.metrics import r2_score\n\nd = pd.read_csv(\"deliveries.csv\")\nok = d[d[\"actual_min\"].between(1, 299)].copy()\nok[\"walk\"] = (ok[\"courier\"] == \"пеший\").astype(int)\nX = ok[[\"distance_km\", \"items\", \"walk\"]].values\ny = ok[\"actual_min\"].values\nP = np.random.default_rng(7).normal(size=(3, 3))\n\nXp = X @ P\nmodel_x = LinearRegression().fit(X, y)\nmodel_p = LinearRegression().fit(Xp, y)\npred_x = model_x.predict(X)\npred_p = model_p.predict(Xp)\nr2_x = round(r2_score(y, pred_x), 4)\nr2_p = round(r2_score(y, pred_p), 4)\nmax_pred_diff = np.abs(pred_x - pred_p).max()",
    "hints": [
     "`Xp = X @ P`; прогнозы каждой модели — на своих признаках.",
-    "`pred_x = LinearRegression().fit(X, y).predict(X)`, `pred_p = LinearRegression().fit(Xp, y).predict(Xp)`, `max_pred_diff = np.abs(pred_x - pred_p).max()`."
+    "Сначала сохраните обученные модели. Затем `pred_x = model_x.predict(X)`, `pred_p = model_p.predict(Xp)`, `max_pred_diff = np.abs(pred_x - pred_p).max()`."
    ],
    "explain": "R² совпадает до четвёртого знака, а прогнозы различаются на величину порядка 10⁻¹² — это ошибки округления, а не разница моделей. Линейная регрессия на X @ P может выразить ровно те же прогнозы, что и на X, поэтому находит то же лучшее решение."
   },
@@ -1129,7 +1129,7 @@
    "lesson": "04-transform",
    "lesson_title": "Преобразовать признаки матрицей",
    "id": "attack",
-   "title": "Ключ по трём строкам",
+   "title": "Какие поля видны в демонстрационной таблице",
    "level": "plus",
    "exam": false,
    "parsons": false,
@@ -1138,15 +1138,13 @@
    ],
    "display": true,
    "setup": "",
-   "check": "import numpy as _np, pandas as _pd\nd = _pd.read_csv('deliveries.csv'); ok = d[d['actual_min'].between(1, 299)].copy()\nok['walk'] = (ok['courier'] == 'пеший').astype(int)\nX0 = ok[['distance_km', 'items', 'walk']].values.astype(float)\nP0 = _np.random.default_rng(1).normal(size=(3, 3))\nassert _np.allclose(need('P_found'), P0), 'P_found не совпала с настоящей P. Решите solve(known, hidden[:3]).'\nassert _np.allclose(need('restored'), X0), 'restored должна совпасть с X.'\nassert need('max_err') < 1e-6, f'max_err = {need(\"max_err\")}.'\nassert need('leaked') == True, 'leaked должно быть True.'\n\n_actual=float(_np.abs(_np.asarray(need('restored'),dtype=float)-X0).max())\n_claim=float(need('max_err'))\nassert _np.isfinite(_claim) and _claim>=0 and _np.isclose(_claim,_actual,rtol=0,atol=1e-10), 'max_err — максимум модулей ошибок restored относительно X, конечный и неотрицательный.'\nassert bool(need('leaked'))==bool(_actual<1e-6), 'leaked сравнивает max_err с 1e-6.'",
-   "starter": "import numpy as np\nimport pandas as pd\nd = pd.read_csv(\"deliveries.csv\")\nok = d[d[\"actual_min\"].between(1, 299)].copy()\nok[\"walk\"] = (ok[\"courier\"] == \"пеший\").astype(int)\nX = ok[[\"distance_km\", \"items\", \"walk\"]].values.astype(float)\nhidden = X @ np.random.default_rng(1).normal(size=(3, 3))   # P подрядчику неизвестна\nknown = X[:3]                                               # а эти три строки — известны",
-   "solution": "import numpy as np\nimport pandas as pd\nd = pd.read_csv(\"deliveries.csv\")\nok = d[d[\"actual_min\"].between(1, 299)].copy()\nok[\"walk\"] = (ok[\"courier\"] == \"пеший\").astype(int)\nX = ok[[\"distance_km\", \"items\", \"walk\"]].values.astype(float)\nhidden = X @ np.random.default_rng(1).normal(size=(3, 3))\nknown = X[:3]\n\nP_found = np.linalg.solve(known, hidden[:3])\nrestored = hidden @ np.linalg.inv(P_found)\nmax_err = np.abs(restored - X).max()\nleaked = bool(max_err < 1e-6)",
+   "check": "import numpy as _np\n_fields = need(\"copied_fields\")\nassert callable(_fields), \"Нужна функция copied_fields(names, P).\"\nfor _names, _matrix, _want in [\n    ([\"km\", \"items\", \"courier\"], [[0, 1, 1], [0, 0, 1], [1, 0, 0]], [\"km\", \"courier\"]),\n    ([\"a\", \"b\"], [[0, 0, 2], [1, 1, 0]], [\"b\"]),\n    ([\"time\", \"cost\"], [[1, -1], [1, 1]], []),\n    ([\"x\", \"y\"], [[-1, 0], [0, 1]], [\"y\"]),\n    ([\"a\", \"b\"], [[0, 0, 1], [1, 1, 0]], [\"a\", \"b\"]),\n    ([\"a\", \"b\"], [[], []], []),\n    ([\"x\", \"y\", \"z\"], [[0], [1], [0]], [\"y\"]),\n]:\n    _result = _fields(_names, _np.array(_matrix))\n    assert isinstance(_result, list) and _result == _want, \"Проверьте каждый столбец матрицы: одна единица, остальные коэффициенты нулевые. Сохраните порядок исходных полей.\"",
+   "starter": "import numpy as np\n\nnames = [\"km\", \"items\", \"courier\"]\nP = np.array([[0, 1, 1],\n              [0, 0, 1],\n              [1, 0, 0]])\n\ndef copied_fields(names, P):\n    ...\n\nprint(copied_fields(names, P))",
+   "solution": "import numpy as np\n\ndef copied_fields(names, P):\n    unit_vectors = np.eye(len(names), dtype=int)\n    copied = []\n    for name, unit in zip(names, unit_vectors):\n        if any(np.array_equal(column, unit) for column in P.T):\n            copied.append(name)\n    return copied",
    "hints": [
-    "Система `known @ P = hidden[:3]` — это `A @ x = b` сразу для трёх столбцов: `np.linalg.solve(known, hidden[:3])` вернёт всю матрицу 3 × 3.",
-    "`restored = hidden @ np.linalg.inv(P_found)`, `max_err = np.abs(restored - X).max()`.",
-    "Три строки сработают, только если они независимы: проверьте `np.linalg.matrix_rank(known)` — должно быть 3."
+    "Для первого входного поля прямую копию даёт столбец с единицей в первой строке и нулями в остальных. Столбцы выходной матрицы можно перебирать как строки `P.T`."
    ],
-   "explain": "Трёх известных строк хватило, чтобы восстановить все 1841 доставку с точностью 10⁻¹⁴. У P 9 неизвестных, каждая известная строка даёт 3 уравнения — три независимые строки дают 9 уравнений и однозначный ответ. Поэтому такое преобразование годится, чтобы данные не «читались глазами», но не заменяет настоящую защиту: для n признаков достаточно n линейно независимых известных пар исходных и преобразованных строк."
+   "explain": "В примере третий входной признак скопирован в первый выходной столбец, а первый — во второй. Функция вернёт `[\"km\", \"courier\"]`. Даже пустой список говорит лишь об отсутствии буквальных копий. Для решения о передаче важно отдельно проверить состав комплекта и согласовать доступ к построчным данным."
   },
   "ch09/04-transform/tree-vs-linear": {
    "chapter": "ch09",
@@ -1169,12 +1167,12 @@
     "Словарь `{\"linear\": LinearRegression(), ...}` и цикл: для каждой модели два `fit` — на `X` и на `X @ P`.",
     "Собирайте результаты в словарь `rows[name] = {\"x\": ..., \"xp\": ...}`, затем `pd.DataFrame(rows).T` — модели станут индексом."
    ],
-   "explain": "Числа те же, что в таблице теории: линейная регрессия 0.505 и 0.505, дерево 0.603 → 0.399, kNN 0.610 → 0.585. Линейная регрессия не изменилась, а дерево и kNN — изменились: у дерева другие вопросы, у kNN другие расстояния и, значит, другие соседи. С другой матрицей величина потерь другая: на `default_rng(7)` дерево теряет меньше (0.603 → 0.513), а kNN даже чуть растёт (0.610 → 0.622). Гарантии «качество то же» у этих моделей нет ни в какую сторону. Вывод для проекта: если данные передают подрядчику «перемешанными» матрицей, гарантировать то же качество можно только для обычной регрессии без регуляризации при названных условиях."
+   "explain": "В браузерной среде курса при `default_rng(1)` обучающий R² линейной регрессии равен 0.505 в обоих представлениях, у дерева оценки 0.603 и 0.399, у kNN — 0.612 и 0.584. При `default_rng(7)` у дерева 0.603 и 0.513, у kNN — 0.612 и 0.623. Изменение порогов дерева и расстояний kNN может как снизить, так и повысить оценку. У обычной линейной регрессии без штрафа обратимое преобразование сохраняет оптимальные прогнозы на обучающих строках."
   },
   "ch09/05-project/look": {
    "chapter": "ch09",
    "lesson": "05-project",
-   "lesson_title": "Проект: спрятать анкеты и не потерять модель",
+   "lesson_title": "Проект: прогноз трат на преобразованных признаках",
    "id": "look",
    "title": "Шаг 1. Осмотр",
    "level": "base",
@@ -1197,7 +1195,7 @@
   "ch09/05-project/baseline": {
    "chapter": "ch09",
    "lesson": "05-project",
-   "lesson_title": "Проект: спрятать анкеты и не потерять модель",
+   "lesson_title": "Проект: прогноз трат на преобразованных признаках",
    "id": "baseline",
    "title": "Шаг 2. Эталонное качество",
    "level": "base",
@@ -1208,7 +1206,7 @@
    ],
    "display": true,
    "setup": "",
-   "check": "import pandas as _pd\nfrom sklearn.model_selection import train_test_split as _tts\nfrom sklearn.linear_model import LinearRegression as _LR\nfrom sklearn.metrics import r2_score as _r2\nf0 = _pd.read_csv('family_members.csv')\na, b, c, d = _tts(f0[['gender', 'age', 'income_k', 'family_size']].values, f0['spend_k'].values, test_size=0.25, random_state=42)\nw = round(_r2(d, _LR().fit(a, c).predict(b)), 4)\nassert close(need('r2_base'), w), f'r2_base = {need(\"r2_base\")}, а нужно {w}.'",
+   "check": "import pandas as _pd\nfrom sklearn.model_selection import train_test_split as _tts\nfrom sklearn.linear_model import LinearRegression as _LR\nfrom sklearn.metrics import r2_score as _r2\nf0 = _pd.read_csv('family_members.csv')\na, b, c, d = _tts(f0[['gender', 'age', 'income_k', 'family_size']].values, f0['spend_k'].values, test_size=0.25, random_state=42)\nimport numpy as _np\n_ref = _LR().fit(a, c)\n_model = need(\"model\")\nassert callable(getattr(_model, \"predict\", None)), \"Сохраните в model обученную линейную регрессию.\"\n_rows = _np.vstack([b, [[0, 51, 142, 2], [1, 25, 64, 4]]])\ntry:\n    _pred = _np.asarray(_model.predict(_rows))\nexcept Exception:\n    raise AssertionError(\"Вызовите fit на обучающих строках и проверьте model.predict на четырёх признаках.\")\nassert _pred.shape == (len(_rows),) and _np.allclose(_pred, _ref.predict(_rows), rtol=1e-8, atol=1e-8), \"Проверьте разбиение, порядок полей и прогнозы сохранённой модели.\"\nw = round(_r2(d, _pred[:len(b)]), 4)\nassert close(need('r2_base'), w), f'r2_base = {need(\"r2_base\")}, а нужно {w}.'",
    "starter": "import pandas as pd\nfrom sklearn.model_selection import train_test_split\nfrom sklearn.linear_model import LinearRegression\nfrom sklearn.metrics import r2_score\n\nf = pd.read_csv(\"family_members.csv\")\nX = f[[\"gender\", \"age\", \"income_k\", \"family_size\"]].values\ny = f[\"spend_k\"].values\nX_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.25, random_state=42)",
    "solution": "import pandas as pd\nfrom sklearn.model_selection import train_test_split\nfrom sklearn.linear_model import LinearRegression\nfrom sklearn.metrics import r2_score\n\nf = pd.read_csv(\"family_members.csv\")\nX = f[[\"gender\", \"age\", \"income_k\", \"family_size\"]].values\ny = f[\"spend_k\"].values\nX_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.25, random_state=42)\n\nmodel = LinearRegression().fit(X_train, y_train)\nr2_base = round(r2_score(y_test, model.predict(X_test)), 4)",
    "hints": [
@@ -1220,7 +1218,7 @@
   "ch09/05-project/key": {
    "chapter": "ch09",
    "lesson": "05-project",
-   "lesson_title": "Проект: спрятать анкеты и не потерять модель",
+   "lesson_title": "Проект: прогноз трат на преобразованных признаках",
    "id": "key",
    "title": "Шаг 3. Ключ",
    "level": "base",
@@ -1243,7 +1241,7 @@
   "ch09/05-project/hidden-quality": {
    "chapter": "ch09",
    "lesson": "05-project",
-   "lesson_title": "Проект: спрятать анкеты и не потерять модель",
+   "lesson_title": "Проект: прогноз трат на преобразованных признаках",
    "id": "hidden-quality",
    "title": "Шаг 4. Качество на спрятанных данных",
    "level": "base",
@@ -1266,7 +1264,7 @@
   "ch09/05-project/weights": {
    "chapter": "ch09",
    "lesson": "05-project",
-   "lesson_title": "Проект: спрятать анкеты и не потерять модель",
+   "lesson_title": "Проект: прогноз трат на преобразованных признаках",
    "id": "weights",
    "title": "Шаг 5. Веса и прогнозы",
    "level": "plus",
@@ -1289,7 +1287,7 @@
   "ch09/05-project/new-member": {
    "chapter": "ch09",
    "lesson": "05-project",
-   "lesson_title": "Проект: спрятать анкеты и не потерять модель",
+   "lesson_title": "Проект: прогноз трат на преобразованных признаках",
    "id": "new-member",
    "title": "Шаг 5 б. Новая анкета",
    "level": "base",
@@ -1312,7 +1310,7 @@
   "ch09/05-project/bad-key": {
    "chapter": "ch09",
    "lesson": "05-project",
-   "lesson_title": "Проект: спрятать анкеты и не потерять модель",
+   "lesson_title": "Проект: прогноз трат на преобразованных признаках",
    "id": "bad-key",
    "title": "Шаг 6. Плохой ключ",
    "level": "plus",
@@ -1335,7 +1333,7 @@
   "ch09/05-project/tree-hidden": {
    "chapter": "ch09",
    "lesson": "05-project",
-   "lesson_title": "Проект: спрятать анкеты и не потерять модель",
+   "lesson_title": "Проект: прогноз трат на преобразованных признаках",
    "id": "tree-hidden",
    "title": "Шаг 6 б. А если подрядчик выберет дерево",
    "level": "plus",
@@ -1358,9 +1356,9 @@
   "ch09/05-project/attack": {
    "chapter": "ch09",
    "lesson": "05-project",
-   "lesson_title": "Проект: спрятать анкеты и не потерять модель",
+   "lesson_title": "Проект: прогноз трат на преобразованных признаках",
    "id": "attack",
-   "title": "Шаг 7. Насколько надёжна защита",
+   "title": "Шаг 7. Проверка комплекта перед передачей",
    "level": "star",
    "exam": false,
    "parsons": false,
@@ -1369,14 +1367,13 @@
    ],
    "display": true,
    "setup": "",
-   "check": "import numpy as _np, pandas as _pd\nX0 = _pd.read_csv('family_members.csv')[['gender', 'age', 'income_k', 'family_size']].values.astype(float)\nP0 = _np.random.default_rng(42).normal(size=(4, 4)); H = X0 @ P0\npf = _np.asarray(need('P_found'))\nassert pf.shape == (4, 4), f'Форма P_found: {pf.shape}.'\nassert _np.allclose(pf, _np.linalg.solve(X0[:4], H[:4])), 'P_found — решение np.linalg.solve(X[:4], hidden[:4]).'\nassert need('key_found') == bool(_np.allclose(pf, P0)), f'key_found = {need(\"key_found\")}.'\nrec = H @ _np.linalg.inv(pf)\nlk = float(_np.mean(_np.all(_np.abs(rec - X0) < 0.01, axis=1)))\nassert close(need('leaked'), lk), f'leaked = {need(\"leaked\")}, а нужно {lk}.'",
-   "starter": "import numpy as np\nimport pandas as pd\nf = pd.read_csv(\"family_members.csv\")\nX = f[[\"gender\", \"age\", \"income_k\", \"family_size\"]].values.astype(float)\nP = np.random.default_rng(42).normal(size=(4, 4))\nhidden = X @ P",
-   "solution": "import numpy as np\nimport pandas as pd\nf = pd.read_csv(\"family_members.csv\")\nX = f[[\"gender\", \"age\", \"income_k\", \"family_size\"]].values.astype(float)\nP = np.random.default_rng(42).normal(size=(4, 4))\nhidden = X @ P\n\nknown = X[:4]\nP_found = np.linalg.solve(known, hidden[:4])\nkey_found = bool(np.allclose(P_found, P))\nrestored = hidden @ np.linalg.inv(P_found)\nleaked = float(np.mean(np.all(np.abs(restored - X) < 0.01, axis=1)))",
+   "check": "_validate = need(\"check_package\")\nassert callable(_validate), \"Сохраните функцию check_package(actual, allowed).\"\nfor _actual, _allowed, _missing, _extra in [\n    ([\"train_features.csv\", \"train_target.csv\", \"internal/member_id.csv\"],\n     [\"train_features.csv\", \"train_target.csv\", \"test_features.csv\"], [\"test_features.csv\"], [\"internal/member_id.csv\"]),\n    ([\"test.csv\", \"train.csv\", \"train.csv\"], [\"train.csv\", \"test.csv\"], [], []),\n    ([\"internal/train.csv\", \"raw.csv\", \"z.csv\"], [\"x.csv\", \"train.csv\"], [\"train.csv\", \"x.csv\"], [\"internal/train.csv\", \"raw.csv\", \"z.csv\"]),\n    ([\"train.csv\", \"test.csv\"], [\"train.csv\"], [], [\"test.csv\"]),\n    ([], [\"g.txt\", \"a.txt\", \"e.txt\", \"b.txt\", \"f.txt\", \"c.txt\", \"d.txt\"],\n     [\"a.txt\", \"b.txt\", \"c.txt\", \"d.txt\", \"e.txt\", \"f.txt\", \"g.txt\"], []),\n    ([\"y/2\", \"x/4\", \"y/1\", \"x/2\", \"y/3\", \"x/3\", \"x/1\"], [],\n     [], [\"x/1\", \"x/2\", \"x/3\", \"x/4\", \"y/1\", \"y/2\", \"y/3\"]),\n    ([], [], [], []),\n]:\n    _result = _validate(_actual, _allowed)\n    assert isinstance(_result, (tuple, list)) and len(_result) == 2, \"Верните сначала список недостающих имён, затем список лишних.\"\n    assert _result[0] == _missing and _result[1] == _extra, \"Сверьте полные имена с переданным allowed, уберите повторы и отсортируйте каждый список.\"",
+   "starter": "allowed = [\"train_features.csv\", \"train_target.csv\", \"test_features.csv\"]\nactual = [\"train_features.csv\", \"train_target.csv\", \"internal/member_id.csv\"]\n\ndef check_package(actual, allowed):\n    ...\n\nprint(check_package(actual, allowed))",
+   "solution": "def check_package(actual, allowed):\n    received = set(actual)\n    agreed = set(allowed)\n    return sorted(agreed - received), sorted(received - agreed)",
    "hints": [
-    "Система с матрицей в правой части тоже решается `np.linalg.solve(known, hidden[:4])` — каждый столбец P независимо.",
-    "Раскрытые анкеты: `hidden @ np.linalg.inv(P_found)`; совпадение по строкам — `np.all(np.abs(... - X) < 0.01, axis=1)`."
+    "Для двух множеств имён разность `allowed_set - actual_set` покажет, каких файлов не хватает. Чтобы найти лишние, поменяйте множества местами."
    ],
-   "explain": "Четырёх известных анкет хватило, чтобы раскрыть все 5000. Это та же задача, что цены по чекам в уроке «Как обучается линейная регрессия»: P — четыре неизвестных столбца по четыре числа, а четыре независимые строки дают систему, которая решается однозначно. Для настоящей защиты персональных данных нужны другие инструменты: обезличивание, агрегирование, дифференциальная приватность, а в идеале — модель обучается там, где данные уже лежат.\n\n## Итог для руководителя отдела данных\n\n> **Способ.** В учебном опыте перемешиваем четыре поля синтетических анкет одним ключом. Подрядчик видит смеси и исходную целевую переменную. Код, порядок признаков и seed опубликованы, поэтому ключ воспроизводится.\n>\n> **Качество.** Обычная регрессия без штрафа дала R² 0.3713 на обеих версиях 1250 тестовых анкет. Построчные прогнозы совпали в пределах вычислительной погрешности. У деревьев чувствительность к ключу видна даже при одной и той же глубине: при глубине 5 на этом разбиении R² составил 0.3200 и 0.1491.\n>\n> **Условия.** Для новой анкеты используем тот же порядок полей и тот же ключ, что при обучении. Явный перенос весов через обратимую матрицу сохраняет прогноз. Для двух независимых обучений гарантия на произвольной новой строке требует полного ранга обучающей матрицы с учётом свободного члена. Вырожденный ключ может ухудшить качество, если удаляет нужную для цели информацию.\n>\n> **Ограничение.** Преобразование обратимо. По четырём линейно независимым исходным строкам и их преобразованным парам можно определить ключ даже без опубликованного seed. Успех модели не подтверждает конфиденциальность. Для работы с реальными анкетами владелец данных отдельно согласует допустимые поля, место обучения и доступ получателя."
+   "explain": "В стартовом примере не хватает тестовых признаков, зато в пакет попал внутренний файл идентификаторов. До передачи исправьте обе ошибки. Затем проверьте схему и содержимое таблиц. Совпадение имён файлов и сохранение качества модели сами по себе не дают разрешения на передачу реальных анкет.\n\n## Итог для руководителя отдела данных\n\n> **Способ.** В учебном опыте перемешиваем четыре поля синтетических анкет одним ключом. Подрядчик видит смеси и исходную целевую переменную. Код, порядок признаков и seed опубликованы, поэтому ключ воспроизводится.\n>\n> **Качество.** Обычная регрессия без штрафа дала R² 0.3713 на обеих версиях 1250 тестовых анкет. Построчные прогнозы совпали в пределах вычислительной погрешности. У деревьев чувствительность к ключу видна даже при одной и той же глубине: при глубине 5 на этом разбиении R² составил 0.3200 и 0.1491.\n>\n> **Условия.** Для новой анкеты используем тот же порядок полей и тот же ключ, что при обучении. Явный перенос весов через обратимую матрицу сохраняет прогноз. Для двух независимо обученных моделей достаточное условие совпадения на любой новой строке — полный столбцовый ранг обучающей матрицы с учётом свободного члена. При зависимых столбцах за пределами обучающей аффинной оболочки прогнозы могут разойтись. Вырожденный ключ может ухудшить качество, если удаляет нужную для цели информацию.\n>\n> **Ограничение.** Преобразование обратимо. По четырём линейно независимым исходным строкам и их преобразованным парам можно определить ключ даже без опубликованного seed. Успех модели не подтверждает конфиденциальность. Для работы с реальными анкетами владелец данных отдельно согласует допустимые поля, место обучения и доступ получателя."
   }
  }
 }

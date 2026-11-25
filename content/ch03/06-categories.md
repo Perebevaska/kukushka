@@ -5,9 +5,9 @@ files: [orders_3m.csv, clients_raw.csv]
 recap:
   - "Своя логика: функция `def size_group(x): …` и `s.apply(size_group)` — как `CASE WHEN` в SQL."
   - "Интервалы: `pd.cut(s, bins=[0, 300, 600, 10_000], labels=[…], right=False)`. `right=False` — интервал `[от, до)`, левая граница включена."
-  - "Равные по размеру группы: `pd.qcut(s, 4, labels=[…])` — квартили, как `NTILE(4)`."
+  - "Группы по квартилям: `pd.qcut(s, 4)`. Одинаковые значения попадают в одну группу, поэтому численность групп может различаться."
   - "Текст → группа: словарь и `replace` (или `map`, если все значения есть в словаре)."
-  - "Редкие значения в «прочее»: `s.where(s.isin(частые), \"прочее\")`."
+  - "Редкие значения в «прочее», пропуски остаются: `s.where(s.isin(частые) | s.isna(), \"прочее\")`."
   - "Правило по нескольким столбцам: функция от строки и `df.apply(f, axis=1)`."
 ---
 
@@ -67,7 +67,7 @@ print(pd.Series([150, None]).apply(size_group).tolist())
 - [x] `['малый', 'крупный']`
 - `Ошибка TypeError`
 
-Почему: любое сравнение с `NaN` даёт `False`, поэтому пропуск прошёл мимо первого условия и попал в «крупный». Проверяйте пропуск первой строкой функции: `if pd.isna(amount): return None`.
+Почему: в этой числовой серии `None` стал `NaN`. Условие `NaN < 300` дало `False`, и функция вернула «крупный». Проверяйте пропуск первой строкой функции: `if pd.isna(amount): return None`.
 :::
 
 {{practice: check-size}}
@@ -169,35 +169,31 @@ q = pd.qcut(spend, 4, labels=["Q1", "Q2", "Q3", "Q4"])
 pd.DataFrame({"гостей": q.value_counts(), "выручка": spend.groupby(q, observed=True).sum()})
 ```
 
-Гостей в группах поровну, а выручка — нет: верхняя четверть приносит заметно больше.
-
-::: tip Аналогия
-Учитель физкультуры делит класс на четыре команды. Можно по росту отрезками — до 140 см, 140–150, 150–160, выше — и в одной команде окажется двенадцать человек, а в другой двое: это `cut`. А можно выстроить всех по росту и отсчитать по семь — команды равные, но границы роста у них неровные: это `qcut`. Если у многих учеников одинаковый рост, поровну не разделить — `qcut` в таком случае жалуется на повторяющиеся границы.
-:::
+В этой выборке в каждую четверть попало по 65 гостей. На других данных группы могут отличаться по численности. Возьмём четыре суммы в рублях: 10, 20, 20, 40. Медиана равна 20. При разбиении через `qcut` на две группы обе суммы по 20 попадут в нижнюю. В ней окажутся три гостя, в верхней — один.
 
 ::: figure cut-qcut
 Траты 260 гостей за три месяца. `cut(spend, 4)` режет ось на четыре равных отрезка — гостей в группах от 9 до 132; `qcut(spend, 4)` даёт по 65 гостей, а границы ставит по квартилям.
 :::
 
 ::: sql
-`NTILE(4) OVER (ORDER BY spend)` — то же разбиение на четверти.
+В SQL `NTILE(2) OVER (ORDER BY spend, client_id)` нумерует строки и на примере выше даст две группы по два гостя. Одинаковая сумма 20 окажется в обеих. Для отчёта заранее решите, что важно: одинаковые суммы должны получать одну метку или в каждой группе должно быть одинаковое число гостей.
 :::
 
 ::: quiz
 Чем `pd.qcut(x, 4)` отличается от `pd.cut(x, 4)`?
 
-- [x] `qcut` делит на группы с примерно равным **числом** наблюдений, `cut` — на интервалы равной **ширины**
+- [x] У `qcut` границы по квантилям, у `cut(x, 4)` — равная ширина
   > Квартили (`qcut`) удобны для сегментов «верхние 25 % гостей». Равные интервалы (`cut`) при перекосе данных дают почти пустые группы.
-- [ ] Ничем, `q` — просто сокращение
+- [ ] Оба делят наблюдения на группы одинаковой численности
   > Результаты разные: при перекошенных данных `cut` положит почти всех в одну группу.
-- [ ] `qcut` работает только с целыми числами
+- [ ] `qcut` подходит для целых, а `cut` — только для дробных чисел
   > Работает с любыми числами.
-- [ ] `cut` нельзя использовать с подписями групп
+- [ ] Подписи групп можно передать только в `qcut`
   > У обеих функций есть `labels=`.
 :::
 
 ::: warn Типичная ошибка
-**`qcut` на значениях с повторами.** Если много одинаковых значений, равных групп не получится — `qcut` выдаст ошибку о дублирующихся границах (`Bin edges must be unique`). Выход — меньше групп или `duplicates="drop"` (тогда групп станет меньше, чем просили).
+**`qcut` на значениях с повторами.** Если совпадут сами границы квантилей, `qcut` выдаст ошибку `Bin edges must be unique`. Например, у сумм 10, 10, 10, 40 минимум и медиана равны 10. Вызов `pd.qcut(s, 2, duplicates="drop")` вернёт один интервал. Проверьте число получившихся интервалов до того, как назначите им названия.
 :::
 
 {{practice: quartiles, freq}}
@@ -225,7 +221,7 @@ src.value_counts(dropna=False)
 Словарь можно применить двумя методами. `replace(словарь)` меняет только то, что нашлось в словаре, остальное оставляет как было. `map(словарь)` превращает в `NaN` всё, чего в словаре нет.
 
 ::: warn Типичная ошибка
-**`map` без «прочего».** Значения, которых нет в словаре, после `map` станут `NaN` и смешаются с настоящими пропусками. Их нужно заметить и обработать: `s.map(groups).fillna("другое")`.
+**`map` без «прочего».** После `map` новый источник и исходный пропуск выглядят одинаково. В задаче «Онлайн или офлайн» обеим строкам нужна метка «другое», поэтому подходит `s.map(groups).fillna("другое")`. Если в отчёте важно различать эти случаи, сохраните маску исходных пропусков до применения словаря.
 :::
 
 ::: quiz
@@ -676,7 +672,7 @@ groups = dict(df["age_group"].value_counts())
 - «щедрый» — меньше 7 заказов, чек не ниже медианы;
 - «обычный» — остальные.
 
-Таблицу гостей с столбцом `segment` сохраните в `guests`, а в `n_vip` — число VIP.
+Сохраните в `guests` по одной строке на карту с заказами. Номер карты может быть индексом или столбцом `client_id`. Оставьте в таблице `orders`, `avg_check` без округления и `segment`. В `n_vip` запишите число VIP.
 
 ### starter
 ```python
@@ -688,20 +684,45 @@ df = pd.read_csv("orders_3m.csv")
 ### check
 ```python
 import pandas as _pd
-g = _pd.read_csv('orders_3m.csv').groupby('client_id').agg(orders=('order_id', 'count'), avg_check=('amount', 'mean'))
-m = g['avg_check'].median()
-f, h = g['orders'] >= 7, g['avg_check'] >= m
-want = _pd.Series('обычный', index=g.index)
-want[f & h] = 'VIP'
-want[f & ~h] = 'частый'
-want[~f & h] = 'щедрый'
-gg = need('guests', _pd.DataFrame)
-if 'client_id' in gg.columns:
-    gg = gg.set_index('client_id')
-assert 'segment' in gg.columns, 'Нет столбца segment.'
-got = gg['segment'].reindex(want.index)
-assert (got == want).all(), f'Сегменты не совпадают, например у {want.index[got != want][0]}: {got[got != want].iloc[0]!r}, а нужно {want[got != want].iloc[0]!r}.'
-assert need('n_vip') == int((want == 'VIP').sum()), f'n_vip = {need("n_vip")}.'
+# include-check: ch02_csv_replay.py
+def check_segments(gg, n_vip, orders):
+    g = orders.groupby('client_id').agg(orders=('order_id', 'count'), avg_check=('amount', 'mean'))
+    m = g['avg_check'].median()
+    f, h = g['orders'] >= 7, g['avg_check'] >= m
+    want = _pd.Series('обычный', index=g.index)
+    want[f & h] = 'VIP'
+    want[f & ~h] = 'частый'
+    want[~f & h] = 'щедрый'
+    assert isinstance(gg, _pd.DataFrame), 'Сохраните таблицу карт в guests.'
+    if 'client_id' in gg.columns:
+        gg = gg.set_index('client_id')
+    assert gg.index.is_unique and set(gg.index) == set(g.index), 'В guests нужна одна строка на каждую карту с заказами. Проверьте ключ client_id до подсчёта сегментов.'
+    for col in ['orders', 'avg_check', 'segment']:
+        assert col in gg, f'В guests отсутствует {col}. Сохраните показатели, которыми объясняется сегмент гостя.'
+    gg = gg.reindex(g.index)
+    for col in ['orders', 'avg_check']:
+        equal = gg[col].notna() & (gg[col] - g[col]).abs().le(1e-6)
+        assert equal.all(), f'Проверьте {col} для карты {g.index[~equal][0]}. Считайте показатель по заказам этой карты.'
+    equal = gg['segment'].notna() & gg['segment'].eq(want)
+    if not equal.all():
+        key = g.index[~equal][0]
+        count, avg = g.at[key, 'orders'], g.at[key, 'avg_check']
+        raise AssertionError(f'У карты {key} заказов: {count}, средний чек: {avg:g} ₽. Сверьте обе границы: 7 заказов уже достаточно, а чек, равный медиане ({m:g} ₽), входит в верхнюю группу.')
+    assert n_vip == int((want == 'VIP').sum()), 'Пересчитайте число VIP по полученным сегментам карт.'
+
+orders = _pd.read_csv('orders_3m.csv')
+check_segments(need('guests', _pd.DataFrame), need('n_vip'), orders)
+
+# Пять карт со средними чеками 50, 90, 100, 110 и 150. У карты с медианным чеком ровно семь заказов.
+amounts = {'C9010': [90] * 6 + [160], 'C9011': [50] * 7, 'C9012': [90],
+           'C9013': [110], 'C9014': [150] * 8}
+rows = [(card, value) for card, values in amounts.items() for value in values] + [(None, 200)]
+sample = _pd.DataFrame(rows, columns=['client_id', 'amount'])
+sample = sample.assign(order_id=[f'O-{i:05d}' for i in range(1, len(rows) + 1)],
+                       datetime='2026-10-05 10:00', shop_id='PRM-1', drink='Чай', size='S', qty=1, channel='зал')
+sample = sample[orders.columns]
+second = _replay_csv(_code, {'orders_3m.csv': sample})
+check_segments(second.get('guests'), second.get('n_vip'), sample)
 ```
 
 ### hint

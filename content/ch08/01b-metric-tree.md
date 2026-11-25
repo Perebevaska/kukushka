@@ -315,7 +315,7 @@ assert close(need('worst_drop'), round(dd.min(), 3)), f'worst_drop = {need("wors
 ```
 
 ### hint
-Сначала сложите `visitors`, `checks`, `revenue` по месяцам (`groupby("month").sum()`), потом считайте конверсию и чек сети. Дальше — те же четыре выручки, что в «Разберём вместе», в порядке «гости → конверсия → чек» (не в обратном, как в задаче «Другой порядок подстановок»).
+Посмотрите, какие значения есть в `month`: в файле три месяца. Выберите август и сентябрь по названиям. Сначала сложите `visitors`, `checks`, `revenue` по месяцам (`groupby("month").sum()`), потом считайте конверсию и чек сети. Дальше — те же четыре выручки, что в «Разберём вместе», в порядке «гости → конверсия → чек» (не в обратном, как в задаче «Другой порядок подстановок»).
 
 ### hint
 Для кофеен: столбец `conv = checks / visitors`, затем `pivot(index="shop_id", columns="month", values="conv")` и разность столбцов `"2026-09"` и `"2026-08"`. Минимум — `.idxmin()` и `.min()`.
@@ -379,7 +379,7 @@ p = need('check_pct', _pd.Series)
 assert sorted(p.index) == sorted(_w.index), f'Индекс check_pct: {list(p.index)} — нужны shop_id всех шести кофеен.'
 for k in _w.index:
     assert not close(p[k], -_w[k], 0.06) or close(_w[k], 0), f'{k}: {p[k]} — знак наоборот: сентябрь делите на август.'
-    assert close(p[k], _w[k], 0.06), f'{k}: check_pct = {p[k]}, а нужно {float(_w[k])}. Чек = revenue / checks, изменение = (сентябрь / август − 1) × 100.'
+    assert close(p[k], _w[k], 0.06), f'{k}: check_pct = {p[k]}, а нужно {float(_w[k])}. Проверьте названия двух сравниваемых месяцев. Чек = revenue / checks, изменение = (сентябрь / август − 1) × 100.'
 assert need('worst_check') == _w.idxmin(), f'worst_check = {need("worst_check")!r}, а нужно {_w.idxmin()!r}: самое отрицательное изменение.'
 ```
 

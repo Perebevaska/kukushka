@@ -884,6 +884,7 @@ model = DecisionTreeClassifier(max_depth=3, random_state=0).fit(X_train, y_train
 
 ### check
 ```python
+_submission = dict(globals())
 import numpy as _np
 import pandas as _pd
 from sklearn.model_selection import train_test_split as _tts
@@ -898,8 +899,23 @@ p = _T(max_depth=3, random_state=0).fit(a, c).predict_proba(b)[:, 1]
 got = _np.asarray(need('p_manual'), dtype=float)
 assert got.shape == p.shape, f'В p_manual {got.size} значений, а тестовых доставок {len(p)}.'
 assert not _np.allclose(got, _np.asarray(e, dtype=float)), 'p_manual совпадает с фактическими ответами теста — доли нужно считать по обучающей выборке, а для теста только находить лист.'
-assert _np.allclose(got, p, atol=1e-9), 'p_manual не совпадает с predict_proba. Доли — по y_train в разрезе листьев model.apply(X_train); для теста — лист model.apply(X_test).'
-assert calls('apply') >= 2, 'Посчитайте p_manual через model.apply — для обучающей и для тестовой выборки; predict_proba нужен только для сравнения.'
+assert _np.allclose(got, p, rtol=0, atol=1e-9), 'p_manual не совпадает с predict_proba. Посчитайте долю по y_train в каждом листе и подставьте её для тестовых доставок.'
+# При другом ответе метода сравнения ручные доли должны остаться прежними.
+from unittest.mock import patch as _patch
+_predict_proba = _T.predict_proba
+def _reversed_proba(self, *args, **kwargs):
+    return _predict_proba(self, *args, **kwargs)[:, ::-1].copy()
+_repeat = _submission
+for _name in ('p_manual', 'same'):
+    _repeat.pop(_name, None)
+with _patch.object(_T, 'predict_proba', _reversed_proba):
+    try:
+        exec(compile(_code, '<повторная проверка>', 'exec'), _repeat)
+    except AssertionError:
+        # Ученик может дополнительно проверять равенство через assert.
+        pass
+    _repeat_p = _np.asarray(_repeat.get('p_manual'), dtype=float)
+    assert _repeat_p.shape == p.shape and _np.allclose(_repeat_p, p, rtol=0, atol=1e-9), 'p_manual должен получаться из долей опозданий по y_train в листьях. predict_proba используйте для последующего сравнения.'
 assert need('same') == True, f'same = {need("same")}. Сравните p_manual с predict_proba(X_test)[:, 1] через np.allclose.'
 ```
 

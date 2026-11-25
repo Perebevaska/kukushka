@@ -4,12 +4,12 @@ lead: "Сервер приложения записывает время соб�
 files: [app_events.csv]
 recap:
   - "Для Unix-времени возьмите единицу из описания данных. В этой выгрузке это миллисекунды: `pd.to_datetime(ts, unit=\"ms\", utc=True)`."
-  - "Пояса: `dt.tz_localize(\"UTC\")` — приписать, `dt.tz_convert(\"+05:00\")` или `\"Asia/Yekaterinburg\"` — перевести. Несколько городов в одном столбце — сдвиг `utc + pd.to_timedelta(часы, unit=\"h\")`."
+  - "Пояса: `dt.tz_localize(\"UTC\")` — приписать, `dt.tz_convert(\"+05:00\")` или `\"Asia/Yekaterinburg\"` — перевести. Несколько городов в одном столбце — для местных показаний часов прибавьте смещение к датам UTC без метки пояса."
 ---
 
 ## Часовые пояса и unix-время
 
-Мобильное приложение «Зерна» пишет события на сервер. Сервер стоит в одном месте, а кофейни — в Перми, Тюмени, Уфе (UTC+5) и Казани (UTC+3, московское время). Поэтому сервер хранит время в **UTC** — всемирном времени без поясов — и не датой, а **unix-временем**: числом секунд (или миллисекунд), прошедших с полуночи 1 января 1970 года по UTC. Аналитику достаётся столбец вида `1791167205892`, и прежде чем считать часы пик, его надо превратить в дату и перевести в местное время.
+Мобильное приложение «Зерна» пишет события на сервер. Сервер стоит в одном месте, а кофейни — в Перми, Тюмени, Уфе (UTC+5) и Казани (UTC+3, московское время). Поэтому сервер хранит время в **UTC** — всемирном координированном времени — и не датой, а **unix-временем**: числом секунд (или миллисекунд), прошедших с полуночи 1 января 1970 года по UTC. Аналитику достаётся столбец вида `1791167205892`, и прежде чем считать часы пик, его надо превратить в дату и перевести в местное время.
 
 ::: tip Аналогия
 Unix-время — как номер кадра в общем видеопотоке, который снимают все камеры мира одновременно: один номер — один момент для всех. Часовой пояс — подпись под кадром «а в Перми на часах было вот столько». Момент один, подписи разные.
@@ -73,7 +73,7 @@ print("пик по Перми:", perm["local"].dt.hour.value_counts().idxmax(), 
 Как читать: по UTC «пик» — 8 утра, а по пермским часам это 13:00 — обеденный. По этому часу можно искать всплеск активности в приложении. Для расписания бариста нужны заказы и очереди конкретной кофейни.
 
 ::: note Имена поясов: «+05:00» и «Asia/Yekaterinburg»
-В рабочем коде пояс пишут по имени из базы поясов: Пермь, Тюмень, Уфа — `"Asia/Yekaterinburg"`, Казань — `"Europe/Moscow"`. В браузерной версии курса этой базы нет, поэтому в примерах — постоянное смещение `"+05:00"` и `"+03:00"`. Для наших городов это одно и то же: летнее время в России отменили в 2011 году, а с октября 2014-го смещение Перми, Тюмени, Уфы и Казани не менялось. Для Европы или США смещение меняется дважды в год — там нужны только имена, иначе половину года время будет сдвинуто на час.
+В рабочем коде пояс пишут по имени из базы поясов: Пермь, Тюмень, Уфа — `"Asia/Yekaterinburg"`, Казань — `"Europe/Moscow"`. В браузерной версии курса этой базы нет, поэтому в примерах — постоянное смещение `"+05:00"` и `"+03:00"`. Для наших городов это одно и то же: летнее время в России отменили в 2011 году, а с октября 2014-го смещение Перми, Тюмени, Уфы и Казани не менялось. Для города, где в период наблюдения меняется смещение, используйте имя пояса: правила учитывают дату события.
 
 ```python static
 ev["local"] = ev["utc"].dt.tz_localize("UTC").dt.tz_convert("Asia/Yekaterinburg")
@@ -82,7 +82,7 @@ ev["local"] = ev["utc"].dt.tz_localize("UTC").dt.tz_convert("Asia/Yekaterinburg"
 
 ### Несколько городов в одном столбце
 
-У столбца pandas может быть только **один** пояс. Если в таблице и Пермь, и Казань, местное время считают сдвигом: у каждой строки своё смещение в часах, а дата остаётся «наивной».
+У столбца pandas с типом datetime и часовым поясом общий пояс для всех строк. Для сравнения часов открытия в разных городах создадим дополнительный столбец без пояса: прибавим к показанию часов UTC смещение каждой точки. Исходную колонку `ts` сохраним для сравнения моментов во времени.
 
 ```python
 import pandas as pd
@@ -103,7 +103,7 @@ print("то же по местному времени:", round((ev["local"].dt.h
 - По UTC четверть событий (26 %) — «ночью», с 0 до 6. По местному времени ночью нет ни одного события: самые ранние приходятся на 7 утра — пользователи уже открывают приложение, кладут товары в корзину или делают заказы. Чтобы найти час пик именно для заказов, отберите события типа `заказ`.
 
 ::: warn Типичные ошибки
-- **Не та единица.** Миллисекунды, прочитанные как секунды (`unit="s"`), дают даты в далёком будущем — `pd.to_datetime(1791167205892, unit="s")` выдаёт 58729 год. Секунды без `unit` pandas читает как наносекунды — получается `1970-01-01 00:00:01.79…`. Сверьте единицу с описанием поля и год полученной даты с периодом выгрузки.
+- **Не та единица.** Миллисекунды, прочитанные как секунды (`unit="s"`), дают даты в далёком будущем — в pandas 3.0.2 `pd.to_datetime(1791167205892, unit="s")` даёт 58729 год. В версиях с меньшим диапазоном дат возможна ошибка `OutOfBoundsDatetime`. Секунды без `unit` pandas читает как наносекунды — получается `1970-01-01 00:00:01.79…`. Сверьте единицу с описанием поля и год полученной даты с периодом выгрузки.
 - **`tz_convert` у «наивной» даты.** `TypeError: Cannot convert tz-naive timestamps, use tz_localize to localize` — сначала скажите, в каком поясе время записано (`tz_localize("UTC")`), потом переводите.
 - **`tz_localize` вместо `tz_convert`.** `tz_localize("+05:00")` у времени UTC не сдвинет часы, а просто «перепишет подпись» — и момент станет другим на 5 часов.
 - **Даты по UTC в отчёте по дням.** Заказ в 01:30 по Перми — это 20:30 предыдущего дня по UTC. Дневные итоги считайте по местному времени.
@@ -220,9 +220,16 @@ assert 'utc' in pm.columns and _pd.api.types.is_datetime64_any_dtype(pm['utc']),
 assert pm['utc'].min().year == 2026, f'Первая дата в utc — {pm["utc"].min()}. Проверьте единицу: 13 цифр — миллисекунды, unit="ms".'
 assert 'local' in pm.columns, 'В perm нужен столбец local — пермское время.'
 assert getattr(pm['local'].dt, 'tz', None) is not None, 'У local нет пояса. Сначала tz_localize("UTC"), потом tz_convert("+05:00").'
-assert int(pm['local'].iloc[0].hour) == (int(pm['utc'].iloc[0].hour) + 5) % 24, 'Местное время должно быть на 5 часов больше UTC. Не перепутали tz_localize и tz_convert?'
+
 _e = _pd.read_csv('app_events.csv')
 _p = _e[_e['shop_id'].str.startswith('PRM')]
+_p = _p.set_index('event_id')
+_actual = pm.set_index('event_id') if 'event_id' in pm else pm
+assert _actual.index.is_unique and set(_actual.index) == set(_p.index), 'В perm должны сохраниться все исходные event_id пермских кофеен.'
+_actual = _actual.reindex(_p.index)
+_utc = _pd.to_datetime(_p['ts'], unit='ms', utc=True)
+assert (_pd.to_datetime(_actual['utc'], utc=True) == _utc).all(), 'Каждая метка utc должна соответствовать ts своего события.'
+assert (_actual['local'] == _utc).all() and (_actual['local'].dt.tz_localize(None) == _utc.dt.tz_convert('+05:00').dt.tz_localize(None)).all(), 'Каждому событию в local соответствует тот же момент по часам UTC+5.'
 _h = (_pd.to_datetime(_p['ts'], unit='ms') + _pd.Timedelta(hours=5)).dt.hour.value_counts().idxmax()
 _u = _pd.to_datetime(_p['ts'], unit='ms').dt.hour.value_counts().idxmax()
 assert need('perm_peak') != _u or _u == _h, f'perm_peak = {need("perm_peak")} — это час пик по UTC. Возьмите час из столбца local.'
@@ -280,7 +287,14 @@ _want = round(((_t + _pd.Timedelta(hours=5)).dt.hour < 10).mean() * 100, 1)
 _bad = round((_t.dt.hour < 10).mean() * 100, 1)
 tm = need('tmn', _pd.DataFrame)
 assert 'local' in tm.columns, 'В tmn нужен столбец local.'
-assert int(_pd.Timestamp(tm['local'].iloc[0]).hour) == (int(_t.iloc[0].hour) + 5) % 24, 'Часы в local не сдвинулись: tz_localize только подписывает пояс. Сначала tz_localize("UTC"), потом tz_convert("+05:00").'
+_expected = _e[_e['shop_id'].str.startswith('TMN')].set_index('event_id')
+_by_id = tm.set_index('event_id') if 'event_id' in tm else tm
+assert _by_id.index.is_unique and set(_by_id.index) == set(_expected.index), 'В tmn нужны исходные события тюменской кофейни по event_id.'
+for _id, _ts in _expected['ts'].items():
+    _shown = _pd.Timestamp(_by_id.at[_id, 'local'])
+    _wall = _pd.to_datetime(_ts, unit='ms') + _pd.Timedelta(hours=5)
+    assert _shown.tz_localize(None) == _wall, f'Событие {_id}: проверьте местное время. Для Тюмени прибавьте к показаниям UTC пять часов.'
+    assert _shown.tz is None or _shown.utcoffset() == _pd.Timedelta(hours=5), f'Событие {_id}: если указали пояс, нужен UTC+5.'
 assert not close(need('tmn_morning'), _bad, 0.05), f'tmn_morning = {need("tmn_morning")} — это доля по часам UTC.'
 assert close(need('tmn_morning'), _want, 0.05), f'tmn_morning = {need("tmn_morning")}, а нужно {_want}.'
 ```
@@ -333,8 +347,12 @@ assert not close(_got, round((_utc[_o].dt.hour < 10).mean() * 100, 1), 0.05), f'
 assert not close(_got, round(((_utc + _pd.Timedelta(hours=5))[_o].dt.hour < 10).mean() * 100, 1), 0.05), f'morning_share = {_got}: всем городам прибавлено 5 часов. У Казани смещение 3.'
 assert not close(_got, round((_loc.dt.hour < 10).mean() * 100, 1), 0.05), f'morning_share = {_got} — это доля среди всех событий. Нужны только заказы.'
 assert close(_got, _want, 0.05), f'morning_share = {_got}, а нужно {_want}.'
-_k = e_[e_['shop_id'] == 'KZN-1'].iloc[0]
-assert int(_pd.Timestamp(_k['local']).hour) == (int(_pd.to_datetime(_k['ts'], unit='ms').hour) + 3) % 24, 'У казанских кофеен местное время должно быть UTC+3.'
+_actual = e_.set_index('event_id') if 'event_id' in e_ else e_
+assert _actual.index.is_unique and set(_actual.index) == set(_e['event_id']), 'В ev нужны все события выгрузки по event_id.'
+for _id, _wall, _h in zip(_e['event_id'], _loc, _off):
+    _shown = _pd.Timestamp(_actual.at[_id, 'local'])
+    assert _shown.tz_localize(None) == _wall, f'Событие {_id}: местное время должно отличаться от UTC на {_h} ч.'
+    assert _shown.tz is None or _shown.utcoffset() == _pd.Timedelta(hours=_h), f'Событие {_id}: указанный пояс должен соответствовать городу.'
 ```
 
 ### hint

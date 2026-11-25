@@ -86,7 +86,7 @@ duckdb.sql("""
 ```
 
 ::: note
-Диалект DuckDB близок к PostgreSQL. Отличия от SQL Server, которые чаще всего мешают: `LIMIT 5` вместо `TOP 5`, строки — в одинарных кавычках, а `/` между целыми — обычное, а не целочисленное деление.
+Диалект DuckDB близок к PostgreSQL. Отличия от SQL Server, которые чаще всего мешают: `LIMIT 5` вместо `TOP 5` и дробный результат деления целых чисел оператором `/`. Строковые литералы в обоих диалектах заключают в одинарные кавычки.
 :::
 
 ::: predict
@@ -199,7 +199,7 @@ df = pd.read_csv("orders_3m.csv")
 import pandas as _pd
 want = _pd.read_csv('orders_3m.csv')['amount'].sum()
 assert close(need('revenue'), want), f'revenue = {need("revenue")}, а нужно {want}.'
-assert 'duckdb.sql' in _code, 'Посчитайте через duckdb.sql.'
+assert any(calls(_method) for _method in ('sql', 'query', 'execute', 'from_query')), 'Выполните запрос DuckDB и возьмите сумму из его результата.'
 ```
 
 ### hint
@@ -234,7 +234,7 @@ import pandas as _pd
 b = need('by_channel', _pd.DataFrame)
 assert list(b.columns) == ['channel', 'orders'], f'Столбцы: {list(b.columns)}.'
 want = _pd.read_csv('orders_3m.csv')['channel'].value_counts()
-assert b['channel'].tolist() == list(want.index) and [int(x) for x in b['orders']] == [int(x) for x in want.values], f'by_channel не совпадает: {b.values.tolist()}.'
+assert b['channel'].tolist() == list(want.index) and b['orders'].tolist() == want.tolist(), f'by_channel не совпадает: {b.values.tolist()}.'
 ```
 
 ### hint

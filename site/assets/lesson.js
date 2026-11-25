@@ -10,6 +10,7 @@
   var ICON_PLAY = '<svg viewBox="0 0 16 16"><path d="M4 2.5v11l9-5.5z"/></svg>';
   var EXAM = LESSON.mode === 'exam';
   var orderReportKey = 'ch01/14-project/file';
+  var taskRevisions = { 'ch01/09-functions/report-line': 1, 'ch01/14-project/file': 1 };
   // у контрольной каждая попытка — свои ключи задач (отметку «решено» нельзя снять, поэтому новая попытка = новые ключи)
   function examState() { return (P.state && P.state.exam[LESSON.lesson]) || { n: 1 }; }
   function prefix() { return EXAM ? LESSON.lesson + '@' + (examState().n || 1) : LESSON.lesson; }
@@ -459,7 +460,7 @@
       $('#test-result').before(project);
       function showReportStatus() {
         var task = P.task(orderReportKey);
-        status.textContent = task && task.qualityReportAccepted ? 'Проект: файл отчёта принят. ' :
+        status.textContent = task && task.acceptedRevision >= taskRevisions[orderReportKey] ? 'Проект: файл отчёта принят. ' :
           task && task.solved ? 'Проект: прежняя версия зачтена. Обновлённый отчёт можно проверить отдельно. ' : 'Проект: файл отчёта ещё не сдан. ';
       }
       showReportStatus();
@@ -557,22 +558,29 @@
       why.forEach(function (p) { p.classList.add('predict-why'); p.hidden = true; });
       if (!list) return;
       var opts = el('div', 'predict-opts'), correct = -1;
-      $$('li', list).forEach(function (li, i) {
+      // Индекс ответа хранится в прогрессе. Меняем порядок показа, сохраняя кнопки по исходным индексам.
+      var buttons = $$('li', list).map(function (li, i) {
         var h = li.innerHTML.trim(), right = /^\[x\]\s*/.test(h);
         if (right) correct = i;
         var b = el('button', 'popt'); b.type = 'button';
         b.innerHTML = h.replace(/^\[x\]\s*/, '').replace(/ \| /g, '<br>');
         b.onclick = function () { answer(i, true); };
-        opts.appendChild(b);
+        return b;
       });
+      var order = seededShuffle(buttons, key);
+      order.forEach(function (b) { opts.appendChild(b); });
       list.replaceWith(opts);
       var res = el('div', 'predict-res'), out = el('div', 'out');
       var runB = btn('', 'ghost'); runB.innerHTML = ICON_PLAY + 'Запустить и проверить'; runB.hidden = true;
       runB.onclick = runner(out, function () { return { code: pre.textContent, files: LESSON.files }; });
       opts.after(res); q.appendChild(runB); q.appendChild(out);
       function answer(i, fresh) {
-        var bs = $$('.popt', opts);
-        bs.forEach(function (b, j) { b.disabled = true; b.classList.toggle('right', j === correct); b.classList.toggle('wrong', j === i && i !== correct); b.classList.toggle('picked', j === i); });
+        buttons.forEach(function (b, j) {
+          b.disabled = true;
+          b.classList.toggle('right', j === correct);
+          b.classList.toggle('wrong', j === i && i !== correct);
+          b.classList.toggle('picked', j === i);
+        });
         res.className = 'predict-res ' + (i === correct ? 'ok' : 'fail');
         res.textContent = i === correct ? 'Верно!' : 'Не совсем — правильный вариант подсвечен.';
         why.forEach(function (p) { p.hidden = false; });
@@ -641,6 +649,7 @@
         if (res.stopped || !res.check) return;
         var e = P.task(k) || {};
         var attemptUpdate = { att: (e.att || 0) + 1 };
+        if (res.check.passed && taskRevisions[k]) attemptUpdate.acceptedRevision = taskRevisions[k];
         if (res.check.passed && k === orderReportKey) {
           attemptUpdate.monthlyReportAccepted = true;
           attemptUpdate.qualityReportAccepted = true;
@@ -776,6 +785,7 @@
         if (!examOpen()) hintLabel();
         var when = e.solved ? new Date(e.solved).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' }) : '';
         $('.solved-text', solvedBar).textContent = solved ? 'Решено ' + when + (e.reviews ? ' · повторений: ' + e.reviews : '') +
+          (taskRevisions[k] && (e.acceptedRevision || 0) < taskRevisions[k] ? ' · зачтена прежняя редакция' : '') +
           (e.due && !due ? ' · повтор ' + new Date(e.due + 'T00:00').toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' }) : '') : '';
         bFlag.textContent = due ? 'Убрать из повтора' : 'В повтор';
       }

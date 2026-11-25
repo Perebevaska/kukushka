@@ -247,7 +247,7 @@ print(round((0.110 - 0.025) * V - C, 1))
 Подробно бустинг разбирается в главе 10, здесь он нужен как третья модель. Идея: деревья строятся **по очереди**, и каждое следующее маленькое дерево (`max_depth=3`) учится исправлять ошибки суммы предыдущих; `learning_rate=0.05` — насколько сильно каждое дерево поправляет прогноз, `max_iter=200` — сколько деревьев. Лес усредняет независимые глубокие деревья, бустинг складывает зависимые мелкие. `HistGradientBoostingClassifier` сам умеет работать с пропусками и используется как обычная модель sklearn: `fit`, `predict_proba`, место в конвейере.
 :::
 
-**Ориентиры шага 4** (ROC-AUC, среднее ± стандартное отклонение по фолдам): константа 0.500, логистическая регрессия **0.827 ± 0.028**, лес 0.795 ± 0.032, бустинг 0.817 ± 0.023. Числа посчитаны с версиями библиотек из `requirements.txt` курса; на другой версии scikit-learn у леса и бустинга возможны расхождения в третьем знаке — это не ошибка.
+**Ориентиры шага 4** (ROC-AUC, среднее ± стандартное отклонение по пяти фолдам): константа 0.500, логистическая регрессия **0.825 ± 0.026**, лес 0.796 ± 0.033, бустинг 0.816 ± 0.025. Расчёт выполнен в учебной среде со scikit-learn 1.8.0 на описанном выше разбиении.
 
 Как читать: все модели заметно лучше константы. Логистическая регрессия и бустинг почти равны — сопоставьте две оценки в каждом общем фолде и величину выигрыша в деньгах. Если преимущество мало для выбранной стратегии, простую модель легче передать маркетингу. Лес отстаёт: связь здесь в основном монотонная («чем больше утренних заказов, тем выше шанс»), и гибкость деревьев при 149 покупателях не окупается. Подбор гиперпараметров (глава 7, урок «Подбор гиперпараметров») — по желанию; если делаете, — тоже только на кросс-валидации обучающей части.
 
@@ -262,7 +262,7 @@ print(round((0.110 - 0.025) * V - C, 1))
 
 ## Шаг 5. Деньги: самостоятельный выбор порога
 
-До открытия финального теста сравните стратегии на прогнозах вне обучающего фолда. Сначала посчитайте валовой ориентир `V × покупатели − C × предложения`; затем для **каждого** порога вычтите ожидаемые покупки без предложения по отобранному контролю: `V × (покупатели − r_t × предложения) − C × предложения`. Пороги с пустым контролем исключите: органическая доля для них неизвестна. Выберите допустимое правило по дополнительной марже, заранее объявите лимит, если он есть, и зафиксируйте порог. Только затем один раз откройте тест. Для письма сообщите число адресатов и проверьте расход по этому же правилу на кандидатах. Если допустимые предложения проигрывают отказу с 0 ₽, отложите запуск. Обоснованная альтернативная стратегия допустима.
+До открытия финального теста сравните стратегии на прогнозах вне обучающего фолда. Сначала посчитайте валовой ориентир `V × покупатели − C × предложения`; затем для **каждого** порога вычтите ожидаемые покупки без предложения по отобранному контролю: `V × (покупатели − r_t × предложения) − C × предложения`. Пороги с пустым контролем исключите: органическая доля для них неизвестна. Выберите допустимое правило по дополнительной марже, заранее объявите лимит, если он есть, и зафиксируйте порог. Только затем один раз откройте тест. Для письма сообщите число адресатов и проверьте расход по этому же правилу на кандидатах. Если нет порога с наблюдаемым контролем и неотрицательной дополнительной маржой, сохраните `best_t = None` и отложите запуск: ноль контактов, затрат и дополнительной маржи. В отдельных карточках переносите своё число или None; в блокноте продолжайте с той же переменной. Обоснованная альтернативная стратегия допустима.
 
 Маленький пример с другими числами: маржа покупки 600 ₽, контакт 30 ₽. Стратегия А даёт 20 покупок на 100 контактов, но в контроле их было бы 18: валовой результат 9000 ₽, дополнительный −1800 ₽. Стратегия Б даёт 10 покупок на 50 контактов, органических 2: валовой 4500 ₽, дополнительный 3300 ₽. При переходе к дополнительной марже победитель меняется.
 
@@ -277,6 +277,8 @@ print(round((0.110 - 0.025) * V - C, 1))
 Список датируется **2026-07-01**, признаки — только до этой даты. Это исторический сценарий на данных марта–июля, а не готовая осенняя рассылка: для осени нужно заново собрать свежие признаки на дату выдачи и проверить применимость модели и пилотного эффекта.
 
 Примените выбранную подготовку и модель к гостям вне пилота с заказом до 1 июля и регистрацией до 1 июня 2026 года. Это критерии включения в пилот. Июньские регистрации проверьте в отдельном пилоте. Сохраните ID, город, дату среза, вероятность и решение о контакте. Все признаки и города сверяйте по guest_id, а не позиции строки.
+
+При отказе (`best_t is None`) получателей нет: все send равны False, портрет описывает только неотобранных кандидатов, доля приложения среди получателей неизвестна (NaN). В диагностике по группам отбор и полнота нулевые, weak_city = None.
 
 Портрет строится по **реальным отобранным ID**: доли категорий, медианы частоты/давности и число гостей, бывших в последние 7 дней. Не подменяйте долю словами «все были на неделе». Маршрут на работу в источнике не наблюдается: его нельзя приписать утренним заказам. Сравните выбранную группу с остальными и назовите размер каждой.
 
@@ -510,7 +512,7 @@ def profit_curve(p, y, value=1600, cost=150):
 
 ## task: fp-features | Агрегаты по заказам до среза | base
 
-Одним SQL-запросом к таблице `orders` соберите DataFrame `agg`: одна строка на гостя, у которого были заказы **до 1 июля 2026**, столбцы `guest_id`, `orders_n` (число заказов), `recency_days` (дней от последнего заказа до 1 июля, дробное), `delivery_share` (доля доставки) и `morning_share` (доля заказов в будни до 10 утра). Дату среза передайте параметром `:cutoff`.
+Одним SQL-запросом к таблице `orders` соберите DataFrame `agg`: одна строка на гостя, у которого были заказы **до 1 июля 2026**, столбцы `guest_id`, `orders_n` (число заказов), `recency_days` (дней от последнего заказа до 1 июля, дробное), `delivery_share` (доля доставки) и `morning_share` (доля заказов в будни до 10 утра). Дату среза передайте связанным параметром `:cutoff`: через `pd.read_sql_query(..., params={"cutoff": CUTOFF})` либо `con.execute(sql, {"cutoff": CUTOFF})` с преобразованием курсора в DataFrame. Один и тот же параметр должен управлять отбором и расчётом давности.
 
 ### starter
 ```python
@@ -524,30 +526,7 @@ CUTOFF = "2026-07-01"
 
 ### check
 ```python
-import sqlite3 as _sq, pandas as _pd
-_c = _sq.connect("final1.db")
-_r = _pd.read_sql_query("""
-    SELECT guest_id, COUNT(*) AS orders_n,
-           julianday('2026-07-01') - julianday(MAX(ordered_at)) AS recency_days,
-           AVG(channel = 'доставка') AS delivery_share,
-           AVG(CAST(strftime('%H', ordered_at) AS INTEGER) < 10
-               AND strftime('%w', ordered_at) NOT IN ('0', '6')) AS morning_share
-    FROM orders WHERE ordered_at < '2026-07-01' GROUP BY guest_id""", _c).set_index('guest_id')
-_c.close()
-a = need('agg', _pd.DataFrame)
-miss = {'guest_id', 'orders_n', 'recency_days', 'delivery_share', 'morning_share'} - set(a.columns)
-assert not miss, f'В agg нет столбцов: {sorted(miss)}.'
-assert len(a) == len(_r), f'В agg {len(a)} строк, а гостей с заказами до 1 июля — {len(_r)}. Нужны WHERE ordered_at < :cutoff и GROUP BY guest_id.'
-a = a.set_index('guest_id')
-assert a.loc['F00430', 'orders_n'] == 3, f'У гостя F00430 до среза 3 заказа, а в agg — {a.loc["F00430", "orders_n"]}. Июльские заказы попали в агрегат?'
-assert close(a['orders_n'].sum(), _r['orders_n'].sum()), 'Сумма orders_n не совпадает — проверьте условие среза.'
-for col in ['recency_days', 'delivery_share', 'morning_share']:
-    assert close(a[col].mean(), _r[col].mean(), 0.002), f'Среднее {col} = {a[col].mean():.3f}, ожидалось {_r[col].mean():.3f}.'
-assert a.index.is_unique and set(a.index) == set(_r.index), 'Ключ guest_id должен соответствовать каждому гостю на дату среза.'
-for _col in _r.columns:
-    assert (a[_col].reindex(_r.index).sub(_r[_col]).abs().le(.00001)).all(), f'{_col}: значения не соответствуют guest_id.'
-import re as _re
-assert _re.search(r'[:@$][A-Za-z_]\w*|\?', _code) and 'params' in _code, 'Передайте дату среза параметром (:cutoff и params=...), а не вписывайте в текст запроса.'
+# include-check: ch08_features.py
 ```
 
 ### hint
@@ -1119,13 +1098,13 @@ cv_table
 ```
 
 ### explain
-Константа — 0.500, логистическая регрессия — 0.827 ± 0.028, бустинг — 0.817 ± 0.023, лес — 0.795 ± 0.032. Регрессия первая по среднему. Сравните парные разности на тех же фолдах и экономику отбора. В этой работе удобство объяснения может служить аргументом за регрессию. Если бы каждая модель получила свой `cv` с другим `random_state`, разница в 0.01 могла бы целиком оказаться разницей нарезки.
+Константа — 0.500, логистическая регрессия — 0.825 ± 0.026, бустинг — 0.816 ± 0.025, лес — 0.796 ± 0.033. Регрессия первая по среднему. Сравните парные разности на тех же фолдах и экономику отбора. В этой работе удобство объяснения может служить аргументом за регрессию. Если бы каждая модель получила свой `cv` с другим `random_state`, разница в 0.01 могла бы целиком оказаться разницей нарезки.
 
 ## task: fp-money | Порог по дополнительной марже | base
 
 На ценах V = 1 600 ₽ и C = 150 ₽ сначала получите прогнозы вне фолда `oof` на `X_train`. Функция `profit_curve` строит `curve` с полями threshold, sent, buyers, profit. Это маржа среди получателей после контактов. Обучите `best` только на обучающей части и получите прогнозы для сопоставимой группы `ctrl`. Для каждого порога посчитайте в таблице `incr` столбцы `threshold`, `control_n` (сколько гостей контроля выше порога), `organic_share` (доля их покупок) и `margin` (дополнительная маржа). Если нет отобранного контроля, доля и маржа неизвестны (NaN). Формула для строки: `profit − V × sent × organic_share`.
 
-Зафиксируйте в `best_t` порог сетки с наблюдаемым контролем и неотрицательной дополнительной маржой. Обоснуйте его и ваш лимит контактов, если он есть. Для учебного примера можно взять максимальную дополнительную маржу. На этой базе допустимых порогов несколько. Если в другом пилоте все варианты убыточны или не имеют контроля, решение о запуске откладывают. Только после выбора единожды примените модель к `X_test`: сохраните число получателей `test_sent`, число купивших `test_buyers`, маржу получателей после расходов `test_profit` и аналогичный ориентир при рассылке всем в тесте `all_profit`. Без органической поправки это показатели группы получателей.
+Зафиксируйте в `best_t` порог сетки с наблюдаемым контролем и неотрицательной дополнительной маржой. Обоснуйте его и ваш лимит контактов, если он есть. Для учебного примера можно взять максимальную дополнительную маржу. На этой базе допустимых порогов несколько. Если допустимых порогов нет, сохраните `best_t = None`: это отказ от запуска, а не числовой порог. Только в этом случае карточка принимает None. Тогда `test_sent = test_buyers = test_profit = 0`, но `curve`, `incr` и ориентир `all_profit` всё равно рассчитайте. Только после выбора единожды примените модель к `X_test`: сохраните число получателей `test_sent`, число купивших `test_buyers`, маржу получателей после расходов `test_profit` и аналогичный ориентир при рассылке всем в тесте `all_profit`. Без органической поправки это показатели группы получателей.
 
 ### setup
 ```python
@@ -1260,14 +1239,19 @@ for _name, _cols in [("curve", ["sent","buyers","profit"]), ("incr", ["control_n
     _frame.index = _ts[_positions]
     for _col in _cols:
         assert _np.allclose(_frame.loc[_ref.index, _col], _ref[_col], rtol=1e-8, atol=1e-8, equal_nan=True), f"{_name}: проверьте {_col} у соответствующего порога."
-_bt = float(need("best_t"))
-_position = int(_np.abs(_ts-_bt).argmin())
-assert _np.isfinite(_bt) and _np.isclose(_bt,_ts[_position],rtol=0,atol=1e-8), "Выберите порог сетки и зафиксируйте его до открытия теста."
-_bt = float(_ts[_position])
-assert _ref.at[_bt, "control_n"] > 0, "В контроле нет гостей выше порога, органическую долю оценить нельзя."
-assert _ref.at[_bt, "margin"] >= 0, "По этой кривой порог проигрывает отказу от рассылки (0 ₽). Для расчёта выберите допустимый вариант, а в письме можно предложить отказ."
+_bt = need("best_t")
+_allowed = _ref.loc[(_ref["control_n"] > 0) & (_ref["margin"] >= 0)]
+if _bt is None:
+    assert _allowed.empty, "Есть допустимые пороги: выберите числовой best_t; отказ в fp-money предусмотрен при пустом множестве допустимых."
+else:
+    _bt = float(_bt)
+    _position = int(_np.abs(_ts-_bt).argmin())
+    assert _np.isfinite(_bt) and _np.isclose(_bt,_ts[_position],rtol=0,atol=1e-8), "Выберите порог сетки и зафиксируйте его до открытия теста."
+    _bt = float(_ts[_position])
+    assert _ref.at[_bt, "control_n"] > 0, "В контроле нет гостей выше порога, органическую долю оценить нельзя."
+    assert _ref.at[_bt, "margin"] >= 0, "По этой кривой порог проигрывает отказу от рассылки (0 ₽). Выберите допустимый вариант; если их нет, сохраните None."
 _pt = _model.predict_proba(_Xte)[:, 1]
-_s = _pt > _bt
+_s = _np.zeros(len(_pt), dtype=bool) if _bt is None else _pt > _bt
 assert need('test_sent') == int(_s.sum()), f'test_sent = {need("test_sent")}, ожидалось {int(_s.sum())}.'
 assert need('test_buyers') == int((_s & (_yte == 1)).sum()), f'test_buyers = {need("test_buyers")}.'
 assert close(need('test_profit'), 1600 * int((_s & (_yte == 1)).sum()) - 150 * int(_s.sum()), 1), f'test_profit = {need("test_profit")}.'
@@ -1278,7 +1262,7 @@ assert close(need('all_profit'), 1600 * int(_yte.sum()) - 150 * len(_yte), 1), f
 В `curve` маржа получателей равна `1600 * buyers - 150 * sent`. Для `incr` используйте прогнозы на гостях контроля от модели, обученной на train. Для каждого порога вычтите `1600 * sent * organic_share`.
 
 ### hint
-После расчёта кривых сравните поддержанные контролем пороги с нулевым результатом отказа. Пустая группа даёт неизвестную долю. Если есть лимит, сохраните подходящий порог до просмотра теста.
+После расчёта кривых оставьте строки с control_n > 0 и margin >= 0. Если таблица пуста, best_t = None; иначе выберите числовой порог. Пустая группа даёт неизвестную долю. Если есть лимит, сохраните подходящий порог до просмотра теста.
 
 ### hint
 ```python
@@ -1287,8 +1271,9 @@ curve = profit_curve(oof, y_train)
 best.fit(X_train, y_train)
 ctrl_p = best.predict_proba(ctrl[num + cat])[:, 1]
 # Пройдите по строкам curve. В каждой найдите число и долю покупок в контроле с ctrl_p > t.
-# После выбора best_t посчитайте:
-send = best.predict_proba(X_test)[:, 1] > best_t
+# После выбора числового best_t или None (если supported пусто) посчитайте:
+test_p = best.predict_proba(X_test)[:, 1]
+send = np.zeros(len(test_p), dtype=bool) if best_t is None else test_p > best_t
 test_sent = int(send.sum())
 test_buyers = int(y_test[send].sum())
 ```
@@ -1342,8 +1327,9 @@ incr["control_n"] = [(ctrl_p > t).sum() for t in incr["threshold"]]
 incr["organic_share"] = [ctrl.loc[ctrl_p > t, "bought"].mean() for t in incr["threshold"]]
 incr["margin"] = incr["profit"] - 1600 * incr["sent"] * incr["organic_share"]
 supported = incr.loc[(incr["control_n"] > 0) & (incr["margin"] >= 0)]
-best_t = supported.loc[supported["margin"].idxmax(), "threshold"]
-send = best.predict_proba(X_test)[:, 1] > best_t
+best_t = None if supported.empty else float(supported.loc[supported["margin"].idxmax(), "threshold"])
+test_p = best.predict_proba(X_test)[:, 1]
+send = np.zeros(len(test_p), dtype=bool) if best_t is None else test_p > best_t
 test_sent = int(send.sum())
 test_buyers = int((send & (y_test == 1)).sum())
 test_profit = 1600 * test_buyers - 150 * test_sent
@@ -1352,11 +1338,13 @@ print(best_t, test_sent, test_buyers, test_profit, all_profit)
 ```
 
 ### explain
-При правиле максимальной дополнительной маржи на этой выгрузке получаем порог 0,08. На обучении по прогнозам вне фолда это около 72,5 тыс. ₽ против 68,4 тыс. ₽ при 0,10. Для оценки маржи на тесте группа получателей даёт число купивших, но не показывает, сколько из них купили бы без контакта. В следующие шаги перенесите именно свой зафиксированный порог.
+При правиле максимальной дополнительной маржи на этой выгрузке получаем порог 0,08. На обучении по прогнозам вне фолда это около 72,5 тыс. ₽ против 68,4 тыс. ₽ при 0,10. Для оценки маржи на тесте группа получателей даёт число купивших, но не показывает, сколько из них купили бы без контакта. На пересозданной базе число может измениться, поэтому авторский код вычисляет порог заново. Если допустимых строк нет, результат — None с нулём контактов и расходов. В следующие шаги перенесите именно своё зафиксированное число или None.
 
 ## task: fp-portrait | Кому отправлять | base
 
-Модель обучена на всех 1 800 гостях группы «предложение» (`final` в заготовке), используется тот же порог дополнительной маржи `best_t`, что в fp-money. Перенесите его в заготовку. Отберите кандидатов исторического списка на 1 июля 2026 — гостей **вне пилота** с регистрацией до 1 июня и заказом до 1 июля: DataFrame `rest` со столбцом `p` (вероятность покупки) и `send` (`p > best_t`). Сохраните число кандидатов `n_rest`, число отобранных `n_send`, таблицу `portrait` — средние столбцов `cols` по `send` (индекс False/True, 3 знака) и `app_share` — долю зарегистрированных через приложение среди отобранных (3 знака).
+Модель обучена на всех 1 800 гостях группы «предложение» (`final` в заготовке), используется тот же порог дополнительной маржи `best_t`, что в fp-money. Каждая карточка запускается отдельно: замените `...` своим числовым порогом из fp-money или `None`, если там выбран отказ. В блокноте используйте уже вычисленную переменную. Отберите кандидатов исторического списка на 1 июля 2026 — гостей **вне пилота** с регистрацией до 1 июня и заказом до 1 июля: DataFrame `rest` со столбцом `p` (вероятность покупки) и `send` (`p > best_t`). Сохраните число кандидатов `n_rest`, число отобранных `n_send`, таблицу `portrait` — средние столбцов `cols` по `send` (индекс False/True, 3 знака) и `app_share` — долю зарегистрированных через приложение среди отобранных (3 знака).
+
+При `best_t is None` установите всем `send = False`, `n_send = 0`. В `portrait` остаётся только строка False (все кандидаты); портрета получателей нет. `app_share = float("nan")`: доля в пустом сегменте неизвестна.
 
 ### setup
 ```python
@@ -1429,7 +1417,7 @@ plain = make_column_transformer(
 from sklearn.linear_model import LogisticRegression
 
 final = make_pipeline(scaled, LogisticRegression(max_iter=1000)).fit(X, y)   # все 1 800 гостей
-best_t = None  # перенесите свой порог из fp-money
+best_t = ...  # замените на своё число из fp-money или на None при отказе
 cols = ["orders_per_week", "morning_share", "delivery_share", "recency_days", "coffee_share", "app_sessions"]
 
 ```
@@ -1458,9 +1446,9 @@ _plain = _mct((_SI(strategy="median"), _num), (_OHE(handle_unknown="ignore"), _c
 _f = _mp(_scaled, _LR(max_iter=1000)).fit(_X, _y)
 _r = _d[~_d["guest_id"].isin(pilot["guest_id"]) & (_d["orders_n"] > 0) & (_d["reg_date"] < "2026-06-01")].copy()
 _r["p"] = _f.predict_proba(_r[_num + _cat])[:, 1]
-_chosen_t = float(need("best_t"))
-assert 0 < _chosen_t < 1, "best_t должен быть вероятностным порогом."
-_r["send"] = _r["p"] > _chosen_t
+_chosen_t = need("best_t")
+assert _chosen_t is None or (_np.isfinite(_chosen_t) and 0 < _chosen_t < 1), "Перенесите числовой best_t или None из fp-money."
+_r["send"] = False if _chosen_t is None else _r["p"] > _chosen_t
 assert need('n_rest') == len(_r), f'n_rest = {need("n_rest")}, а кандидатов {len(_r)}: вне пилота, регистрация до 1 июня, есть заказы до 1 июля.'
 R = need('rest', _pd.DataFrame)
 assert 'p' in R.columns and 'send' in R.columns, 'В rest нужны столбцы p и send.'
@@ -1468,10 +1456,12 @@ assert need('n_send') == int(_r["send"].sum()), f'n_send = {need("n_send")}, о�
 _cols = ["orders_per_week", "morning_share", "delivery_share", "recency_days", "coffee_share", "app_sessions"]
 _pt = _r.groupby("send")[_cols].mean().round(3)
 P = need('portrait', _pd.DataFrame)
+assert P.index.is_unique and set(P.index) == set(_pt.index), "В portrait нужны только существующие группы send; при отказе — одна строка False."
 for c in _cols:
-    for k in (False, True):
+    for k in _pt.index:
         assert close(P.loc[k, c], _pt.loc[k, c], 0.0015), f'portrait[{c}] при send={k}: {P.loc[k, c]}, ожидалось {_pt.loc[k, c]}.'
-assert close(need('app_share'), round((_r.loc[_r["send"], "source"] == "приложение").mean(), 3)), f'app_share = {need("app_share")}: доля source == "приложение" среди send.'
+_app = (_r.loc[_r["send"], "source"] == "приложение").mean()
+assert (_pd.isna(need("app_share")) if _pd.isna(_app) else close(need("app_share"), round(_app, 3))), "app_share: доля приложения среди send; при пустом сегменте — NaN."
 assert R['guest_id'].is_unique and set(R['guest_id']) == set(_r['guest_id']), 'rest должен содержать правильные ID кандидатов на 1 июля.'
 _A = R.set_index('guest_id').reindex(_r['guest_id'])
 assert _np.allclose(_A['p'], _r['p']) and _np.array_equal(_A['send'], _r['send']), 'Вероятности и решения должны соответствовать guest_id.'
@@ -1489,7 +1479,7 @@ assert _A['city'].tolist() == _r['city'].tolist(), 'Город не соотве
 ```python
 rest = data[~data["guest_id"].isin(pilot["guest_id"]) & (data["orders_n"] > 0) & (data["reg_date"] < "2026-06-01")].copy()
 rest["p"] = final.predict_proba(rest[num + cat])[:, 1]
-rest["send"] = rest["p"] > best_t
+rest["send"] = False if best_t is None else rest["p"] > best_t
 n_rest, n_send = len(rest), int(rest["send"].sum())
 portrait = ...
 app_share = round((rest.loc[rest["send"], "source"] == "приложение").mean(), 3)
@@ -1521,12 +1511,37 @@ plain = make_column_transformer(
 from sklearn.linear_model import LogisticRegression
 
 final = make_pipeline(scaled, LogisticRegression(max_iter=1000)).fit(X, y)   # все 1 800 гостей
-best_t = 0.08  # зафиксировано в разобранном варианте fp-money
+import numpy as np
+from sklearn.base import clone
+from sklearn.model_selection import cross_val_predict
+best = make_pipeline(clone(scaled), LogisticRegression(max_iter=1000))
+
+def profit_curve(p, y, value=1600, cost=150):
+    rows = []
+    for t in np.arange(0.02, 0.41, 0.02).round(2):
+        send = p > t
+        tp = int((send & (y == 1)).sum())
+        rows.append({"threshold": t, "sent": int(send.sum()), "buyers": tp,
+                     "profit": value * tp - cost * int(send.sum())})
+    return pd.DataFrame(rows)
+
+ctrl = pilot.loc[pilot["group_name"] == "контроль"].merge(data, on="guest_id", validate="one_to_one")
+
+oof = cross_val_predict(best, X_train, y_train, cv=cv, method="predict_proba")[:, 1]
+curve = profit_curve(oof, y_train)
+best.fit(X_train, y_train)
+ctrl_p = best.predict_proba(ctrl[num + cat])[:, 1]
+incr = curve.copy()
+incr["control_n"] = [(ctrl_p > t).sum() for t in incr["threshold"]]
+incr["organic_share"] = [ctrl.loc[ctrl_p > t, "bought"].mean() for t in incr["threshold"]]
+incr["margin"] = incr["profit"] - 1600 * incr["sent"] * incr["organic_share"]
+supported = incr.loc[(incr["control_n"] > 0) & (incr["margin"] >= 0)]
+best_t = None if supported.empty else float(supported.loc[supported["margin"].idxmax(), "threshold"])
 cols = ["orders_per_week", "morning_share", "delivery_share", "recency_days", "coffee_share", "app_sessions"]
 
 rest = data[~data["guest_id"].isin(pilot["guest_id"]) & (data["orders_n"] > 0) & (data["reg_date"] < "2026-06-01")].copy()
 rest["p"] = final.predict_proba(rest[num + cat])[:, 1]
-rest["send"] = rest["p"] > best_t
+rest["send"] = False if best_t is None else rest["p"] > best_t
 n_rest, n_send = len(rest), int(rest["send"].sum())
 portrait = rest.groupby("send")[cols].mean().round(3)
 app_share = round((rest.loc[rest["send"], "source"] == "приложение").mean(), 3)
@@ -1534,11 +1549,11 @@ portrait.T
 ```
 
 ### explain
-После ограничения по регистрации среди гостей вне пилота остаются 1 886 кандидатов. При пороге 0,08 выбраны 736. При своём пороге заново посчитайте долю утренних заказов и число гостей с давностью визита до семи дней. После 1 июля изменения активности или подписки могут изменить список.
+После ограничения по регистрации среди гостей вне пилота остаются 1 886 кандидатов. При пороге 0,08 выбраны 736. При своём пороге заново посчитайте долю утренних заказов и число гостей с давностью визита до семи дней. При другом best_t или другой базе пересчитайте весь список. При None получателей нет, все кандидаты остаются в строке False и доля приложения среди получателей неизвестна. После 1 июля изменения активности или подписки могут изменить список.
 
 ## task: fp-groups | Проверка по группам | star
 
-Повторите ориентиры «Проверки по группам» шага 6. В заготовке готовы данные группы «предложение» (`off`, `X`, `y`), `cv`, модель `best`; перенесите в `best_t` порог дополнительной маржи из fp-money. Это диагностика уже зафиксированной политики после её проверки на тесте. Получите прогнозы вне выборки для всех 1 800 гостей (`cross_val_predict(best, X, y, cv=cv, method="predict_proba")[:, 1]`) и отбор `p > best_t`. Сохраните Series по городам `sel_by_city` (доля отобранных) и `recall_by_city` (доля отобранных среди купивших), 3 знака, и `weak_city` — город с наименьшей полнотой. Для возраста используйте `2026 - birth_year`, заменив 1900 на пропуск, и `pd.cut(age, [0, 29, 49, 200], labels=["до 30", "30–49", "50+"])`. Сохраните `recall_by_age` (индекс — группа, 3 знака); неизвестный возраст остаётся вне групп.
+Повторите ориентиры «Проверки по группам» шага 6. В заготовке готовы данные группы «предложение» (`off`, `X`, `y`), `cv`, модель `best`; замените `...` своим числовым `best_t` из fp-money или `None` при отказе. В блокноте продолжайте с той же переменной. При None всем `send = False`: доли отбора и полнота равны нулю, `weak_city = None`, потому что политика одинаково никого не выбирает. Это диагностика уже зафиксированной политики после её проверки на тесте. Получите прогнозы вне выборки для всех 1 800 гостей (`cross_val_predict(best, X, y, cv=cv, method="predict_proba")[:, 1]`) и отбор `p > best_t`. Сохраните Series по городам `sel_by_city` (доля отобранных) и `recall_by_city` (доля отобранных среди купивших), 3 знака, и `weak_city` — город с наименьшей полнотой. Для возраста используйте `2026 - birth_year`, заменив 1900 на пропуск, и `pd.cut(age, [0, 29, 49, 200], labels=["до 30", "30–49", "50+"])`. Сохраните `recall_by_age` (индекс — группа, 3 знака); неизвестный возраст остаётся вне групп.
 
 ### setup
 ```python
@@ -1611,7 +1626,7 @@ plain = make_column_transformer(
 from sklearn.linear_model import LogisticRegression
 
 best = make_pipeline(scaled, LogisticRegression(max_iter=1000))   # модель, выбранная в шаге 4
-best_t = None  # впишите свой порог из шага подбора
+best_t = ...  # замените на своё число из fp-money или на None при отказе
 
 from sklearn.model_selection import cross_val_predict
 
@@ -1620,6 +1635,7 @@ from sklearn.model_selection import cross_val_predict
 ### check
 ```python
 import pandas as _pd
+import numpy as _np
 from sklearn.model_selection import cross_val_predict as _cvp
 from sklearn.model_selection import StratifiedKFold as _SKF
 from sklearn.pipeline import make_pipeline as _mp
@@ -1635,8 +1651,16 @@ _cat = ["source", "city"]
 _m = _mp(_mct((_mp(_SI(strategy="median"), _SS()), _num), (_OHE(handle_unknown="ignore"), _cat)), _LR(max_iter=1000))
 _o["p"] = _cvp(_m, _o[_num + _cat], _o["bought"], cv=_SKF(n_splits=5, shuffle=True, random_state=42), method="predict_proba")[:, 1]
 _t = need("best_t")
-assert _t is not None and 0 < _t < 1, "Перенесите свой порог из предыдущего шага в best_t."
-_o["send"] = _o["p"] > _t
+assert _t is None or (_np.isfinite(_t) and 0 < _t < 1), "Перенесите числовой best_t или None из fp-money."
+_o["send"] = False if _t is None else _o["p"] > _t
+_got = need("off", _pd.DataFrame)
+if "p" in _got or "send" in _got:
+    assert "guest_id" in _got and _got["guest_id"].is_unique and set(_got["guest_id"]) == set(_o["guest_id"]), "Проверьте ID гостей в таблице прогнозов."
+    _aligned = _got.set_index("guest_id").loc[_o["guest_id"]]
+    if "p" in _aligned:
+        assert _np.allclose(_aligned["p"], _o["p"]), "Прогноз должен соответствовать guest_id."
+    if "send" in _aligned:
+        assert _np.array_equal(_aligned["send"], _o["send"]), "Решение должно соответствовать guest_id."
 _sel = _o.groupby("city")["send"].mean()
 _rec = _o[_o["bought"] == 1].groupby("city")["send"].mean()
 for name, ref, how in [("sel_by_city", _sel, "доля send среди всех гостей города"),
@@ -1645,7 +1669,8 @@ for name, ref, how in [("sel_by_city", _sel, "доля send среди всех 
     assert sorted(got.index) == sorted(ref.index), f'Индекс {name}: {list(got.index)} — нужны все города.'
     for c in ref.index:
         assert close(got[c], ref[c], 0.0015), f'{name}[{c!r}] = {got[c]}, а нужно {round(float(ref[c]), 3)}: {how}.'
-assert need('weak_city') == _rec.idxmin(), f'weak_city = {need("weak_city")!r}, а нужно {_rec.idxmin()!r}.'
+_weak = None if _t is None else _rec.idxmin()
+assert need("weak_city") == _weak, f"Проверьте weak_city для выбранной политики. Ожидалось {_weak!r}."
 _age = 2026 - _o["birth_year"].where(_o["birth_year"] != 1900)
 _o["age_group"] = _pd.cut(_age, [0, 29, 49, 200], labels=["до 30", "30–49", "50+"])
 _ra = _o[_o["bought"] == 1].groupby("age_group", observed=True)["send"].mean()
@@ -1656,7 +1681,7 @@ for a in _ra.index:
 ```
 
 ### hint
-Прогнозы положите столбцом в `off`: `off["p"] = cross_val_predict(...)`, `off["send"] = off["p"] > best_t`. Полнота по городам — `off[off["bought"] == 1].groupby("city")["send"].mean()`.
+Прогнозы положите столбцом в `off`: `off["p"] = cross_val_predict(...)`, `off["send"] = False if best_t is None else off["p"] > best_t`. Полнота по городам — `off[off["bought"] == 1].groupby("city")["send"].mean()`.
 
 ### hint
 ```python
@@ -1691,15 +1716,40 @@ plain = make_column_transformer(
 from sklearn.linear_model import LogisticRegression
 
 best = make_pipeline(scaled, LogisticRegression(max_iter=1000))   # модель, выбранная в шаге 4
-best_t = 0.08  # зафиксировано в разобранном варианте fp-money
+import numpy as np
+from sklearn.base import clone
+from sklearn.model_selection import cross_val_predict
+best = make_pipeline(clone(scaled), LogisticRegression(max_iter=1000))
+
+def profit_curve(p, y, value=1600, cost=150):
+    rows = []
+    for t in np.arange(0.02, 0.41, 0.02).round(2):
+        send = p > t
+        tp = int((send & (y == 1)).sum())
+        rows.append({"threshold": t, "sent": int(send.sum()), "buyers": tp,
+                     "profit": value * tp - cost * int(send.sum())})
+    return pd.DataFrame(rows)
+
+ctrl = pilot.loc[pilot["group_name"] == "контроль"].merge(data, on="guest_id", validate="one_to_one")
+
+oof = cross_val_predict(best, X_train, y_train, cv=cv, method="predict_proba")[:, 1]
+curve = profit_curve(oof, y_train)
+best.fit(X_train, y_train)
+ctrl_p = best.predict_proba(ctrl[num + cat])[:, 1]
+incr = curve.copy()
+incr["control_n"] = [(ctrl_p > t).sum() for t in incr["threshold"]]
+incr["organic_share"] = [ctrl.loc[ctrl_p > t, "bought"].mean() for t in incr["threshold"]]
+incr["margin"] = incr["profit"] - 1600 * incr["sent"] * incr["organic_share"]
+supported = incr.loc[(incr["control_n"] > 0) & (incr["margin"] >= 0)]
+best_t = None if supported.empty else float(supported.loc[supported["margin"].idxmax(), "threshold"])
 
 from sklearn.model_selection import cross_val_predict
 
 off["p"] = cross_val_predict(best, X, y, cv=cv, method="predict_proba")[:, 1]
-off["send"] = off["p"] > best_t
+off["send"] = False if best_t is None else off["p"] > best_t
 sel_by_city = off.groupby("city")["send"].mean().round(3)
 recall_by_city = off[off["bought"] == 1].groupby("city")["send"].mean().round(3)
-weak_city = recall_by_city.idxmin()
+weak_city = None if best_t is None else recall_by_city.idxmin()
 
 age = 2026 - off["birth_year"].where(off["birth_year"] != 1900)
 off["age_group"] = pd.cut(age, [0, 29, 49, 200], labels=["до 30", "30–49", "50+"])
@@ -1711,11 +1761,11 @@ recall_by_age = off[off["bought"] == 1].groupby("age_group", observed=True)["sen
 
 ## task: fp-honest | Честные деньги рекомендации | base
 
-В отдельную карточку перенесите `best_t` из fp-money. В блокноте продолжайте с той же переменной. Для совместимости с денежным отчётом сохраните `best_t_incr = best_t`. Модель `final` обучена на всех 1 800 гостях с предложением после проверки зафиксированного правила на тесте. Примените правило к `rest` (регистрация до 1 июня, заказ до 1 июля, вне пилота) и к сопоставимому контролю `ctrl`.
+Карточка запускается отдельно: замените `...` своим числовым `best_t` из fp-money или `None` при отказе. В блокноте продолжайте с той же переменной. Для совместимости с денежным отчётом сохраните `best_t_incr = best_t`. Модель `final` обучена на всех 1 800 гостях с предложением после проверки зафиксированного правила на тесте. Примените правило к `rest` (регистрация до 1 июня, заказ до 1 июля, вне пилота) и к сопоставимому контролю `ctrl`.
 
 Из десяти получателей купили двое. В сопоставимом контроле доля покупок — 20%. До кода объясните, почему маржа получателей после расходов составляет +1 700 ₽, а дополнительная маржа −1 500 ₽.
 
-Сохраните булев столбец `rest["send"]`, его сумму `n_send`, в `organic` — долю покупок в выбранном моделью final контроле (3 знака), в `exp_buyers` — сумму p по выбранным кандидатам (1 знак). По неокруглённым величинам посчитайте `naive_profit` (1 600 × сумма p − 150 × n_send) и `honest_profit` (ещё вычесть 1 600 × органическая доля × n_send). Для всех подходящих кандидатов без отбора аналогично получите `honest_all` с общей органической долей в контроле. Все три суммы в целых рублях. В письме сравните три политики, включая отказ с 0 ₽. Покажите отдельно количество покупок и знаменатель контроля. Если выбранный контроль пуст, оценка органики неизвестна. Повторный подбор порога после просмотра итогов меняет оцениваемую политику.
+Сохраните булев столбец `rest["send"]`, его сумму `n_send`, в `organic` — долю покупок в выбранном моделью final контроле (3 знака), в `exp_buyers` — сумму p по выбранным кандидатам (1 знак). По неокруглённым величинам посчитайте `naive_profit` (1 600 × сумма p − 150 × n_send) и `honest_profit` (ещё вычесть 1 600 × органическая доля × n_send). Для всех подходящих кандидатов без отбора аналогично получите `honest_all` с общей органической долей в контроле. Все три суммы в целых рублях. В письме сравните три политики, включая отказ с 0 ₽. Покажите отдельно количество покупок и знаменатель контроля. При `best_t is None` всем кандидатам `send = False`, `n_send = exp_buyers = naive_profit = honest_profit = 0`, `organic = float("nan")`: выбранного сегмента нет, его органическая доля неизвестна. `honest_all` всё равно рассчитайте. Если числовой порог оставляет пустой контроль после обучения final, оценка органики и `honest_profit` неизвестны (NaN); это повод отложить запуск, а не считать органику нулевой. Повторный подбор порога после просмотра итогов меняет оцениваемую политику.
 
 ### setup
 ```python
@@ -1793,7 +1843,7 @@ final = make_pipeline(scaled, LogisticRegression(max_iter=1000)).fit(X, y)
 rest = data[~data["guest_id"].isin(pilot["guest_id"]) & (data["orders_n"] > 0) & (data["reg_date"] < "2026-06-01")].copy()
 rest["p"] = final.predict_proba(rest[num + cat])[:, 1]
 
-best_t = None  # перенесите зафиксированный порог из fp-money
+best_t = ...  # замените на своё число из fp-money или на None при отказе
 ```
 
 ### check
@@ -1821,18 +1871,18 @@ _ct = pilot[pilot["group_name"] == "контроль"].merge(_d, on="guest_id")
 _f = _mp(_scaled, _LR(max_iter=1000)).fit(_X, _y)
 _bti = need("best_t_incr")
 _grid = _np.arange(0.02,0.41,0.02).round(2)
-_position = int(_np.abs(_grid-float(_bti)).argmin())
-assert _np.isfinite(_bti) and _np.isclose(_bti,need("best_t"),rtol=0,atol=1e-8) and _np.isclose(_bti,_grid[_position],rtol=0,atol=1e-8), "Перенесите тот же best_t из шага выбора по дополнительной марже."
-_bti = float(_grid[_position])
-_ns = int((_f.predict_proba(_d[~_d["guest_id"].isin(pilot["guest_id"]) & (_d["orders_n"] > 0) & (_d["reg_date"] < "2026-06-01")][_num + _cat])[:, 1] > _bti).sum())
-assert need('n_send') == _ns, f'n_send = {need("n_send")}, ожидалось {_ns}: число кандидатов rest с p > best_t_incr.'
-_hi = _f.predict_proba(_ct[_num + _cat])[:, 1] > _bti
-assert _hi.any(), "В выбранном контроле нет наблюдений: органическую долю оценить нельзя."
+assert _bti == need("best_t"), "Перенесите то же число или None из fp-money в best_t и best_t_incr."
+if _bti is not None:
+    _position = int(_np.abs(_grid-float(_bti)).argmin())
+    assert _np.isfinite(_bti) and _np.isclose(_bti,_grid[_position],rtol=0,atol=1e-8), "Нужен порог сетки или None из fp-money."
+    _bti = float(_grid[_position])
+_hi = _np.zeros(len(_ct), dtype=bool) if _bti is None else _f.predict_proba(_ct[_num + _cat])[:, 1] > _bti
 _org = _ct.loc[_hi, "bought"].mean()
-assert close(need('organic'), round(_org, 3)), f'organic = {need("organic")}, ожидалось {round(_org, 3)}: доля bought среди гостей контроля с прогнозом final выше best_t_incr.'
+assert (_pd.isna(need("organic")) if _pd.isna(_org) else close(need("organic"), round(_org, 3))), "organic: доля покупок выбранного контроля; при пустом сегменте — NaN."
 _r = _d[~_d["guest_id"].isin(pilot["guest_id"]) & (_d["orders_n"] > 0) & (_d["reg_date"] < "2026-06-01")].copy()
 _p = _f.predict_proba(_r[_num + _cat])[:, 1]
-_s = _p > _bti
+_s = _np.zeros(len(_p), dtype=bool) if _bti is None else _p > _bti
+assert need("n_send") == int(_s.sum()), "n_send: число выбранных кандидатов; при отказе — 0."
 _got = need("rest", _pd.DataFrame)
 assert {"guest_id","p","send"}.issubset(_got.columns) and _got["guest_id"].is_unique and set(_got["guest_id"]) == set(_r["guest_id"]), "В rest нужны ID изученной когорты и её решения."
 _actual = _got.set_index("guest_id").loc[_r["guest_id"]]
@@ -1840,24 +1890,27 @@ assert _np.allclose(_actual["p"], _p) and _np.array_equal(_actual["send"], _s), 
 _eb = _p[_s].sum()
 assert close(need('exp_buyers'), round(_eb, 1), 0.051), f'exp_buyers = {need("exp_buyers")}, ожидалось {round(_eb, 1)}.'
 assert close(need('naive_profit'), round(1600 * _eb - 150 * _s.sum()), 2), f'naive_profit = {need("naive_profit")}.'
-assert close(need('honest_profit'), round(1600 * (_eb - _org * _s.sum()) - 150 * _s.sum()), 2), f'honest_profit = {need("honest_profit")}. Вычтите organic × n_send ожидаемых «и так купивших».'
+_honest = 0 if _bti is None else (float("nan") if _pd.isna(_org) else round(1600 * (_eb - _org * _s.sum()) - 150 * _s.sum()))
+assert (_pd.isna(need("honest_profit")) if _pd.isna(_honest) else close(need("honest_profit"), _honest, 2)), "honest_profit: при отказе 0; для числового порога вычтите organic × n_send, а при неизвестной organic сохраните NaN."
 _cc = pilot.loc[pilot["group_name"] == "контроль", "bought"].mean()
 _ha = round(1600 * (_p.sum() - _cc * len(_p)) - 150 * len(_p))
 assert close(need('honest_all'), _ha, 2), f'honest_all = {need("honest_all")}, ожидалось около {_ha}: все кандидаты, поправка — общая доля покупок в контроле.'
 ```
 
 ### hint
-Перенесите единственный порог из fp-money. Для контроля получите вероятности от final, затем долю покупок среди гостей выше этого порога. Для кандидатов используйте такой же строгий знак.
+Перенесите своё число или None из fp-money. Для контроля получите вероятности от final, затем долю покупок среди гостей выше этого порога. Для кандидатов используйте такой же строгий знак.
 
 ### hint
 ```python
 best_t_incr = best_t
-rest["send"] = rest["p"] > best_t_incr
+rest["send"] = False if best_t_incr is None else rest["p"] > best_t_incr
 n_send = int(rest["send"].sum())
-hi = final.predict_proba(ctrl[num + cat])[:, 1] > best_t_incr
+hi = pd.Series(False, index=ctrl.index) if best_t_incr is None else final.predict_proba(ctrl[num + cat])[:, 1] > best_t_incr
 org = ctrl.loc[hi, "bought"].mean()
 eb = rest.loc[rest["send"], "p"].sum()
-# Считайте деньги по eb и org, округлите только ответы для вывода.
+# При best_t_incr is None honest_profit = 0; organic остаётся NaN.
+# Иначе считайте деньги по eb и org; при неизвестной org honest_profit = NaN.
+# Округлите только ответы для вывода; honest_all посчитайте в любом случае.
 ```
 
 ### solution
@@ -1891,20 +1944,45 @@ final = make_pipeline(scaled, LogisticRegression(max_iter=1000)).fit(X, y)
 rest = data[~data["guest_id"].isin(pilot["guest_id"]) & (data["orders_n"] > 0) & (data["reg_date"] < "2026-06-01")].copy()
 rest["p"] = final.predict_proba(rest[num + cat])[:, 1]
 
-best_t = 0.08  # зафиксирован в разобранном варианте fp-money
+import numpy as np
+from sklearn.base import clone
+from sklearn.model_selection import cross_val_predict
+best = make_pipeline(clone(scaled), LogisticRegression(max_iter=1000))
+
+def profit_curve(p, y, value=1600, cost=150):
+    rows = []
+    for t in np.arange(0.02, 0.41, 0.02).round(2):
+        send = p > t
+        tp = int((send & (y == 1)).sum())
+        rows.append({"threshold": t, "sent": int(send.sum()), "buyers": tp,
+                     "profit": value * tp - cost * int(send.sum())})
+    return pd.DataFrame(rows)
+
+ctrl = pilot.loc[pilot["group_name"] == "контроль"].merge(data, on="guest_id", validate="one_to_one")
+
+oof = cross_val_predict(best, X_train, y_train, cv=cv, method="predict_proba")[:, 1]
+curve = profit_curve(oof, y_train)
+best.fit(X_train, y_train)
+ctrl_p = best.predict_proba(ctrl[num + cat])[:, 1]
+incr = curve.copy()
+incr["control_n"] = [(ctrl_p > t).sum() for t in incr["threshold"]]
+incr["organic_share"] = [ctrl.loc[ctrl_p > t, "bought"].mean() for t in incr["threshold"]]
+incr["margin"] = incr["profit"] - 1600 * incr["sent"] * incr["organic_share"]
+supported = incr.loc[(incr["control_n"] > 0) & (incr["margin"] >= 0)]
+best_t = None if supported.empty else float(supported.loc[supported["margin"].idxmax(), "threshold"])
 best_t_incr = best_t
-rest["send"] = rest["p"] > best_t_incr
+rest["send"] = False if best_t_incr is None else rest["p"] > best_t_incr
 n_send = int(rest["send"].sum())
-hi = final.predict_proba(ctrl[num + cat])[:, 1] > best_t_incr
+hi = np.zeros(len(ctrl), dtype=bool) if best_t_incr is None else final.predict_proba(ctrl[num + cat])[:, 1] > best_t_incr
 org = ctrl.loc[hi, "bought"].mean()
 organic = round(org, 3)
 eb = rest.loc[rest["send"], "p"].sum()
 exp_buyers = round(eb, 1)
 naive_profit = round(1600 * eb - 150 * n_send)
-honest_profit = round(1600 * (eb - org * n_send) - 150 * n_send)
+honest_profit = 0 if best_t_incr is None else (float("nan") if pd.isna(org) else round(1600 * (eb - org * n_send) - 150 * n_send))
 honest_all = round(1600 * (rest["p"].sum() - ctrl["bought"].mean() * len(rest)) - 150 * len(rest))
 print(best_t_incr, organic, exp_buyers, naive_profit, honest_profit, honest_all)
 ```
 
 ### explain
-При пороге 0,08 среди отобранного контроля купили 14 из 246 (5,7%). В исторической изученной когорте модель выбрала 736 получателей. Долю контроля, стоимость всех контактов и сумму прогнозов применяют к этим же ID. Порог подбирали с помощью этой контрольной группы, поэтому результат предварительный и может быть завышен. Интервал только для органической доли при фиксированных прогнозах не учитывает неопределённость модели, выбор лучшего порога и перенос во времени. Новый рандомизированный пилот с заранее зафиксированным правилом проверит экономику независимо.
+При пороге 0,08 среди отобранного контроля купили 14 из 246 (5,7%). В исторической изученной когорте модель выбрала 736 получателей. Долю контроля, стоимость всех контактов и сумму прогнозов применяют к этим же ID. Порог подбирали с помощью этой контрольной группы, поэтому результат предварительный и может быть завышен. Интервал только для органической доли при фиксированных прогнозах не учитывает неопределённость модели, выбор лучшего порога и перенос во времени. При отказе дополнительная маржа, контакты и расходы равны нулю; органическую долю пустого сегмента не оценивают. На другой базе используйте вычисленное правило и пересчитайте ориентир «всем». Новый рандомизированный пилот с заранее зафиксированным правилом проверит экономику независимо.

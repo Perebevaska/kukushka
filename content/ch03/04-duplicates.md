@@ -194,7 +194,7 @@ SELECT * FROM (
 ::: quiz
 Гость заполнял анкету дважды: в марте и в сентябре, и номера телефона в анкетах разные. Какую анкету оставить?
 
-- [x] Сентябрьскую: отсортировать по дате анкеты и `drop_duplicates(subset=["client_id"], keep="last")`
+- [x] Сентябрьскую, по дате анкеты
   > Самая свежая анкета вероятнее всего содержит актуальные данные. Сортировка нужна, чтобы «последняя» значило «по дате», а не «по порядку в файле».
 - [ ] Любую — они про одного человека
   > Данные в них различаются, и от выбора зависит, на какой номер уйдёт SMS.
@@ -218,7 +218,7 @@ print("полных дублей:", pos.duplicated().sum())
 pos[pos.duplicated(subset=["id"], keep=False)]
 ```
 
-Здесь повторы по ключу совпадают с полными дублями — это технический сбой, удаляем смело. Если бы у одного `id` были разные суммы, удалять вслепую было бы нельзя: сначала выяснить, какая версия правильная.
+В 293 строках кассы 289 разных номеров заказа. Все четыре повторные записи совпадают с первыми по каждому полю. После удаления этих копий сумма с учётом скидок меняется со 103 249,50 ₽ до 102 075,50 ₽. Если бы у одного `id` были разные суммы, удалять вслепую было бы нельзя: сначала выяснить, какая версия правильная.
 
 ::: warn Типичные ошибки
 - **`drop_duplicates()` на сырых ключах.** Пробелы и регистр прячут повторы.
@@ -238,7 +238,7 @@ pos[pos.duplicated(subset=["id"], keep=False)]
 ::: quiz
 В кассовой выгрузке у двух строк один и тот же `id`, но суммы разные: 250 и 350 ₽. Что делать?
 
-- [x] Не удалять вслепую: выяснить у кофейни, какая версия правильная, и записать решение
+- [x] Запросить верную сумму у кофейни
   > Это уже не технический повтор, а две разные версии заказа. Любой автоматический выбор — догадка.
 - [ ] `drop_duplicates()` — и одна из строк уйдёт
   > Полный дубль ищется по всем столбцам, а суммы разные — `drop_duplicates()` оставит обе строки.
@@ -584,11 +584,12 @@ o = _pd.read_csv('orders_3m.csv')
 o['price'] = o['amount'] / o['qty']
 want = o[['drink', 'size', 'price']].drop_duplicates()
 pr = need('prices', _pd.DataFrame)
-assert list(pr.columns) == ['drink', 'size', 'price'], f'Столбцы prices: {list(pr.columns)}. Нужны drink, size, price — в этом порядке.'
+assert pr.columns.is_unique and set(pr.columns) == {'drink', 'size', 'price'}, f'Столбцы prices: {list(pr.columns)}. Нужны drink, size и price.'
+assert not pr.duplicated(['drink', 'size']).any(), 'Для каждой пары drink и size оставьте одну цену.'
 assert len(pr) != len(o), f'В prices {len(pr)} строк — столько же, сколько заказов. Уберите повторы.'
 assert len(pr) == len(want), f'В prices {len(pr)} строк, а разных пар «напиток + размер» — {len(want)}.'
 m = pr.merge(want, on=['drink', 'size'], suffixes=('', '_w'))
-assert len(m) == len(want) and (m['price'] - m['price_w']).abs().max() < 1e-9, 'Цены не совпадают с amount / qty.'
+assert len(m) == len(want) and m['price'].notna().all() and (m['price'] - m['price_w']).abs().lt(1e-9).all(), 'Цены не совпадают с amount / qty.'
 assert bool(need('ok')) is True, 'ok должен получиться True: проверьте, что пары drink + size не повторяются.'
 import ast as _ast
 _lit = [n for n in _ast.walk(_ast.parse(_code)) if isinstance(n, _ast.Assign) and isinstance(n.value, _ast.Constant)
