@@ -404,12 +404,12 @@ assert {'pred', 'fact', 'n'} <= set(t.columns), f'Столбцы cal: {list(t.co
 assert len(t) == len(ref), f'В cal {len(t)} строк, а групп с доставками {len(ref)}. Границы: [0, 0.25, 0.5, 0.75, 1]; пустые группы убирает observed=True.'
 assert t.index.is_unique and set(t.index) == set(ref.index), 'Индекс cal — интервалы pd.cut с заданными границами, включая 0.'
 t = t.reindex(ref.index)
-assert [int(x) for x in t['n']] == [int(x) for x in ref['n']], f'Размеры групп n = {list(t["n"])}, а нужно {list(ref["n"])}.'
+assert t['n'].eq(ref['n']).all(), f'Размеры групп n = {list(t["n"])}, а нужно {list(ref["n"])}.'
 assert all(close(x, z, 1e-3) for x, z in zip(t['pred'], ref['pred'])), 'pred не совпадает: это средняя вероятность в группе.'
 assert all(close(x, z, 1e-3) for x, z in zip(t['fact'], ref['fact'])), 'fact не совпадает: это доля опозданий (среднее late) в группе.'
 wv = round((ref['pred'] - ref['fact']).abs().max(), 3)
 assert close(need('worst'), wv), f'worst = {need("worst")}, а нужно {wv}. Возьмите модуль разницы .abs() и максимум.'
-assert int(t['n'].sum()) == len(w), 'Все вероятности, включая 0 и 1, должны попасть в корзины.'
+assert t['n'].sum() == len(w), 'Все вероятности, включая 0 и 1, должны попасть в корзины.'
 ```
 
 ### hint

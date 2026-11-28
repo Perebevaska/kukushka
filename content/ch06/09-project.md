@@ -745,8 +745,6 @@ print(test_acc, base_test, rule_test)
 
 ## task: top | Шаг 9. Список для акции | plus
 
-Для исторического сравнения равного бюджета сохраните также `rule_top_ids` — 60 ID по убыванию `days_since_last`, при равенстве по возрастанию `guest_id`, и `rule_top_rate` — долю будущих уходов среди этих 60. Сравните с `top_rate` модели.
-
 Курс обучил лес из шага 8 — он в `model`. Бюджета хватает на 10 % гостей. Отберите их по риску на тестовой части:
 
 - `risk` — Series с вероятностью ухода (`predict_proba(X_test)[:, 1]`) и индексом `X_test`;
@@ -757,6 +755,8 @@ print(test_acc, base_test, rule_test)
 - `already_gone` — доля гостей в `top`, которые не были больше 45 дней, то есть уже известны по правилу (3 знака).
 
 В `risk` порядок строк может быть любым, если каждому исходному индексу соответствует вероятность своего гостя. В `top` и `top_ids` порядок задаёт очередь по риску.
+
+Теперь отберите на том же тесте 60 гостей по простому правилу. В `rule_top_ids` запишите их ID по убыванию `days_since_last`, при равенстве — по возрастанию `guest_id`. В `rule_top_rate` запишите долю ушедших среди этих гостей и сравните её с `top_rate` модели.
 
 Для рабочего пула `guests_current.csv` на 2026-12-01 сохраните также:
 
@@ -833,7 +833,7 @@ else:
     _keys_ok = _top_key.equals(_t.index) or _top_key.equals(_expected_ids)
 assert _keys_ok, 'top: проверьте 60 гостей и порядок строк — сначала больший риск, при равенстве меньший guest_id.'
 assert _pd0.api.types.is_numeric_dtype(_top_values) and _np0.allclose(_top_values.to_numpy(dtype=float), _t, rtol=0, atol=1e-9), 'top: каждой строке должна соответствовать вероятность ухода этого гостя из risk.'
-assert list(need('top_ids')) == list(_g.loc[_t.index, 'guest_id']), 'top_ids — guest_id 60 гостей с наибольшим риском, в порядке убывания риска: g.loc[top.index, "guest_id"].'
+assert list(need('top_ids')) == list(_g.loc[_t.index, 'guest_id']), 'top_ids — список guest_id гостей из top. Если в top уже есть guest_id, возьмите его из столбца или индекса. Если индекс обозначает строку исходной таблицы, найдите по нему guest_id в g. Сверьте порядок при равном риске.'
 _tr = _yte.loc[_t.index].mean()
 assert close(need('top_rate'), round(_tr, 3)), f'top_rate = {need("top_rate")}, а ожидалось {round(_tr, 3)}.'
 assert close(need('lift'), round(_tr / _yte.mean(), 1)), f'lift = {need("lift")}, а ожидалось {round(_tr / _yte.mean(), 1)}.'

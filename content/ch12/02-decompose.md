@@ -160,7 +160,7 @@ print(round(s.autocorr(3), 2))
 Автокорреляция — как наложить на просвет две страницы расписания кофейни: сегодняшнюю и вчерашнюю. Если очереди в одни и те же часы, рисунки совпадают; сдвиньте вторую страницу на 12 часов — утренний пик ляжет на ночь, и совпадения не будет.
 :::
 
-Именно эти лаги станут лучшими признаками для прогноза в следующем уроке. В statsmodels есть функция `acf` и график `plot_acf` — они считают автокорреляцию сразу для многих лагов.
+Пики ACF подсказывают, какие лаги стоит попробовать. Проверьте, известен ли лаг в момент выпуска. Затем сравните ошибки моделей с этим признаком и без него на более позднем периоде. В statsmodels есть функция `acf` и график `plot_acf` — они считают автокорреляцию сразу для многих лагов.
 
 ::: quiz
 Автокорреляция часовых заказов на лаге 24 высокая. Что это значит?
@@ -307,7 +307,7 @@ best_dow = int(parts.seasonal[:7].idxmax().dayofweek)
 
 ## task: toy-trend | Тренд скользящим средним | warmup
 
-В заготовке — ряд `toy` из 21 дня: тренд «50 + 3 в день» и недельный узор. Посчитайте `trend7` — центрированное скользящее среднее за 7 дней и `seasonal_week` — среднее отклонение `toy − trend7` по дням недели (Series с индексом 0–6, 1 знак). В `pattern_sum` — сумму `seasonal_week` (1 знак).
+В редакторе уже есть Series `toy`, индекс — даты наблюдений. Каждое из 21 значения складывается из тренда «50 + 3 в день» и недельного узора. Посмотрите первые восемь строк, чтобы увидеть начало следующей недели. Посчитайте `trend7` — центрированное скользящее среднее за 7 дней и `seasonal_week` — среднее отклонение `toy − trend7` по дням недели (Series с индексом 0–6, 1 знак). В `pattern_sum` — сумму `seasonal_week` (1 знак).
 
 ### setup
 ```python
@@ -315,11 +315,13 @@ import numpy as np
 import pandas as pd
 toy = pd.Series(50 + 3 * np.arange(21) + np.tile([2, 2, 2, 2, 8, -8, -8], 3),
                 index=pd.date_range("2026-06-01", periods=21, freq="D"))
+_toy_input = toy.copy()
 ```
 
 ### starter
 ```python
 import pandas as pd
+print(toy.head(8))
 
 ```
 
@@ -332,9 +334,12 @@ def _same_series(got, expected, atol=1e-8):
     assert got.index.sort_values().equals(expected.index.sort_values()), 'Ключи/даты результата не совпадают.'
     assert _np.allclose(got.reindex(expected.index).to_numpy(), expected.to_numpy(), atol=atol, rtol=0, equal_nan=True), 'Проверьте значения по каждому ключу/дате.'
 import pandas as _pd
-t0 = need('toy')
+t0 = _toy_input
 tr = t0.rolling(7, center=True).mean()
-_same_series(need('trend7'),tr,1e-6)
+try:
+    _same_series(need('trend7'), tr, 1e-6)
+except AssertionError as _error:
+    raise AssertionError(f'trend7: считайте полные семидневные окна по выданному ряду toy и сохраните даты в индексе. {_error}')
 sw = (t0 - tr).groupby(t0.index.dayofweek).mean().round(1)
 g = need('seasonal_week', _pd.Series).sort_index()
 assert list(g.index) == list(range(7)) and all(close(g[k], sw[k], 0.051) for k in range(7)), f'seasonal_week = {g.tolist()}, а нужно {sw.tolist()}.'
@@ -453,7 +458,7 @@ from statsmodels.tsa.stattools import adfuller as _adf
 s0 = _pd.read_csv('app_orders.csv', parse_dates=['datetime'], index_col='datetime')['orders']
 a = s0['2026-08']; w = {'часы август': _adf(a)[1], 'часы разность 24': _adf(a.diff(24).dropna())[1], 'дни': _adf(s0.resample('D').sum())[1]}
 assert close(need('p_hour_aug'), round(w['часы август'], 4), 2e-4) and close(need('p_hour_diff24'), round(w['часы разность 24'], 4), 2e-4) and close(need('p_daily'), round(w['дни'], 4), 2e-4), 'p-value не совпадают — проверьте ряды и dropna у разности.'
-assert list(need('stationary')) == [k for k, v in w.items() if v < 0.05], f'stationary = {need("stationary")}.'
+assert sorted(need('stationary')) == sorted(k for k, v in w.items() if v < 0.05), 'stationary: для каждого ряда сравните p-значение с 0.05. Запишите каждое подходящее название один раз.'
 ```
 
 ### hint
@@ -525,7 +530,7 @@ amplitude = round(first_day.max() - first_day.min(), 1)
 ```
 
 ### explain
-Сезонная часть — средняя поправка к тренду для каждого часа суток, одинаковая во все дни. Ночью заказов меньше обычного примерно на 8–10 (минимум в 3–4 утра: −9.92 и −9.94, после округления оба −9.9), днём видны два пика: утренний в 8 часов (+7.5) и вечерний в 18 часов (+11.3). Размах 21.3 заказа в час — насколько час пик отличается от глубокой ночи при одинаковом тренде. С этим числом работают при планировании смен: оно показывает, на сколько бариста нужно больше в пиковые часы.
+Сезонная часть — средняя поправка к тренду для каждого часа суток, одинаковая во все дни. Ночью заказов меньше обычного примерно на 8–10 (минимум в 3–4 утра: −9.92 и −9.94, после округления оба −9.9), днём видны два пика: утренний в 8 часов (+7.5) и вечерний в 18 часов (+11.3). Размах сезонной компоненты — 21,3 заказа в час. Чтобы оценить разницу в штате, сначала переведите прогноз каждого рабочего часа в людей с учётом производительности и округления. При норме 6 заказов в час рост с 5 до 26 заказов требует ещё четырёх бариста, а с 7 до 28 — ещё трёх.
 
 ## task: seasonal-diff | Какая разность лучше | base
 

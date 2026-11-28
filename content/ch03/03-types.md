@@ -534,7 +534,9 @@ last_hour = pos["time"].dt.hour.max()
 
 ## task: born | Дата рождения в двух форматах | plus
 
-Превратите `birth_date` в дату: в столбце встречаются форматы «1990-05-12» и «12.05.1990». Сохраните результат в `born` (Series дат), а в `n_born` — сколько дат удалось разобрать.
+В `birth_date` даты записаны двумя способами. В строке `1990-05-12` после года стоит месяц, а в строке `12.05.1990` первым стоит день. Обе записи обозначают 12 мая.
+
+Сохраните в `born` серию дат с исходными индексами. Оставьте пропуск (`NaT`) там, где дату разобрать не удалось. В `n_born` запишите число успешно разобранных дат.
 
 ### starter
 ```python
@@ -550,8 +552,10 @@ b = _pd.read_csv('clients_raw.csv')['birth_date']
 want = _pd.to_datetime(b, format='%Y-%m-%d', errors='coerce').fillna(_pd.to_datetime(b, format='%d.%m.%Y', errors='coerce'))
 got = need('born', _pd.Series)
 assert _pd.api.types.is_datetime64_any_dtype(got), f'born — {got.dtype}, а нужны даты.'
-same = (got.fillna(_pd.Timestamp(0)) == want.fillna(_pd.Timestamp(0)))
-assert same.all(), f'Не совпадает {(~same).sum()} дат. Например, исходное {b[~same].iloc[0]!r} → {got[~same].iloc[0]}. Формат mixed путает день и месяц — разберите два формата отдельно.'
+assert got.index.is_unique and got.index.difference(want.index).empty and want.index.difference(got.index).empty, 'Сохраните по одному результату на каждую исходную строку с её индексом.'
+got = got.reindex(want.index)
+same = got.eq(want) | (got.isna() & want.isna())
+assert same.all(), f'Не совпадает {(~same).sum()} дат. Например, исходное {b[~same].iloc[0]!r} → {got[~same].iloc[0]}. Проверьте порядок дня и месяца и оставьте NaT при неудачном разборе.'
 assert need('n_born') == want.notna().sum(), f'n_born = {need("n_born")}.'
 ```
 

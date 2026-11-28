@@ -192,7 +192,9 @@ report
 - `axis=0` (по умолчанию) — **вниз по строкам**: один итог на столбец. `base.sum(axis=0)` — выручка сети по месяцам.
 - `axis=1` — **вдоль строки**: один итог на строку. `base.sum(axis=1)` — выручка каждой кофейни за три месяца.
 
-Частый вопрос — доля внутри строки: какую часть выручки кофейни дал каждый месяц. Каждую строку надо поделить на итог **своей** строки. Обычное `base / base.sum(axis=1)` так не сделает: pandas выравнивает Series по **столбцам**, ищет столбцы `KZN-1`, `KZN-2`… и выдаёт таблицу из `NaN`. Для деления строк есть метод `div` с `axis=0` — «прикладывать итоги вдоль строк, по индексу»:
+Какую часть выручки кофейне принёс каждый месяц? Если за осень кофейня заработала 100 000 ₽, а в ноябре — 30 000 ₽, в её ноябрьской ячейке получится 0,30. В строке другой кофейни нужен её собственный итог.
+
+Удобно разделить расчёт на два действия. `sum(axis=1)` складывает месяцы внутри строки и возвращает суммы с кодами кофеен в индексе. В `div(..., axis="index")` pandas по этому коду находит знаменатель для каждой строки. Здесь `"index"` и `0` означают одну ось. При обычном делении `base / totals` pandas по умолчанию ищет коды кофеен среди названий столбцов. В этой таблице столбцы — месяцы, поэтому получатся пропуски.
 
 ```python
 import pandas as pd
@@ -201,8 +203,9 @@ df["month"] = df["datetime"].str[:7]
 
 base = pd.pivot_table(df, index="shop_id", columns="month", values="amount", aggfunc="sum")
 print(base.sum(axis=0))                       # итог каждого месяца
-print(base.sum(axis=1))                       # итог каждой кофейни
-share = base.div(base.sum(axis=1), axis=0)    # доля месяца в выручке своей кофейни
+totals = base.sum(axis=1)                    # итог по каждой кофейне
+print(totals)
+share = base.div(totals, axis="index")       # доли месяцев в выручке этой кофейни
 print(share.round(3))
 print(share["2026-11"].idxmax(), share["2026-11"].idxmin())
 ```
@@ -660,7 +663,11 @@ kzn_nov = avg_check.loc["KZN-1", "2026-11"]
 
 ## task: ch-share | Доля каналов внутри кофейни | star
 
-Руководитель спрашивает: в какой кофейне доставка приносит **наименьшую долю** её собственной выручки? Постройте сводную `pv` (кофейни × каналы, сумма `amount`), затем `share` — ту же таблицу, где каждая строка поделена на выручку своей кофейни (доли, сумма по строке — 1). Сохраните в `low_delivery` код кофейни с наименьшей долей доставки, а в `low_share` — эту долю, округлённую до трёх знаков.
+В какой кофейне доставка приносит **наименьшую долю её собственной выручки**?
+
+1. Соберите `pv`: строки — кофейни, столбцы — каналы, в ячейках — сумма `amount` в рублях. Если у кофейни не было заказов через один из каналов, поставьте в эту ячейку 0.
+2. В таблице `share` разделите выручку каждого канала на общую выручку **этой же кофейни**. Сохраните полную точность. Доли в каждой строке в сумме дают 1.
+3. Сравните доли в столбце «доставка». В `low_delivery` запишите код кофейни с наименьшей долей, а в `low_share` — её долю от 0 до 1, округлённую до трёх знаков.
 
 ### starter
 ```python
@@ -672,30 +679,38 @@ df = pd.read_csv("orders_3m.csv")
 ### check
 ```python
 import pandas as _pd
-_d = _pd.read_csv('orders_3m.csv')
-_pv = _pd.pivot_table(_d, index='shop_id', columns='channel', values='amount', aggfunc='sum')
-_sh = _pv.div(_pv.sum(axis=1), axis=0)
-s = need('share', _pd.DataFrame)
-assert s.shape == _sh.shape, f'Форма share — {s.shape}, а нужна {_sh.shape}: те же кофейни и каналы, что в pv.'
-_rows = s.sum(axis=1)
-assert (_rows - 1).abs().max() < 1e-6, f'Сумма долей по строке должна быть 1, а у share она {round(float(_rows.iloc[0]), 3)} и т. д. Делите каждую строку на сумму своей строки (axis=1), а не на сумму столбца.'
-_low = _sh['доставка'].idxmin()
-assert need('low_delivery') == _low, f'low_delivery = {need("low_delivery")}, а нужна другая кофейня. Минимум ищите в столбце «доставка» таблицы долей, а не выручки.'
-assert close(need('low_share'), round(float(_sh.loc[_low, 'доставка']), 3), 0.0005), f'low_share = {need("low_share")}.'
 # include-check: ch02_table.py
-_check_table(need('pv'), _pv, 'pv')
+_d = _pd.read_csv('orders_3m.csv')
+_pv = _pd.pivot_table(_d, index='shop_id', columns='channel', values='amount', aggfunc='sum', fill_value=0)
+_p = need('pv', _pd.DataFrame)
+assert not _p.isna().any().any(), 'В pv остались пустые ячейки. Если у кофейни нет заказов по каналу, его выручка равна 0. Заполните пропуски в сводной.'
+_check_table(_p, _pv, 'pv (сумма amount в рублях по кофейне и каналу)')
+_sh = _pv.div(_pv.sum(axis=1), axis='index')
+s = need('share', _pd.DataFrame)
+if set(_pv.index).issubset(s.columns) and set(_pv.columns).issubset(s.columns):
+    raise AssertionError('В столбцах share появились коды кофеен. Совместите суммы кофеен со строками pv по индексу: в div укажите axis="index".')
+assert s.shape == _sh.shape, f'Форма share — {s.shape}, а нужна {_sh.shape}. Сохраните строки и столбцы исходной сводной.'
+assert not s.isna().any().any(), 'В share есть NaN. Сверьте выручку канала в pv и найдите знаменатель по коду той же кофейни.'
+_rows = s.sum(axis=1)
+_wrong = _rows[~_rows.between(1 - 1e-6, 1 + 1e-6)]
+if not _wrong.empty:
+    raise AssertionError(f'У кофейни {_wrong.index[0]} сумма долей равна {_wrong.iloc[0]:.6g}. Должна получиться 1: разделите каждую ячейку на сумму выручки по всем каналам этой кофейни.')
 _check_table(s, _sh, 'share')
+_low = need('low_delivery')
+_delivery = _sh['доставка']
+assert _low in _delivery.index and _delivery.loc[_low] == _delivery.min(), 'Сравните значения столбца «доставка» в share до округления. В low_delivery запишите код кофейни.'
+assert close(need('low_share'), round(float(_delivery.loc[_low]), 3), 1e-8), 'Для low_share возьмите долю «доставка» выбранной кофейни из share и округлите её до трёх знаков. Сохраните долю от 0 до 1.'
 ```
 
 ### hint
 Доля внутри строки — это значение, делённое на итог своей строки. Итоги строк — `pv.sum(axis=1)`: одна сумма на кофейню.
 
 ### hint
-Обычное `pv / pv.sum(axis=1)` выравнивает по **столбцам** и даст `NaN`. Делить строки нужно методом `div` с `axis=0`: `pv.div(pv.sum(axis=1), axis=0)`.
+Если `idxmin()` сообщает `all NA values`, выведите `share` до поиска минимума. При обычном делении `pv / pv.sum(axis=1)` pandas ищет коды кофеен среди столбцов. В `pv.div(pv.sum(axis=1), axis="index")` суммы совмещаются по кодам кофеен в строках.
 
 ### hint
 ```python
-pv = pd.pivot_table(df, index=..., columns=..., values="amount", aggfunc="sum")
+pv = pd.pivot_table(df, index=..., columns=..., values="amount", aggfunc="sum", fill_value=0)
 share = pv.div(pv.sum(axis=1), axis=0)
 low_delivery = share["доставка"].idxmin()
 low_share = round(share.loc[low_delivery, ...], 3)
@@ -705,11 +720,11 @@ low_share = round(share.loc[low_delivery, ...], 3)
 ```python
 import pandas as pd
 df = pd.read_csv("orders_3m.csv")
-pv = pd.pivot_table(df, index="shop_id", columns="channel", values="amount", aggfunc="sum")
+pv = pd.pivot_table(df, index="shop_id", columns="channel", values="amount", aggfunc="sum", fill_value=0)
 share = pv.div(pv.sum(axis=1), axis=0)
 low_delivery = share["доставка"].idxmin()
 low_share = round(share.loc[low_delivery, "доставка"], 3)
 ```
 
 ### explain
-В PRM-2 доставка даёт 10.9 % выручки кофейни, у остальных — 18–20 %. По абсолютной выручке это не так заметно: PRM-2 вообще меньше остальных, и её доставка (8 247 ₽) теряется на фоне больших кофеен. Доля внутри строки убирает размер кофейни и показывает структуру — поэтому для вопроса «как устроены продажи» берут доли, а для вопроса «где больше денег» — суммы. Типичная ошибка — `pv / pv.sum()`: так каждая ячейка делится на итог **столбца**, и получится доля кофейни в канале, другой вопрос.
+В PRM-2 доставка даёт 10.9 % выручки кофейни, у остальных — 18–20 %. Для PRM-2 расчёт даёт 8 247 / 75 377 ≈ 0,109. У UFA-1 общая выручка ниже (72 461 ₽), а доставка приносит 14 094 ₽ — около 19,5 % выручки этой точки. Доля внутри строки убирает размер кофейни и показывает структуру — поэтому для вопроса «как устроены продажи» берут доли, а для вопроса «где больше денег» — суммы. Типичная ошибка — `pv / pv.sum()`: так каждая ячейка делится на итог **столбца**, и получится доля кофейни в канале, другой вопрос.

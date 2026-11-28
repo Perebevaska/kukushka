@@ -20,6 +20,13 @@ for _key, _value in {'version': '1.0', 'cutoff': '2026-09-30', 'features': _fiel
     assert _card.get(_key) == _value, f'Проверьте поле {_key} в паспорте модели.'
 assert isinstance(_card.get('model'), str) and _card['model'].strip(), 'Назовите модель в паспорте.'
 _model = _joblib.load(_artifact / 'model.joblib')
+_estimator = _model.steps[-1][1] if hasattr(_model, 'steps') else _model
+_class = type(_estimator).__name__
+if 'estimator_class' in _card:
+    assert _card['estimator_class'] == _class, 'estimator_class в паспорте должен совпадать с классом загруженного классификатора.'
+_course_classes = {'LogisticRegression', 'RandomForestClassifier', 'KNeighborsClassifier', 'GradientBoostingClassifier', 'HistGradientBoostingClassifier'}
+if _card['model'].strip() in _course_classes:
+    assert _card['model'].strip() == _class, 'В поле model назван другой классификатор. Сверьте имя с сохранённой моделью.'
 _score = snapshot('2026-09-30').set_index('client_id').sort_index()
 _golden = _pd.read_csv(_artifact / 'golden.csv')
 assert all(_c in _golden for _c in ['client_id', *_fields, 'expected']), 'В golden.csv нужны client_id, признаки и вероятность expected.'
@@ -42,8 +49,9 @@ _rows = _pd.read_csv(_calls)
 assert list(_rows.columns) == ['client_id', 'city', 'p_churn', 'exp_profit'], 'Список должен содержать client_id, city, p_churn и exp_profit.'
 assert _rows.client_id.is_unique and _rows.client_id.isin(_score.index).all(), 'Проверьте уникальность и принадлежность ID рабочему срезу.'
 _selected = _score.loc[_rows.client_id]
-_best = _score.loc[_score.exp_profit > 0, 'exp_profit'].nlargest(_limit)
-assert len(_rows) == len(_best) and _np.allclose(_selected.exp_profit, _best, rtol=1e-10, atol=1e-8), 'Отбирайте по положительному результату до округления в пределах заявленного лимита, по убыванию.'
+_eligible = _score.loc[_score.exp_profit > 0].reset_index()
+_best = _eligible.sort_values(['exp_profit', 'client_id'], ascending=[False, True]).head(_limit)
+assert _rows.client_id.tolist() == _best.client_id.tolist(), 'Проверьте состав и порядок очереди: положительная польза до округления, затем client_id по возрастанию при равенстве; после сортировки примените лимит.'
 assert _rows.city.tolist() == _selected.city.tolist(), 'Город в списке должен совпадать с CRM по client_id.'
 assert _np.allclose(_rows.p_churn, _selected.p_churn.round(3), rtol=0, atol=1e-10), 'Вероятность в списке должна совпадать с прогнозом загруженной модели для того же ID.'
 assert _np.allclose(_rows.exp_profit, _selected.exp_profit.round(), rtol=0, atol=1e-8), 'Проверьте сумму в рублях для каждого офиса.'

@@ -427,7 +427,14 @@ w0 = _np.zeros(4)
 for _ in range(200): w0 = w0 - 0.1 * 2 / len(y0) * X10.T @ (X10 @ w0 - y0)
 assert _np.allclose(need('w'), w0, atol=1e-6), f'w = {_np.round(need("w"), 3)}, а нужно {w0.round(3)}. Столбец единиц — первым.'
 assert close(need('mse'), round(_np.mean((X10 @ w0 - y0) ** 2), 2)), f'mse = {need("mse")}.'
-assert len(need('gd')(X10, y0, 0.1, 1)) == 4, 'gd должна возвращать вектор весов.'
+_design, _target = X10[:8], y0[:8]
+for _steps in (1, 3):
+    _lr = 0.025
+    _expected = _np.zeros(_design.shape[1])
+    for _ in range(_steps):
+        _expected -= _lr * (2 / len(_target)) * (_design.T @ (_design @ _expected - _target))
+    _got = _np.asarray(need('gd')(_design.copy(), _target.copy(), _lr, _steps))
+    assert _got.shape == _expected.shape and _np.allclose(_got, _expected), f'При steps={_steps} верните веса после {_steps} обновлений из нулей с переданным lr.'
 ```
 
 ### hint
@@ -675,7 +682,7 @@ print(scaled, raw)
 
 ## task: decay | Уменьшающийся шаг | plus
 
-SGD с постоянным шагом «дрожит» вокруг минимума. Сравните постоянный шаг 0.05 и уменьшающийся `lr_t = 0.05 / (1 + t / 200)`, где t — номер шага с начала обучения (с 0). Признаки — масштабированные `distance_km`, `items`, `walk` (заготовка: `X1` уже со столбцом единиц), батч 32, 20 эпох, порядок строк — `rng = np.random.default_rng(0)` (свой генератор для каждого варианта). После каждой эпохи запишите MSE на всех данных. Сохраните `last5_const`, `last5_decay` — MSE последних пяти эпох (списки, 3 знака) и `jitter` — словарь `{"const": …, "decay": …}` с размахом (max − min) этих пяти значений (3 знака).
+SGD с постоянным шагом «дрожит» вокруг минимума. Сравните постоянный шаг 0.05 и уменьшающийся `lr_t = 0.05 / (1 + t / 200)`, где t — номер шага с начала обучения (с 0). Признаки — масштабированные `distance_km`, `items`, `walk` (заготовка: `X1` уже со столбцом единиц), батч 32, 20 эпох, порядок строк — `rng = np.random.default_rng(0)` (свой генератор для каждого варианта). Первая партия первой эпохи использует t = 0. После каждой партии увеличивайте t на 1 и продолжайте счёт в следующей эпохе. После каждой эпохи запишите MSE на всех данных. Сохраните `last5_const`, `last5_decay` — MSE последних пяти эпох (списки, 3 знака) и `jitter` — словарь `{"const": …, "decay": …}` с размахом (max − min) пяти исходных MSE. Округляйте только при сохранении списков и размахов (3 знака).
 
 ### setup
 ```python
@@ -715,13 +722,16 @@ def _s(decay):
             b = order[st:st + 32]; g = 2 / len(b) * A[b].T @ (A[b] @ w - y0[b])
             lr = 0.05 / (1 + t / 200) if decay else 0.05; w = w - lr * g; t += 1
         h.append(_np.mean((A @ w - y0) ** 2))
-    return [round(float(v), 3) for v in h[-5:]]
+    return h[-5:]
 c, dd = _s(False), _s(True)
-assert all(close(a, b, 0.002) for a, b in zip(need('last5_const'), c)), f'last5_const = {need("last5_const")}, а нужно {c}.'
-assert all(close(a, b, 0.002) for a, b in zip(need('last5_decay'), dd)), f'last5_decay = {need("last5_decay")}, а нужно {dd}.'
+for name, expected in [('last5_const', c), ('last5_decay', dd)]:
+    values = need(name)
+    target = [round(float(v), 3) for v in expected]
+    assert len(values) == 5 and all(close(a, b) for a, b in zip(values, target)), f'{name} = {values}, а нужно {target}. Запишите MSE на всех данных в конце каждой из последних пяти эпох.'
 j = need('jitter', dict)
-assert close(j['const'], round(max(c) - min(c), 3), 0.003) and close(j['decay'], round(max(dd) - min(dd), 3), 0.003), f'jitter = {j}.'
-assert len(need('last5_const')) == 5 and len(need('last5_decay')) == 5, 'last5_const и last5_decay должны содержать ровно пять MSE — за последние пять эпох.'
+for key, values in [('const', c), ('decay', dd)]:
+    spread = round(float(max(values) - min(values)), 3)
+    assert key in j and close(j[key], spread), f'Для {key} размах равен {spread}. Вычитайте минимум из максимума по пяти MSE полной точности и затем округляйте.'
 ```
 
 ### hint
@@ -731,7 +741,7 @@ assert len(need('last5_const')) == 5 and len(need('last5_decay')) == 5, 'last5_c
 Перемешивание — `order = rng.permutation(len(y))` в начале каждой эпохи; MSE — после эпохи, по всем строкам: `np.mean((X1 @ w - y) ** 2)`.
 
 ### hint
-Последние пять — `history[-5:]`; размах — `max(...) - min(...)`.
+Возьмите пять исходных значений `history[-5:]`, вычислите размах `max(...) - min(...)`, затем округлите результаты.
 
 ### solution
 ```python
@@ -753,9 +763,10 @@ def sgd(decay, epochs=20, lr0=0.05, size=32):
         history.append(np.mean((X1 @ w - y) ** 2))
     return history
 
-last5_const = [round(float(v), 3) for v in sgd(False)[-5:]]
-last5_decay = [round(float(v), 3) for v in sgd(True)[-5:]]
-jitter = {"const": round(max(last5_const) - min(last5_const), 3), "decay": round(max(last5_decay) - min(last5_decay), 3)}
+c, d = sgd(False)[-5:], sgd(True)[-5:]
+last5_const = [round(float(v), 3) for v in c]
+last5_decay = [round(float(v), 3) for v in d]
+jitter = {"const": round(max(c) - min(c), 3), "decay": round(max(d) - min(d), 3)}
 print(last5_const, last5_decay, jitter)
 ```
 

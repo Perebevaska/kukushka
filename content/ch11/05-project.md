@@ -100,7 +100,7 @@ plt.show()
 
 ## Перенос: новое размытие и очередь оператора
 
-После шага 7 попробуйте необязательный перенос на размытие: сначала разберите одну уверенную ошибку на размеченной валидации, затем сохраните правило очереди на 37 **цифр** новой партии. Лишь после фиксации позиций открывайте её метки и считайте ошибки, оставшиеся без ручной проверки. В самостоятельной карточке предусмотрены два понятных правила: меньшая максимальная вероятность или меньший отрыв первого класса от второго. Оба используют прогнозы, а при равенстве — меньшую позицию, без обращения к итоговым меткам.
+После шага 7 попробуйте необязательный перенос на размытие: сначала разберите одну уверенную ошибку на размеченной валидации, затем сохраните правило очереди на 37 **цифр** в симуляции новой партии. Здесь размыты те же 450 тестовых изображений и сохранён их порядок. Сначала выберите позиции только по прогнозам, не обращаясь к меткам предыдущих шагов. Лишь после фиксации позиций открывайте метки в карточке и считайте ошибки, оставшиеся без ручной проверки. В самостоятельной карточке предусмотрены два понятных правила: меньшая максимальная вероятность или меньший отрыв первого класса от второго. Оба используют прогнозы, а при равенстве — меньшую позицию, без обращения к итоговым меткам.
 
 После вычислений вернитесь к поручению руководителя. В своём ответе отдельно назовите единицу наблюдения, единицу ручной проверки и результат, который хочет получить клиент.
 
@@ -117,13 +117,15 @@ plt.show()
 >
 > **Сравнение с ближайшими соседями.** На 450 отложенных цифрах kNN распознал 98.4 %, MLP — 98.2 %. Поставим обе модели в условия одной смены с 37 местами. У каждой сначала возьмём цифры с меньшей уверенностью, при равной уверенности — с меньшей позицией в тестовой партии. Сравним оставшиеся вне очереди ошибки. Это особенно важно у kNN, где у многих цифр одинаковая доля голосов соседей.
 >
-> **Устойчивость.** На валидации со сдвигом на пиксель вправо точность после добавления таких сдвигов к обучению выросла с 0.487 до 0.964. На отдельном тесте со сдвигом влево выбранная процедура дала 0.529. Для сканов анкет сравним исходный способ с выравниванием и обучением на типичных искажениях. Свёрточную сеть из главы 14 тоже можно включить в сравнение.
+> **Устойчивость.** На валидации со сдвигом на пиксель вправо точность после добавления таких сдвигов к обучению выросла с 0.487 до 0.964. На одних и тех же 450 тестовых цифрах со сдвигом влево обычная сеть распознала 206 цифр (0,458), а обученная с правыми сдвигами — 238 (0,529). На этом направлении добавление сдвигов тоже помогло, но даже после него почти половина цифр распознана неверно. Для сканов анкет сравним исходный способ с выравниванием и обучением на типичных искажениях. Свёрточную сеть из главы 14 тоже можно включить в сравнение.
 >
 > **Следующий шаг.** Для пилота соберём новые сканы с эталонными целыми номерами. Сохраним позиции цифр, запись модели, окончательный ответ оператора и затраченное время. Сравним долю полностью верных номеров и минуты работы при одном бюджете проверки.
 
 </details>
 
 ## task: look | Шаг 1. Классы и «средние» цифры | base
+
+Для отчёта откройте [шаблон проекта](../notebooks/ch11-project-template.ipynb). В нём есть место для исходной позиции изображения, правила очереди и результата ручной проверки.
 
 Сохраните `counts` — число картинок каждой цифры (массив длины 10), `balanced` — `True`, если самый редкий класс встречается не реже чем в 0.9 раза от самого частого. Нарисуйте «среднюю» картинку каждой цифры (среднее `digits.images` по картинкам этой цифры) — 10 панелей в один ряд, слева направо от 0 до 9. Заголовок каждой панели — соответствующая цифра. Подойдут `ax.imshow(...)` и `ax.matshow(...)`; для рисунка можно привести яркость из 0–16 в 0–1. Сохраните `mean_imgs` — массив формы (10, 8, 8) в исходной шкале 0–16.
 
@@ -457,12 +459,15 @@ from sklearn.neighbors import KNeighborsClassifier as _KNN
 _knn = _KNN(n_neighbors=3).fit(a,c).predict_proba(b)
 _qm = _np.argsort(pr.max(1),kind='stable')[:37]
 _qk = _np.argsort(_knn.max(1),kind='stable')[:37]
-assert list(need('queue_mlp'))==_qm.tolist() and list(need('queue_knn'))==_qk.tolist(), 'Обе очереди: ровно37 цифр, сначала меньшая уверенность, при ничьей меньшая позиция в тесте.'
+assert list(need('queue_mlp'))==_qm.tolist() and list(need('queue_knn'))==_qk.tolist(), 'Обе очереди: ровно 37 цифр, сначала меньшая уверенность, при ничьей меньшая позиция в тесте.'
 assert need('missed_mlp')==int(_np.delete(pr.argmax(1)!=d,_qm).sum()), 'missed_mlp — ошибки среди автоматически принятых.'
 assert need('missed_knn')==int(_np.delete(_knn.argmax(1)!=d,_qk).sum()), 'missed_knn — ошибки среди автоматически принятых.'
 _cardfn = need('operator_queue')
 assert list(_cardfn(['A','A','B'],[True,True,False]))==['A'], 'Две сомнительные цифры одного телефона дают одну карточку.'
 assert list(_cardfn(['A','A','B'],[True,False,True]))==['A','B'], 'Сомнительные цифры двух телефонов дают две карточки.'
+assert list(_cardfn(['Z','A','Z'],[True,True,True]))==['Z','A'], 'Сохраните порядок отмеченных анкет: Z появилась раньше A. Сортировка по ID изменит очередь.'
+assert list(_cardfn(['A','B','A','B'],[False,True,True,True]))==['B','A'], 'Первой идёт анкета с первой отмеченной цифрой: здесь B раньше A. Повторная отметка не добавляет карточку.'
+assert list(_cardfn(['A','B'],[False,False]))==[], 'Если отмеченных цифр нет, очередь пуста.'
 
 ```
 
@@ -516,8 +521,8 @@ def operator_queue(phone_ids, digit_review):
 Зарезервируйте финальный набор из заготовки. Из оставшихся 1347 картинок выделите четверть на валидацию (`random_state=7, stratify=y_train`). На остальных обучите два одинаковых MLP из шага 5 — обычный и с дополнительными копиями, сдвинутыми вправо на пиксель. Освободившийся край заполните нулями.
 
 1. На **валидации** со сдвигом вправо запишите точности `acc_shift` и `acc_aug` (три знака). В `defense` укажите `"augment"`, если точность с копиями выше, иначе `"plain"`.
-2. На той же валидации найдите уверенную ошибку обычной сети. В `example_idx` укажите позицию в валидации, где модель ошиблась с уверенностью не ниже 0.9. Покажите картинку и подпишите истинную цифру, прогноз и вероятность.
-3. Переобучите выбранную процедуру на всех 1347 картинках. Для проверки другого искажения сдвиньте только финальные картинки **влево** на пиксель и заполните правый край нулями. В `holdout_accuracy` запишите точность с тремя знаками. Объясните, переносится ли защита на другой сдвиг.
+2. На той же валидации найдите уверенную ошибку обычной сети. В `example_idx` укажите позицию в валидации, где модель ошиблась с уверенностью не ниже 0.9. Покажите картинку и подпишите истинную цифру, прогноз и вероятность. Например, используйте «Истина …, прогноз …, p=…» или «true=…, pred=…, confidence=…». Уверенность можно записать долей с двумя-тремя знаками или в процентах.
+3. Переобучите выбранную процедуру на всех 1347 картинках. Для проверки другого искажения сдвиньте только финальные картинки **влево** на пиксель и заполните правый край нулями. В `holdout_accuracy` запишите точность с тремя знаками. Чтобы оценить пользу аугментации на левом сдвиге, сравните выбранную сеть с обычной `model` из заготовки на тех же финальных картинках. Как изменилась доля верных цифр?
 
 ### starter
 ```python
@@ -562,8 +567,45 @@ mode = 'augment' if s2 > s1 else 'plain'
 assert need('defense') == mode, 'Защита выбирается до просмотра отдельного искажения.'
 idx = need('example_idx')
 assert 0 <= idx < len(val) and p[idx].argmax() != yv[idx] and p[idx].max() >= .9, 'Покажите уверенную ошибку на валидации.'
-ax = ax_of()
-assert len(ax.images) and _np.allclose(_np.asarray(ax.images[-1].get_array()), _sh(val)[idx].reshape(8,8)), 'Покажите сдвинутую картинку выбранной ошибки.'
+import re as _re
+_expected_image = _sh(val)[idx].reshape(8,8)
+def _shows_example(image):
+    opacity = image.get_alpha()
+    return (image.get_visible() and (opacity is None or _np.any(_np.asarray(opacity) > 0))
+            and _np.shape(image.get_array()) == (8,8) and _np.allclose(image.get_array(), _expected_image))
+_axes = [ax for fig in figs for ax in fig.axes if fig.get_visible() and ax.get_visible()
+         and any(_shows_example(image) for image in ax.images)]
+assert _axes, 'Покажите сдвинутую картинку выбранной ошибки на видимых осях.'
+
+def _matches_caption(text):
+    fields = [(r'истинная цифра|верная цифра|цифра|истина|факт|true label|true|truth|actual|label|y_true|y', int(yv[idx])),
+              (r'прогноз|предсказание|pred|prediction|predicted|y_pred', int(p[idx].argmax())),
+              (r'p|conf|confidence|probability|prob|уверенность|вероятность', float(p[idx].max()))]
+    # В короткой записи «истина → прогноз» направление стрелки задаёт обе роли.
+    text = _re.sub(r'(?<![\w.,])(\d)\s*(?:→|->)\s*(\d)(?!\w)', r'истина \g<1> прогноз \g<2>', text)
+    for names, expected in fields:
+        values = _re.findall(r'(?<!\w)(?:' + names + r')(?!\w)\s*[:=]?\s*'
+                             r'(\d+(?:[.,]\d+)?|[.,]\d+)(\s*%)?', text, _re.I)
+        if len(values) != 1:
+            return False
+        value, percent = values[0]
+        number = float(value.replace(',', '.'))
+        if percent:
+            if names != fields[-1][0]:
+                return False
+            number /= 100
+        if not _np.isclose(number, expected, rtol=0, atol=.0051):
+            return False
+    return True
+
+from matplotlib.text import Text as _Text
+def _caption(ax):
+    labels = [t for t in ax.get_children() if isinstance(t, _Text)]
+    if ax.axison:
+        labels.extend([ax.xaxis.label, ax.yaxis.label])
+    labels.extend(ax.figure.texts)
+    return ' '.join(t.get_text() for t in labels if t.get_visible() and t.get_alpha() != 0)
+assert any(_matches_caption(_caption(ax)) for ax in _axes), 'Сверьте подпись с выбранной позицией: истина — из y_val, прогноз — argmax, уверенность — максимум строки вероятностей.'
 left = _np.zeros_like(b.reshape(-1,8,8))
 left[:, :, :-1] = b.reshape(-1,8,8)[:, :, 1:]
 expected = (_fit(a, c, mode == 'augment').predict(left.reshape(-1,64)) == d).mean()
@@ -616,15 +658,17 @@ final = fit_model(X_train, y_train, defense == "augment")
 left = np.zeros_like(X_test.reshape(-1,8,8))
 left[:, :, :-1] = X_test.reshape(-1,8,8)[:, :, 1:]
 holdout_accuracy = round((final.predict(left.reshape(-1,64)) == y_test).mean(), 3)
+plain_left = model.score(left.reshape(-1,64), y_test)
 print(acc_shift, acc_aug, defense, holdout_accuracy)
+print("На левом сдвиге: исходная модель", round(plain_left,3), "выбранная", holdout_accuracy)
 ```
 
 ### explain
-Прочитайте три точности отдельно. Улучшение на знакомом направлении можно проверить на другом искажении только после выбора защиты. Сохраните уверенную ошибку в письме оператору как пример случая, который порог вероятности способен пропустить.
+На одних и тех же финальных изображениях со сдвигом влево обычная сеть дала 0,458, а сеть с правой аугментацией — 0,529. Разность около 7,1 процентного пункта показывает эффект на этом наборе. Для нового сканера потребуется отдельная проверка. Сохраните уверенную ошибку в письме оператору как пример случая, который порог вероятности способен пропустить.
 
 ## task: blur-transfer | Перенос: размытие и 37 мест у оператора | star
 
-В новой партии цифры размыты гауссовым фильтром (`sigma=0.65`, нулевой край). Обученная сеть уже готова. На `validation` доступны изображения, вероятности и метки, на `blind` пока только изображения и вероятности. Позиции в каждой партии отсчитываются с нуля.
+Смоделируйте размытие гауссовым фильтром (`sigma=0.65`, нулевой край). В `blind` сохранены те же 450 позиций теста, что в шагах 2–6. Результат покажет, как изменилась работа модели на этих картинках. Для оценки на новых анкетах потребуются отдельно собранные сканы. Обученная сеть уже готова. На `validation` доступны изображения, вероятности и метки, на `blind` пока только изображения и вероятности. Позиции в каждой партии отсчитываются с нуля.
 
 **До открытия меток.** Какую ошибку модель может допустить с высокой уверенностью и оставить вне очереди из 37 цифр?
 
@@ -639,6 +683,7 @@ print(acc_shift, acc_aug, defense, holdout_accuracy)
 import numpy as np
 import matplotlib.pyplot as plt
 import re as _blur_re
+from matplotlib.text import Text as _BlurText
 from scipy.ndimage import gaussian_filter
 from sklearn.datasets import load_digits
 from sklearn.model_selection import train_test_split
@@ -671,7 +716,12 @@ def _prepare_blur_transfer():
         assert pred!=val_target[i] and confidence>=.9, 'Выберите уверенную ошибку на валидации, а не правильный или неуверенный ответ.'
         assert example['truth']==val_target[i] and example['prediction']==pred and np.isclose(example['confidence'],confidence,rtol=0,atol=.0051), 'В example сверьте истинную цифру, прогноз и уверенность выбранной позиции.'
         assert isinstance(example['observation'],str) and len(example['observation'].strip())>=15, 'Добавьте своё наблюдение о видимом затруднении чтения; не ограничивайтесь номером класса.'
-        image_axes=[ax for number in plt.get_fignums() for ax in plt.figure(number).axes if any(im.get_visible() and np.shape(im.get_array())==(8,8) and np.allclose(im.get_array(),val_images[i]) for im in ax.images)]
+        def shows_example(image):
+            opacity = image.get_alpha()
+            return (image.get_visible() and (opacity is None or np.any(np.asarray(opacity) > 0))
+                    and np.shape(image.get_array()) == (8,8) and np.allclose(image.get_array(), val_images[i]))
+        image_axes = [ax for number in plt.get_fignums() for ax in plt.figure(number).axes
+                      if ax.figure.get_visible() and ax.get_visible() and any(shows_example(im) for im in ax.images)]
         assert image_axes, 'До открытия меток покажите размытое изображение выбранной ошибки валидации.'
         def caption_error(title):
             # Match named values, rather than one literal Russian sentence.
@@ -692,7 +742,13 @@ def _prepare_blur_transfer():
                 if not np.isfinite(value) or not np.isclose(value,expected,rtol=0,atol=tolerance):
                     return f'{name}={value:g}, а у выбранного примера {expected:g}'
             return None
-        caption_errors=[caption_error(ax.get_title()) for ax in image_axes]
+        def visible_caption(ax):
+            labels = [artist for artist in ax.get_children() if isinstance(artist, _BlurText)]
+            if ax.axison:
+                labels.extend([ax.xaxis.label, ax.yaxis.label])
+            labels.extend(ax.figure.texts)
+            return ' '.join(label.get_text() for label in labels if label.get_visible() and label.get_alpha() != 0)
+        caption_errors=[caption_error(visible_caption(ax)) for ax in image_axes]
         assert any(error is None for error in caption_errors), 'Подпись выбранного примера: '+caption_errors[0]+'. Используйте русские или английские названия четырёх полей: позиция, истина, прогноз, уверенность.'
         assert rule_name in ('confidence','margin'), 'rule_name — confidence или margin; правило фиксируется до меток.'
         assert isinstance(reason,str) and len(reason.strip())>=15, 'Запишите rule_reason: почему выбрали это правило очереди.'

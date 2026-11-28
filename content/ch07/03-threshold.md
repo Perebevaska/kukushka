@@ -500,8 +500,7 @@ fpr = round(fp / (fp + tn), 3)
 
 ## task: recall80 | Порог под план по полноте | base
 
-Отдел лояльности хочет поймать **не меньше 85 %** уходящих гостей. По PR-кривой леса на валидации найдите порог, который при этом даёт самую высокую точность. Сохраните `best_t` — этот порог (3 знака), `best_prec` — точность при нём (3 знака) и `curve` — таблицу DataFrame со столбцами `threshold`, `precision`, `recall` (все пороги кривой).
-
+Отдел лояльности хочет поймать **не меньше 85 %** уходящих гостей. По PR-кривой леса на валидации найдите порог, который при этом даёт максимальную precision — долю фактических уходов среди отобранных гостей. При равном максимуме подойдёт любой из подходящих порогов. Сохраните `best_t` — этот порог (3 знака), `best_prec` — точность при нём (3 знака) и `curve` — таблицу DataFrame со столбцами `threshold`, `precision`, `recall` (по одной строке на порог). У последней пары precision и recall порога нет. В таблице сохраните значения для реальных порогов без округления.
 
 Сначала выделите 20 % строк в окончательный тест (`random_state=42`, `stratify=y`). Остальные 80 % разделите на обучение и валидацию: 25 % остатка — валидация (`random_state=43`, `stratify=y_pool`). Получатся 60/20/20 % исходных строк. Здесь выбираем только по `X_valid`, `y_valid`; окончательный тест не открываем. После фиксации выбора его используют один раз в отдельной оценке.
 
@@ -542,9 +541,10 @@ import numpy as _np
 _got_curve = _t.sort_values('threshold').reset_index(drop=True)
 assert _np.allclose(_got_curve[['threshold','precision','recall']].to_numpy(dtype=float), _cv[['threshold','precision','recall']].to_numpy(dtype=float), atol=1e-10, rtol=0), 'Сверьте все строки PR-таблицы: каждый порог связан со своими precision и recall; последний служебный элемент метрик не входит.'
 _ok = _cv[_cv['recall'] >= 0.85]
-_best = _ok.loc[_ok['precision'].idxmax()]
-assert close(need('best_t'), round(_best['threshold'], 3)), f'best_t = {need("best_t")}, а ожидалось {round(_best["threshold"], 3)}. Оставьте строки с recall ≥ 0.85 и возьмите ту, где precision наибольшая.'
-assert close(need('best_prec'), round(_best['precision'], 3)), f'best_prec = {need("best_prec")}, а ожидалось {round(_best["precision"], 3)}.'
+_max_precision = _ok['precision'].max()
+_best_thresholds = _ok.loc[_ok['precision'] == _max_precision, 'threshold']
+assert any(close(need('best_t'), round(t, 3)) for t in _best_thresholds), f'best_t = {need("best_t")}. Оставьте строки с recall ≥ 0.85 и возьмите ту, где precision наибольшая.'
+assert close(need('best_prec'), round(_max_precision, 3)), f'best_prec = {need("best_prec")}, а ожидалось {round(_max_precision, 3)}.'
 ```
 
 ### hint

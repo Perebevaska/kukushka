@@ -199,7 +199,13 @@ print(ious, n_hits)
 
 ## task: match | Точность и полнота детектора | plus
 
-Модель нашла на кадре 7 рамок с уверенностью (`dets`), настоящих рамок 6 (`true`). Сопоставьте их, как это делают при оценке детекторов: идите по найденным рамкам **по убыванию уверенности**; для каждой найдите ещё не занятую настоящую рамку с наибольшим IoU; если IoU ≥ 0.5 — это попадание (настоящая рамка становится занятой), иначе — ложное срабатывание. Настоящие рамки, оставшиеся незанятыми, — пропуски. Сохраните `tp`, `fp`, `fn`, `precision` и `recall` (3 знака). Функция `iou` готова.
+На кадре 6 настоящих рамок (`true`). Модель предложила 7 пар «рамка, уверенность» (`dets`). Функция `iou(a, b)` уже доступна.
+
+1. Начните с самой уверенной детекции. Среди свободных настоящих рамок найдите ту, у которой IoU с этой детекцией наибольший.
+2. Если IoU ≥ 0.5, засчитайте попадание и займите эту рамку. Если подходящей свободной рамки нет, засчитайте ложное срабатывание. Продолжайте в порядке убывания уверенности.
+3. Сохраните числа попаданий (`tp`), ложных срабатываний (`fp`) и оставшихся свободными рамок (`fn`). Рассчитайте `precision` и `recall` до трёх знаков.
+
+Проверка запустит ваш код и на другом кадре, где две детекции претендуют на одну цель.
 
 ### setup
 ```python
@@ -222,21 +228,19 @@ dets = [((4, 2, 31, 28), 0.81), ((66, 5, 93, 31), 0.95), ((35, 36, 62, 60), 0.77
 
 ### check
 ```python
+# include-check: ch14_boxes.py
 T = [(2, 3, 30, 29), (34, 2, 62, 30), (66, 4, 94, 31), (1, 34, 29, 62), (33, 35, 63, 61), (65, 33, 95, 63)]
 D = [((4, 2, 31, 28), 0.81), ((66, 5, 93, 31), 0.95), ((35, 36, 62, 60), 0.77), ((3, 4, 30, 30), 0.97),
      ((70, 40, 90, 60), 0.41), ((34, 3, 50, 29), 0.64), ((60, 0, 96, 10), 0.30)]
-used = set(); t0 = f0 = 0
-for box, _ in sorted(D, key=lambda d: -d[1]):
-    cand = [(iou(box, t), j) for j, t in enumerate(T) if j not in used]
-    best = max(cand) if cand else (0, None)
-    if best[0] >= 0.5:
-        t0 += 1; used.add(best[1])
-    else:
-        f0 += 1
-n0 = len(T) - t0
+t0, f0, n0 = _reference_matches(D, T)
 assert (need('tp'), need('fp'), need('fn')) == (t0, f0, n0), f'tp, fp, fn = {need("tp")}, {need("fp")}, {need("fn")}, а нужно {t0}, {f0}, {n0}. Каждая настоящая рамка может быть занята только один раз, и идти нужно по убыванию уверенности.'
 assert close(need('precision'), round(t0 / (t0 + f0), 3), 0.0015), f'precision = {need("precision")}: tp / (tp + fp).'
 assert close(need('recall'), round(t0 / (t0 + n0), 3), 0.0015), f'recall = {need("recall")}: tp / (tp + fn).'
+targets = [(0, 0, 10, 10), (4, 0, 14, 10)]
+detections = [((1, 0, 11, 10), 0.60), (targets[0], 0.95)]
+trial = rerun_with(true=targets, dets=detections, iou=_reference_iou)
+assert (trial.get('tp'), trial.get('fp'), trial.get('fn')) == (2, 0, 0), 'На другом кадре две детекции могут занять разные цели. Начните с самой уверенной и выбирайте по IoU среди ещё свободных рамок.'
+assert close(trial.get('precision'), 1) and close(trial.get('recall'), 1), 'Пересчитайте precision и recall из результатов сопоставления для текущего кадра.'
 ```
 
 ### hint
@@ -351,16 +355,17 @@ def yolo_to_xyxy(b, W, H):
 
 ### check
 ```python
+# include-check: ch14_boxes.py
 c2x = need('coco_to_xyxy'); y2x = need('yolo_to_xyxy')
 r = c2x((2, 3, 28, 26))
 assert r is not None and [float(v) for v in r] == [2, 3, 30, 29], f'coco_to_xyxy((2, 3, 28, 26)) = {r}, а нужно (2, 3, 30, 29): x2 = x + ширина, y2 = y + высота.'
 r = y2x((0.5, 0.5, 0.25, 0.5), 96, 64)
-assert r is not None and all(close(u, v, 1e-6) for u, v in zip(r, [36, 16, 60, 48])), f'yolo_to_xyxy((0.5, 0.5, 0.25, 0.5), 96, 64) = {r}, а нужно (36, 16, 60, 48): центр и размеры умножьте на W и H, края — центр ± половина размера.'
+assert r is not None and len(r) == 4 and all(close(u, v, 1e-6) for u, v in zip(r, [36, 16, 60, 48])), f'yolo_to_xyxy((0.5, 0.5, 0.25, 0.5), 96, 64) = {r}, а нужно (36, 16, 60, 48): центр и размеры умножьте на W и H, края — центр ± половина размера.'
 T = [(2, 3, 28, 26), (34, 2, 28, 28), (66, 4, 28, 27)]
 P = [(0.1823, 0.2734, 0.2812, 0.3906), (0.5312, 0.2969, 0.2292, 0.3438), (0.8333, 0.2734, 0.2917, 0.4219)]
 _c = lambda b: (b[0], b[1], b[0] + b[2], b[1] + b[3])
 _y = lambda b: ((b[0] - b[2] / 2) * 96, (b[1] - b[3] / 2) * 64, (b[0] + b[2] / 2) * 96, (b[1] + b[3] / 2) * 64)
-w = [round(iou(_y(p), _c(t)), 3) for p, t in zip(P, T)]
+w = [round(_reference_iou(_y(p), _c(t)), 3) for p, t in zip(P, T)]
 got = [float(v) for v in need('ious')]
 assert len(got) == 3 and all(close(g, v, 0.0015) for g, v in zip(got, w)), f'ious = {got}, а нужно {w}.'
 ```
@@ -502,11 +507,12 @@ def nms(dets, thr=0.5):
 
 ### check
 ```python
+# include-check: ch14_boxes.py
 f = need('nms')
 def _nms(D, thr=0.5):
     kept = []
     for box, c in sorted(D, key=lambda d: -d[1]):
-        if all(iou(box, k[0]) <= thr for k in kept):
+        if all(_reference_iou(box, k[0]) <= thr for k in kept):
             kept.append((box, c))
     return kept
 tests = [[((0, 0, 10, 10), 0.9), ((1, 1, 10, 10), 0.8), ((20, 20, 30, 30), 0.7)],
@@ -530,7 +536,7 @@ D = [((4, 2, 31, 28), 0.81), ((66, 5, 93, 31), 0.95), ((35, 36, 62, 60), 0.77), 
      ((70, 40, 90, 60), 0.41), ((34, 3, 50, 29), 0.64), ((60, 0, 96, 10), 0.30)]
 k = _nms(D)
 assert [float(c) for c in need('kept_conf')] == [c for _, c in k], f'kept_conf = {need("kept_conf")}, а нужно {[c for _, c in k]}.'
-tp, fp, fn = match(k, T)
+tp, fp, fn = _reference_matches(k, T)
 assert close(need('precision'), round(tp / (tp + fp), 3), 0.0015), f'precision = {need("precision")}, а нужно {round(tp / (tp + fp), 3)}.'
 assert close(need('recall'), round(tp / (tp + fn), 3), 0.0015), f'recall = {need("recall")}, а нужно {round(tp / (tp + fn), 3)}.'
 ```

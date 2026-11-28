@@ -33,6 +33,8 @@ recap:
 
 ## План
 
+Для работы в Jupyter скачайте [шаблон разбора инцидента](../notebooks/ch15-service-project-template.ipynb). В нём есть отдельные разделы для ноябрьского журнала и декабрьского эксперимента.
+
 1. Картина по дням: запросы, ошибки, время ответа.
 2. Тормоза: время ответа по версиям модели, проверка требования.
 3. Сайт: ошибки 500 — с какого момента, у кого, почему.
@@ -157,14 +159,18 @@ l = need('log'); ok = l[l['status'] == 200]
 g = ok.groupby('model_version')['latency_ms']
 w = _pd.DataFrame({'p50': g.quantile(0.5).round(1), 'p95': g.quantile(0.95).round(1), 'n': g.size()})
 t = need('lat', _pd.DataFrame)
-assert list(t.index.astype(str)) == ['1.0', '1.1'], f'Индекс lat — версии модели: {list(t.index)}.'
+t = t.copy()
+t.index = t.index.map(str)
+assert t.index.is_unique and set(t.index) == set(w.index), f'Индекс lat — по одной строке для каждой версии: {list(t.index)}.'
+assert t.columns.is_unique and set(w.columns) <= set(t.columns), 'В lat нужны p50, p95 и n.'
+t = t.reindex(w.index)
 for c in ['p50', 'p95', 'n']:
     assert all(abs(a - b) < 0.051 for a, b in zip(t[c].values, w[c].values)), f'{c}: {list(t[c])}, а нужно {list(w[c])}.'
-s = {str(k): bool(v) for k, v in need('sla_ok', dict).items()}
-assert s == {'1.0': True, '1.1': False}, f'sla_ok = {s}.'
+import numpy as _np
+s = {str(k): v for k, v in need('sla_ok', dict).items()}
+assert all(isinstance(v, (bool, _np.bool_)) for v in s.values()) and s == (g.quantile(0.95) <= 100).to_dict(), f'sla_ok: для каждой версии нужен логический результат сравнения p95 с 100 мс. Сейчас {s}.'
 assert need('switch_time') == l.loc[l['model_version'] == '1.1', 'ts'].min().strftime('%Y-%m-%d %H:%M'), f'switch_time = {need("switch_time")}.'
-assert len(figs) >= 1, 'Нарисуйте время ответа по времени.'
-assert len(ax_of(0).collections) >= 2, 'Нужны две группы точек — по одной на версию модели: ax.scatter(...) в цикле по версиям.'
+# include-check: ch15_latency_plot.py
 ```
 
 ### hint

@@ -829,8 +829,7 @@
     }
     D.markDots(document);
     markChapter15TestRoute();
-    var next = $('.pager .next');
-    if (next) next.classList.toggle('ready', p.done >= p.total);
+    $$('.pager .next').forEach(function (next) { next.classList.toggle('ready', p.done >= p.total); });
     var nowComplete = LESSON.mode === 'lesson' ? p.complete : p.done >= p.total;
     if (!EXAM && lastComplete === false && nowComplete && (p.total || p.secs)) toast('Урок пройден! Задачи со звёздочкой — по желанию.', 3500);
     lastComplete = nowComplete;

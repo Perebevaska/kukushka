@@ -17,7 +17,64 @@ build_target=make_bound(base)
     c.probe('06-final-project','target',code=source+module,expected=True)
     c.probe('06-final-project','target',code=source.replace('pd.Series(pd.NA,index=active', 'pd.Series(0,index=active'))
     source=c.tasks['06-final-project','profit']['solution']
-    c.probe('06-final-project','profit',code=source.replace('index[:150]','index[:10]',1),expected=True)
+    c.probe('06-final-project','profit',code=source.replace('index[:call_limit]','index[:10]',1),expected=True)
+    lesson = '06-final-project'
+    model_card = c.tasks[lesson, 'models']
+    financial_names = {'test', 'test_auc', 'historical_budget'}
+    import ast
+    for section in ('setup', 'starter', 'solution', 'check'):
+        tree = ast.parse(model_card[section])
+        names = {node.id for node in ast.walk(tree) if isinstance(node, ast.Name)}
+        assert not financial_names & names, (section, financial_names & names)
+    alternative = """
+oof = pd.Series(oof, index=train.index).sort_index(ascending=False)
+oof_calibration = oof_calibration.iloc[::-1].rename_axis('risk')
+cv_auc['dummy'] = .5
+"""
+    c.probe(lesson, 'models', alternative, expected=True)
+    c.probe(lesson, 'models', "oof = np.roll(oof, 1)")
+    c.probe(lesson, 'models', "oof_calibration['churn'] = oof_calibration['risk']")
+    c.probe(lesson, 'models', "cv_auc['dummy'] = .9")
+
+    short = source.replace('call_limit = 150', 'call_limit = 3')
+    alternative = short.replace(
+        'test = open_june(historical_budget, call_limit)',
+        'historical_budget = pd.Series(historical_budget).sort_index(ascending=False)\n'
+        'test = open_june(historical_budget, call_limit)\n'
+        'assert "churn" not in test\n'
+        'test = test.sample(frac=1, random_state=42)')
+    c.probe(lesson, 'profit', code=alternative + "\ntest.index.name = 'client_id'", expected=True)
+    c.probe(lesson, 'profit', code=source.replace('call_limit = 150', 'call_limit = 0'), expected=True)
+    c.probe(lesson, 'profit', code=short.replace('quarter["p"] * SAVE', 'quarter["churn"] * SAVE'))
+    c.probe(lesson, 'profit', code=short.replace('ranked.head(call_limit)', 'ranked.head(150)'))
+    c.probe(lesson, 'profit', code=short.replace('open_june(historical_budget, call_limit)',
+                                               'open_june(dict.fromkeys(historical_budget, 0), call_limit)'))
+    c.probe(lesson, 'profit', code=short.replace('june_outcomes(calls)', 'june_outcomes(calls[::-1])'))
+    c.probe(lesson, 'profit', code=short + "\ntest_auc = .5")
+    c.probe(lesson, 'profit', code=short + "\ntest['p'] = 1 - test['p']")
+    c.probe(lesson, 'profit', code=short + "\nsensitivity.loc[.3, 'reselected_profit'] += 2000")
+
+    # Два офиса делят первое место, а вместимость равна одному звонку.
+    profit_card = c.tasks[lesson, 'profit']
+    original_setup = profit_card['setup']
+    profit_card['setup'] += """
+_original_june = _june_snapshot
+def _june_snapshot():
+    june = _original_june()
+    tied = june.nlargest(2, 'revenue_90').index
+    june.loc[tied, 'p'] = 1.
+    june.loc[tied, 'revenue_90'] = 2_000_000.
+    return june
+"""
+    try:
+        one = source.replace('call_limit = 150', 'call_limit = 1')
+        c.probe(lesson, 'profit', code=one, expected=True)
+        wrong_tie = one.replace('ascending=[False, True]).index[:call_limit]',
+                                'ascending=[False, False]).index[:call_limit]', 1)
+        c.probe(lesson, 'profit', code=wrong_tie)
+    finally:
+        profit_card['setup'] = original_setup
+
     import pandas as pd
     import shutil
     item=c.tasks['06-final-project','models']

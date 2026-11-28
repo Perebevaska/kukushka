@@ -610,7 +610,10 @@ print(summary)
 
 ## task: idempotent | Повторный запуск | base
 
-Готовая `run_batch` — в заготовке. Вход для этой задачи —`export_14.csv` (200 гостей), не `export.csv` из предыдущего упражнения. Запустите её **дважды** за одну дату `"2026-12-14"` (папка `"out"`) и убедитесь, что файл не задвоился: `rows_after_1`, `rows_after_2` — число строк в `out/scores_2026-12-14.csv` после первого и второго запуска. Затем покажите, как ломается неидемпотентная версия: функция `run_batch_append` (в заготовке) дописывает результаты в общий `out/all_scores.csv`. Удалите этот файл, если он есть, запустите её дважды и сохраните `rows_append` — сколько строк в нём после двух запусков, и `dup_guests` — сколько `guest_id` встречается в нём больше одного раза.
+Сравните два способа записи прогноза при повторном запуске за один день. В обоих опытах используйте входной файл `"export_14.csv"` (200 гостей), каталог `"out"` и дату `"2026-12-14"`. Обе функции уже доступны.
+
+1. **Файл за дату.** Вызовите `run_batch(input_path, out_dir, date)`. Прочитайте `out/scores_2026-12-14.csv` и сохраните число строк в `rows_after_1`. Повторите тот же вызов, заново прочитайте файл и сохраните число строк в `rows_after_2`.
+2. **Общий файл.** Удалите `out/all_scores.csv`, если он остался от предыдущего опыта. Дважды вызовите `run_batch_append(input_path, out_dir, date)` с теми же аргументами. Прочитайте общий файл. В `rows_append` сохраните число строк, а в `dup_guests` — число разных `guest_id`, которые встречаются больше одного раза.
 
 ### setup
 ```python
@@ -657,11 +660,19 @@ assert need('dup_guests') == 200, f'dup_guests = {need("dup_guests")}.'
 import pandas as _pd
 _output=_pd.read_csv('out/scores_2026-12-14.csv')
 _source=_pd.read_csv('export_14.csv')
-assert _output.guest_id.is_unique and set(_output.guest_id)==set(_source.guest_id), 'Фактический файл должен содержать200 разных ID именно export_14.csv.'
+assert _output.guest_id.is_unique and set(_output.guest_id)==set(_source.guest_id), 'Фактический файл должен содержать 200 разных ID именно export_14.csv.'
 _expected=_score('export_14.csv').set_index('guest_id').sort_index()
 _actual=_output.set_index('guest_id').sort_index()
 assert all(close(a,b,1e-4) for a,b in zip(_actual.proba,_expected.proba)), 'Файл должен содержать реальные прогнозы входных строк.'
 
+assert os.path.isfile('out/all_scores.csv'), 'После двух вызовов run_batch_append должен существовать out/all_scores.csv.'
+_appended = _pd.read_csv('out/all_scores.csv')
+assert {'guest_id', 'date', 'proba', 'in_campaign'} <= set(_appended.columns), 'Прочитайте результат run_batch_append. В нём должны быть ID, дата и результаты модели.'
+assert len(_appended) == 2 * len(_expected) and (_appended.date == '2026-12-14').all(), 'Оба вызова run_batch_append должны записать прогноз за одну дату.'
+_counts = _appended.guest_id.value_counts()
+assert set(_counts.index) == set(_expected.index) and (_counts == 2).all(), 'После двух запусков в общем файле должны быть две строки для каждого гостя из export_14.csv.'
+_pairs = _expected.loc[_appended.guest_id]
+assert all(close(a, b, 1e-4) for a, b in zip(_appended.proba, _pairs.proba)) and (_appended.in_campaign.to_numpy() == _pairs.in_campaign.to_numpy()).all(), 'Для одного гостя оба запуска должны записать его прогноз и решение о включении в кампанию.'
 ```
 
 ### hint
@@ -781,9 +792,28 @@ assert close(need('p50'), round(ok['latency_ms'].quantile(0.5), 1), 0.051), f'p5
 assert close(need('p95'), round(ok['latency_ms'].quantile(0.95), 1), 0.051), f'p95 = {need("p95")}.'
 w = l.groupby(l['ts'].dt.hour).size()
 b = need('by_hour')
-assert list(b.index) == list(w.index) and list(b.values) == list(w.values), 'by_hour — число запросов по log["ts"].dt.hour.'
+assert b.index.is_unique and set(b.index) == set(w.index) and all(b.loc[h] == w.loc[h] for h in w.index), 'by_hour — число запросов по log["ts"].dt.hour; значение должно принадлежать своему часу.'
 assert need('peak_hour') == w.idxmax(), f'peak_hour = {need("peak_hour")}.'
-assert len(ax_of(0).patches) == len(w), 'Нарисуйте столбцы: by_hour.plot(kind="bar").'
+_ax = ax_of(0)
+_bars = _ax.patches
+assert len(_bars) == len(w), 'Нарисуйте по одному столбцу числа запросов для каждого часа.'
+_centres = [p.get_x() + p.get_width() / 2 for p in _bars]
+_ticks = list(_ax.get_xticks())
+_labels = [t.get_text() for t in _ax.get_xticklabels()]
+_hours = []
+for _x in _centres:
+    _near = [i for i, _tick in enumerate(_ticks) if abs(_x - _tick) < 1e-8]
+    if _near and len(_ticks) == len(_bars):
+        try:
+            _hour = int(_labels[_near[0]].split(':')[0])
+        except ValueError:
+            raise AssertionError('Подпишите столбцы часами суток, чтобы час можно было связать с числом запросов.')
+    else:
+        _hour = round(_x)
+        assert abs(_x - _hour) < 1e-8, 'Положение столбца должно обозначать час суток; для категориальной оси подпишите каждый час.'
+    _hours.append(_hour)
+assert len(set(_hours)) == len(w) and set(_hours) == set(w.index), 'На графике каждый исходный час должен встречаться ровно один раз.'
+assert all(close(_bar.get_height(), w.loc[_hour], 1e-8) for _bar, _hour in zip(_bars, _hours)), 'Высота каждого столбца — фактическое число запросов именно в его час.'
 ```
 
 ### hint

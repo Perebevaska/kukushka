@@ -328,6 +328,8 @@ leaky = ["b", "d"]
 
 ## task: make-features | Функция признаков | base
 
+У ряда `s` уникальные, отсортированные метки начала часа. Если одна запись пропала, между соседними строками может пройти два часа. Восстановите полную часовую сетку через `s.asfreq("h")` и оставьте неизвестные заказы пустыми. Затем считайте лаги и среднее за предыдущие 24 часа.
+
 Напишите функцию `make_features(s)`, которая возвращает DataFrame без пропусков со столбцами: `y`, `hour`, `dow`, `weekend`, `lag_1`, `lag_24`, `lag_168`, `roll_24` (среднее за предыдущие 24 часа). Сохраните `df = make_features(s)` и `first_ts` — время первой строки.
 
 ### starter
@@ -342,13 +344,14 @@ s = s[s.index < '2026-08-01']
 import numpy as _np, pandas as _pd
 def _same_frame(got, expected):
     assert isinstance(got, _pd.DataFrame), 'Сохраните DataFrame.'
-    assert set(expected.columns)<=set(got.columns), 'Не хватает заявленных столбцов.'
+    assert got.columns.is_unique and set(got.columns) == set(expected.columns), 'Верните ровно восемь перечисленных столбцов. Спрос текущего часа хранится только в y.'
     assert got.index.is_unique and len(got)==len(expected), 'Проверьте число строк и уникальность дат.'
     assert got.index.sort_values().equals(expected.index.sort_values()), 'Даты результата не совпадают.'
     assert _np.allclose(got.reindex(expected.index)[expected.columns].to_numpy(), expected.to_numpy(), atol=1e-8, rtol=0, equal_nan=True), 'Сверьте все значения по временным ключам.'
 s0 = _pd.read_csv('app_orders.csv',parse_dates=['datetime'],index_col='datetime')['orders']
 s0=s0[s0.index<'2026-08-01']
 def _reference(z):
+    z = z.asfreq("h")
     d=_pd.DataFrame({'y':z,'hour':z.index.hour,'dow':z.index.dayofweek,'weekend':(z.index.dayofweek>=5).astype(int)})
     for k in (1,24,168):d[f'lag_{k}']=z.shift(k)
     d['roll_24']=z.shift(1).rolling(24).mean()
@@ -356,9 +359,11 @@ def _reference(z):
 f=need('make_features')
 _same_frame(f(s0.copy()),_reference(s0))
 _same_frame(need('df'),_reference(s0))
-assert need('first_ts')==s0.index[168], 'first_ts — первый час после 168 часов истории.'
+assert need('first_ts') == _reference(s0).index[0], 'first_ts — первая строка, где известны ответ и все часовые признаки.'
 for n in (200,400):
     z=_pd.Series((_np.arange(n)*17)%71,index=_pd.date_range('2027-02-01 03:00',periods=n,freq='h'))
+    if n == 400:
+        z = z.drop(z.index[240])
     _same_frame(f(z.copy()),_reference(z))
 ```
 
@@ -375,6 +380,7 @@ s = pd.read_csv("app_orders.csv", parse_dates=["datetime"], index_col="datetime"
 s = s[s.index < '2026-08-01']
 
 def make_features(s):
+    s = s.asfreq("h")
     df = pd.DataFrame({"y": s})
     df["hour"] = df.index.hour
     df["dow"] = df.index.dayofweek
@@ -390,7 +396,7 @@ first_ts = df.index[0]
 ```
 
 ### explain
-Функция строит признаки по ряду, который ей передали, поэтому её можно вызвать и для другой кофейни, и для новых данных без правок. Первая строка — 8 марта: самому длинному лагу (`lag_168`, неделя назад) нужно 168 часов истории, и `dropna()` отрезает первые 7 суток ряда, который начинается 1 марта. `roll_24` считается от `s.shift(1)`, то есть только по прошлым часам: среднее, включающее текущий час, было бы утечкой ответа в признаки.
+После восстановления сетки лаг 1 соответствует предыдущему календарному часу. Если за тот час нет записи, его спрос остаётся неизвестным и строка с таким лагом выпадает при dropna(). Первая строка — 8 марта: самому длинному лагу (`lag_168`, неделя назад) нужно 168 часов истории, и `dropna()` отрезает первые 7 суток ряда, который начинается 1 марта. `roll_24` считается от `s.shift(1)`, то есть только по прошлым часам: среднее, включающее текущий час, было бы утечкой ответа в признаки.
 
 ## task: feature-sets | Какие признаки помогают | base
 
@@ -472,7 +478,7 @@ for name, cols in sets.items():
 
 ## task: leak-test | Автоматический тест на утечку | base
 
-Функция `features(s)` из заготовки строит шесть признаков, и часть из них подглядывает в ответ. Три приёма в ней вам пока не встречались:
+В редакторе уже есть почасовой ряд заказов `s` с датой и временем в индексе и готовая функция `features(s)`. Она возвращает таблицу из шести признаков с тем же индексом. Выберите строку момента прогноза t: какие её значения изменятся, если переписать заказы с этого часа и дальше? Три приёма в ней вам пока не встречались:
 
 - `s.expanding().max()` — окно, которое начинается в начале ряда и растёт до текущей строки включительно: «максимум до сих пор»;
 - `s.ewm(span=12).mean()` — экспоненциальное среднее: среднее по всему прошлому, где у свежих значений вес больше, а старые затухают; `span=12` задаёт скорость затухания: чем больше `span`, тем дольше помнится прошлое;
@@ -525,6 +531,12 @@ for t in [_pd.Timestamp('2026-05-10 09:00'),_pd.Timestamp('2026-07-15 12:00')]:
     def _toy(z):
         return _pd.DataFrame(dict(prev=z.shift(1),now=z,next=z.shift(-1),future_difference=z.shift(-1)-z.shift(-2)))
     assert lt(_toy,s0.copy(),t)==['future_difference','next','now'], 'Честный prev сохраняется; текущее, будущее и разность двух будущих часов должны обнаруживаться.'
+
+def _extrema(z):
+    return _pd.DataFrame({'lowest': z.expanding().min(), 'highest': z.expanding().max(), 'past': z.shift(1)})
+
+_flat = _pd.Series(10.0, index=_pd.date_range('2026-01-01', periods=8, freq='h'))
+assert lt(_extrema, _flat, _flat.index[3]) == ['highest', 'lowest'], 'На постоянном ряду увеличение текущего часа выдаёт максимум, уменьшение — минимум. Сравните оба опыта и объедините найденные названия.'
 ```
 
 ### hint

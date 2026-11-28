@@ -770,7 +770,7 @@ fx = grp.copy(); fx['app'] = 1
 bf, af = round(f.predict_proba(grp)[:, 1].mean(), 3), round(f.predict_proba(fx)[:, 1].mean(), 3)
 assert need('n_group') == len(grp), f'n_group = {need("n_group")}, а нужно {len(grp)}: app == 0 и прогноз > 0.3.'
 assert close(need('before'), bf) and close(need('after'), af), f'before, after = {need("before")}, {need("after")}, а нужно {bf}, {af}.'
-assert close(need('drop_pp'), round((bf - af) * 100, 1), 0.15), f'drop_pp = {need("drop_pp")}.'
+assert close(need('drop_pp'), round((bf - af) * 100, 1), 0.15), f'drop_pp = {need("drop_pp")}. Вычтите новый средний прогноз из исходного для тех же гостей и умножьте разницу долей на 100: это снижение в процентных пунктах.'
 ```
 
 ### hint
@@ -796,13 +796,14 @@ group = X_test[(X_test["app"] == 0) & (p > 0.3)]
 fixed = group.copy()
 fixed["app"] = 1
 n_group = len(group)
-before = round(forest.predict_proba(group)[:, 1].mean(), 3)
-after = round(forest.predict_proba(fixed)[:, 1].mean(), 3)
-drop_pp = round((before - after) * 100, 1)
+risk_before = forest.predict_proba(group)[:, 1].mean()
+risk_after = forest.predict_proba(fixed)[:, 1].mean()
+before, after = round(risk_before, 3), round(risk_after, 3)
+drop_pp = round((risk_before - risk_after) * 100, 1)
 ```
 
 ### explain
-Модель обещает снижение всего на несколько пунктов — у рискованных гостей приложение мало что меняет. И даже это не обещание: гости с приложением могут уходить реже, потому что они и так лояльнее (поэтому и поставили приложение). Если идея всё же важна бизнесу — её проверяют A/B-тестом.
+Когда у тех же 128 гостей меняем признак приложения, средний прогноз риска снижается на 4,6 процентного пункта. В данных гости с приложением могли изначально быть лояльнее. Чтобы узнать, как установка влияет на реальный уход, маркетингу понадобится эксперимент.
 
 ## task: pd-two | Две кривые | star
 

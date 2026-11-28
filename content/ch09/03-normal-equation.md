@@ -722,7 +722,7 @@ weights_differ = np.abs(w_a - w_b).max()
 
 ## task: gd-preview | Почти-копия признака | star
 
-Добавьте к признакам `distance_km`, `items`, `walk` почти-копию расстояния: `noisy = distance_km * 1000 + шум`, шум — `np.random.default_rng(0).normal(0, 50, len(ok))` (ошибка навигатора ±50 м). Посчитайте нормальным уравнением веса без `noisy` (`w_base`) и с ним (`w_noisy`; свободный член первым, `noisy` последним). Сохраните `km_base` — вес `distance_km` в первой модели, `km_noisy` — во второй, и `km_total` — суммарный эффект километра во второй модели: вес `distance_km` + 1000 × вес `noisy` (все — 2 знака).
+Добавьте к признакам `distance_km`, `items`, `walk` почти-копию расстояния: `noisy = distance_km * 1000 + шум`, шум — `np.random.default_rng(0).normal(0, 50, len(ok))` (шум в метрах со средним 0 и стандартным отклонением 50 м). Посчитайте нормальным уравнением веса без `noisy` (`w_base`) и с ним (`w_noisy`; свободный член первым, `noisy` последним). Сохраните `km_base` — вес `distance_km` в первой модели, `km_noisy` — во второй, и `km_total` — суммарный эффект километра во второй модели: вес `distance_km` + 1000 × вес `noisy`. Вычисляйте эффекты по полным весам и округлите три значения `km_base`, `km_noisy`, `km_total` до двух знаков. Векторы весов можно оставить без округления.
 
 ### starter
 ```python
@@ -746,6 +746,11 @@ ok['noisy'] = ok['distance_km'] * 1000 + _np.random.default_rng(0).normal(0, 50,
 def _ols(cols):
     X1 = _np.column_stack([_np.ones(len(ok)), ok[cols].values]); return _np.linalg.solve(X1.T @ X1, X1.T @ y)
 wb = _ols(['distance_km', 'items', 'walk']); wn = _ols(['distance_km', 'items', 'walk', 'noisy'])
+for _name, _expected in [('w_base', wb), ('w_noisy', wn)]:
+    _v = _np.asarray(need(_name))
+    assert _v.shape in {(_expected.size,), (_expected.size, 1), (1, _expected.size)}, f'{_name}: сохраните {_expected.size} коэффициентов, включая свободный член.'
+    _v = _v.reshape(-1)
+    assert (_np.allclose(_v, _expected, atol=1e-7, rtol=1e-6) or _np.allclose(_v, _expected.round(2), atol=1e-7, rtol=0)), f'{_name}: проверьте порядок признаков и коэффициент при каждом из них.'
 assert close(need('km_base'), round(wb[1], 2), 0.011), f'km_base = {need("km_base")}, а нужно {round(wb[1], 2)}.'
 assert close(need('km_noisy'), round(wn[1], 2), 0.011), f'km_noisy = {need("km_noisy")}, а нужно {round(wn[1], 2)}.'
 assert close(need('km_total'), round(wn[1] + 1000 * wn[4], 2), 0.011), f'km_total = {need("km_total")}, а нужно {round(wn[1] + 1000 * wn[4], 2)}.'

@@ -67,7 +67,7 @@ recap:
 
 
 ::: figure sales-split
-Как делим данные в шагах 2 и 6: обучение — до апреля 2025, валидация для подбора — апрель–июнь, тест — второе полугодие. Внизу для контраста — случайное разбиение, при котором тестовые дни перемешаны с обучающими.
+В шаге 6 модель учится на 2 736 строках до 1 апреля 2025 года. На 546 строках апреля–июня проверяем её прогноз. В шаге 2 граница уже июльская, и обе группы образуют историю для обучения (3 282 строки). Для финальной проверки остаются 1 104 строки июля–декабря. Внизу для контраста — случайное разбиение, при котором тестовые дни перемешаны с обучающими.
 :::
 
 В каждом дереве все даты позднее последней даты обучения попадают по признаку `day_n` по одну сторону любого порога. Вклад времени сам по себе дальше не растёт. Другие признаки могут менять прогноз по дням. На шаге 7 сравните обычный бустинг и модель с отдельным трендом, который оценивается на данных до апреля.
@@ -92,6 +92,8 @@ recap:
 Августовскую тренировку «Одна строка прогноза» выполняйте после шага 8 и итогового июльского отчёта. Это следующий выпуск с другой границей доступных фактов; для апрельского выбора его данные не используются.
 
 ## task: look | Шаг 1. Формат и выходные | base
+
+Для собственного отчёта откройте [шаблон проекта](../notebooks/ch10-project-template.ipynb). В нём есть отдельные разделы для выбора модели в апреле и выпуска плана в июле.
 
 Используйте строки до 1 апреля 2025 года. Посчитайте среднюю выручку по формату и выходным (суббота и воскресенье) — таблицу `pivot` (строки — формат, столбцы — 0/1 «выходной», 1 знак). Сохраните `weekend_ratio` — для каждого формата отношение выручки в выходной к будней (Series, 2 знака), и `most_weekday` — формат, который сильнее всего зависит от будней (наименьшее отношение).
 
@@ -144,7 +146,7 @@ most_weekday = weekend_ratio.idxmin()
 
 ## task: split | Шаг 2. Признаки и разбиение по времени | base
 
-Напишите функцию `prep(s)`, которая добавляет `weekday`, `month`, `weekend`, `day_n` (дней от фиксированной даты 2024-01-01) и возвращает таблицу признаков: `temp`, `rain`, `holiday`, `promo`, `weekday`, `month`, `weekend`, `day_n` плюс флаги `shop_id` и `format` (`pd.get_dummies(..., columns=["shop_id", "format"], dtype=int)`). Для этой карточки дата выпуска — 1 июля. Возьмите обучающую историю из исходного daily_sales.csv до этой даты. По ней заранее сохраните порядок столбцов категорий и месячный сценарий. Подготовка одной новой строки может использовать сохранённые значения или прочитать ту же историю из файла. Для ещё неизвестной погоды подставьте для каждого месяца среднюю температуру и долю дождливых дней из доступной истории. Одиночный день должен получить те же признаки, что и в полном пакете. Разделите данные по времени: `train` — даты до 2025-07-01, `test` — с этой даты. Сохраните `X`, маску `tr` (True для обучающих строк), `n_train`, `n_test`.
+Напишите функцию `prep(s)`, которая добавляет `weekday`, `month`, `weekend`, `day_n` (дней от фиксированной даты 2024-01-01) и возвращает таблицу признаков: `temp`, `rain`, `holiday`, `promo`, `weekday`, `month`, `weekend`, `day_n` плюс флаги `shop_id` и `format` (`pd.get_dummies(..., columns=["shop_id", "format"], dtype=int)`). Для этой карточки дата выпуска — 1 июля. Возьмите обучающую историю из исходного daily_sales.csv до этой даты. По ней заранее сохраните порядок столбцов категорий и месячный сценарий. Подготовка одной новой строки может использовать сохранённые значения или прочитать ту же историю из файла. Для ещё неизвестной погоды подставьте для каждого месяца среднюю температуру и долю дождливых дней из доступной истории. Доля дождливых дней может быть дробной. Перед записью сценария переведите погодные столбцы в вещественный тип. Одиночный день должен получить те же значения и тот же порядок столбцов, что и в полном пакете. Разделите данные по времени: `train` — даты до 2025-07-01, `test` — с этой даты. Сохраните `X`, маску `tr` (True для обучающих строк), `n_train`, `n_test`.
 
 ### starter
 ```python
@@ -167,7 +169,7 @@ assert X0['day_n'].min() == 0 and X0['day_n'].max() == 730, 'day_n — дней 
 w = (s0['date'] < '2025-07-01')
 assert need('n_train') == int(w.sum()) and need('n_test') == int((~w).sum()), f'n_train, n_test = {need("n_train")}, {need("n_test")}.'
 _mask = need('tr')
-assert _mask.index.equals(w.index) and (_mask == w).all(), 'tr: каждый ID должен соответствовать дате до01.07.2025.'
+assert _mask.index.equals(w.index) and (_mask == w).all(), 'tr: каждый ID должен соответствовать дате до 01.07.2025.'
 _source = s0.copy()
 _source['weekday'] = _source['date'].dt.weekday
 _source['month'] = _source['date'].dt.month
@@ -178,10 +180,20 @@ for _weather in ('temp','rain'):
     _climate = s0[w].groupby(s0.loc[w,'date'].dt.month)[_weather].mean()
     _source.loc[~w,_weather] = _source.loc[~w,'month'].map(_climate)
 _ref = _pd.get_dummies(_source[['temp','rain','holiday','promo','weekday','month','weekend','day_n','shop_id','format']], columns=['shop_id','format'],dtype=int)
-assert X0.index.equals(_ref.index) and list(X0.columns)==list(_ref.columns) and (X0 == _ref).all().all(), 'X: неверные значения/индексы; не заменяйте погоду целевой выручкой.'
+import numpy as _np
+assert X0.index.equals(_ref.index), 'Сохраните индексы строк исходной таблицы.'
+assert X0.columns.is_unique and set(X0.columns) == set(_ref.columns), 'Проверьте имена числовых признаков и флагов.'
+_ref = _ref.loc[:, X0.columns]
+assert _np.allclose(X0.to_numpy(dtype=float), _ref.to_numpy(dtype=float), rtol=1e-8, atol=1e-10), 'Сверьте календарь, флаги и месячный сценарий погоды, рассчитанный до выпуска.'
 _f = need('prep')
-_one = s0.iloc[[1000]].copy()
-assert _f(_one).columns.tolist()==_ref.columns.tolist() and (_f(_one).iloc[0] == _ref.loc[_one.index[0]]).all(), 'Одиночная дата должна давать тот же day_n и схему, что в пакете.'
+for _i in (s0.index[w][1000], s0.index[~w][0], s0.index[~w][-1]):
+    _one = s0.loc[[_i]].copy()
+    if not w.loc[_i]:
+        _one['temp'] = -50.0
+        _one['rain'] = 1 - _one['rain']
+    _single = _f(_one)
+    assert _single.index.equals(_one.index) and _single.columns.equals(X0.columns), 'Для одной строки сохраните исходный индекс и порядок признаков обучающей таблицы.'
+    assert _np.allclose(_single.to_numpy(dtype=float), _ref.loc[[_i]].to_numpy(dtype=float), rtol=1e-8, atol=1e-10), 'Проверьте одиночную строку. После даты выпуска используйте исторический сценарий, даже если в запрос передали другую фактическую погоду.'
 
 ```
 
@@ -932,7 +944,7 @@ print(baseline_at(sales, "2025-08-01", "2025-08-08", "PRM-1"))
 import pandas as _pd
 _forecast = need('baseline_at')
 _original = _pd.read_csv('daily_sales.csv', parse_dates=['date'])
-for _release, _target, _shop in [('2025-08-01', '2025-08-08', 'PRM-1'), ('2025-06-04', '2025-06-11', 'KZN-1')]:
+for _release, _target, _shop in [('2025-08-01', '2025-08-08', 'PRM-1'), ('2025-06-04', '2025-06-11', 'KZN-1'), ('2025-08-01', '2025-08-09', 'PRM-1')]:
     _history = _original.loc[_original.date < _release].copy()
     _known = _history.loc[(_history.shop_id == _shop) & (_history.date.dt.weekday == _pd.Timestamp(_target).weekday())]
     _last = _known.loc[_known.date.idxmax()]
@@ -941,11 +953,11 @@ for _release, _target, _shop in [('2025-08-01', '2025-08-08', 'PRM-1'), ('2025-0
     _revised.loc[_future, 'revenue_k'] += 100
     _revised.loc[_future, 'temp'] += 10
     _revised.loc[_future, 'rain'] = 1 - _revised.loc[_future, 'rain']
-    for _frame in (_history, _revised):
+    for _frame in (_history, _revised, _history.iloc[::-1]):
         _result = _forecast(_frame.copy(), _release, _target, _shop)
         assert isinstance(_result, (list, tuple)) and len(_result) == 2, 'Верните дату последнего доступного такого же дня недели и выручку этой кофейни.'
         _day, _value = _result
-        assert _pd.Timestamp(_day) == _last.date, f'Выпуск {_release}, кофейня {_shop}. Проверьте день недели и дату источника: касса дня выпуска ещё не закрыта.'
+        assert _pd.Timestamp(_day) == _last.date, f'Выпуск {_release}, кофейня {_shop}. Возьмите день недели целевой даты и найдите самую позднюю подходящую дату строго до выпуска, независимо от порядка строк.'
         assert close(_value, _last.revenue_k), f'Выпуск {_release}, кофейня {_shop}. Касса за {_last.date:%d.%m.%Y} уже известна. Выданный ориентир должен сохраниться при изменении более поздней выручки и погоды.'
 ```
 

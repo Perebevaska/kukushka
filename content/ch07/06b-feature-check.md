@@ -562,7 +562,7 @@ F1 вырос почти на 0.07 — без смены модели и без 
 
 Подготовьте исходную и расширенную таблицы одинаково. Уберите `guest_id`, `churned` и `card_blocked` из признаков, пропуски `avg_check` заполните нулём. Как в примере с интервалами, отложите 25 % строк через `train_test_split` с `random_state=42` и `stratify=y`. Для сравнения оставьте обучающую часть.
 
-Функцию `guest_encoder()` можно взять из примера этого урока, где сравниваются логарифм и интервалы. Она сохраняет числовые столбцы и строит флаги категорий. Передавайте весь конвейер в `cross_val_score`, чтобы подготовка признаков обучалась заново на обучающей части каждого фолда.
+В заготовке уже есть `guest_encoder()` из примера про интервалы. Он возвращает сначала числовые столбцы, затем флаги категорий. Если собираете кодировщик сами, используйте одинаковый порядок блоков в обоих опытах: перестановка столбцов может изменить результат леса даже при том же `random_state`. Передавайте весь конвейер в `cross_val_score`, чтобы подготовка признаков обучалась заново на обучающей части каждого фолда.
 
 Сохраните приросты `lr_gain` и `rf_gain` (новые минус исходные, 3 знака, по неокруглённым средним) и `rf_std` — разброс (`std`) AUC леса по фолдам на исходной таблице (3 знака).
 
@@ -574,6 +574,16 @@ from sklearn.model_selection import train_test_split, KFold, cross_val_score
 from sklearn.preprocessing import StandardScaler
 from sklearn.linear_model import LogisticRegression
 from sklearn.ensemble import RandomForestClassifier
+from sklearn.compose import make_column_selector, make_column_transformer
+from sklearn.preprocessing import OneHotEncoder
+from sklearn.pipeline import make_pipeline
+
+def guest_encoder():
+    return make_column_transformer(
+        ("passthrough", make_column_selector(dtype_include="number")),
+        (OneHotEncoder(handle_unknown="ignore", sparse_output=False),
+         make_column_selector(dtype_exclude="number")),
+    )
 
 g = pd.read_csv("guests_churn.csv")
 y = g["churned"]
@@ -598,12 +608,10 @@ from sklearn.compose import make_column_selector as _selector, make_column_trans
 from sklearn.pipeline import make_pipeline as _pipe
 from sklearn.preprocessing import OneHotEncoder as _onehot
 
-def _guest_encoder():
-    return _columns(
-        ("passthrough", _selector(dtype_include="number")),
-        (_onehot(handle_unknown="ignore", sparse_output=False),
-         _selector(dtype_exclude="number")),
-    )
+def _guest_encoder(categories_first):
+    numeric = ("passthrough", _selector(dtype_include="number"))
+    categorical = (_onehot(handle_unknown="ignore", sparse_output=False), _selector(dtype_exclude="number"))
+    return _columns(categorical, numeric) if categories_first else _columns(numeric, categorical)
 
 _g = _pd.read_csv('guests_churn.csv')
 _y = _g['churned']
@@ -612,17 +620,24 @@ _n = _g.copy()
 _n['is_new'] = (_n['tenure_months'] <= 3).astype(int)
 _n['compl_x_deliv'] = _n['complaints'] * _n['delivery_share']
 _n['log_days'] = _np.log1p(_n['days_since_last'])
-def _sc(df):
+def _sc(df, categories_first=False):
     X = df.drop(columns=['guest_id', 'churned', 'card_blocked']).fillna({'avg_check': 0})
     a, b, c, d = _tts(X, _y, test_size=0.25, random_state=42, stratify=_y)
-    lr = _cvs(_pipe(_guest_encoder(), _SS(), _LR(max_iter=2000)), a, c, cv=_kf, scoring='roc_auc')
-    rf = _cvs(_pipe(_guest_encoder(), _RF(n_estimators=50, random_state=0)), a, c, cv=_kf, scoring='roc_auc')
+    lr = _cvs(_pipe(_guest_encoder(categories_first), _SS(), _LR(max_iter=2000)), a, c, cv=_kf, scoring='roc_auc')
+    rf = _cvs(_pipe(_guest_encoder(categories_first), _RF(n_estimators=50, random_state=0)), a, c, cv=_kf, scoring='roc_auc')
     return lr, rf
-_l0, _r0 = _sc(_g)
-_l1, _r1 = _sc(_n)
-assert close(need('lr_gain'), round(_l1.mean() - _l0.mean(), 3)), f'lr_gain = {need("lr_gain")}, а ожидалось {round(_l1.mean() - _l0.mean(), 3)}. Логистическая регрессия — на отмасштабированной обучающей части.'
-assert close(need('rf_gain'), round(_r1.mean() - _r0.mean(), 3)), f'rf_gain = {need("rf_gain")}, а ожидалось {round(_r1.mean() - _r0.mean(), 3)}. Лес — RandomForestClassifier(n_estimators=50, random_state=0) на X_train без масштаба, cv=kf.'
-assert close(need('rf_std'), round(_r0.std(), 3)), f'rf_std = {need("rf_std")}, а ожидалось {round(_r0.std(), 3)}. Это .std() массива из cross_val_score леса на исходной таблице.'
+def _expected(categories_first):
+    l0, r0 = _sc(_g, categories_first)
+    l1, r1 = _sc(_n, categories_first)
+    return round(l1.mean() - l0.mean(), 3), round(r1.mean() - r0.mean(), 3), round(r0.std(), 3)
+
+_actual = [need(k) for k in ('lr_gain', 'rf_gain', 'rf_std')]
+def _matches(expected):
+    return all(close(a, b) for a, b in zip(_actual, expected))
+_standard = _expected(False)
+if not _matches(_standard):
+    _alternate = _expected(True)
+    assert _matches(_alternate), 'Сверьте три показателя для одного и того же порядка столбцов. В обоих опытах используйте одни и те же строки обучения и фолды kf; для rf_std возьмите пять AUC исходного леса.'
 ```
 
 ### hint

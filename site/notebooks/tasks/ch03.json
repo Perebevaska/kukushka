@@ -710,7 +710,7 @@
    ],
    "display": true,
    "setup": "",
-   "check": "import pandas as _pd\nb = _pd.read_csv('clients_raw.csv')['birth_date']\nwant = _pd.to_datetime(b, format='%Y-%m-%d', errors='coerce').fillna(_pd.to_datetime(b, format='%d.%m.%Y', errors='coerce'))\ngot = need('born', _pd.Series)\nassert _pd.api.types.is_datetime64_any_dtype(got), f'born — {got.dtype}, а нужны даты.'\nsame = (got.fillna(_pd.Timestamp(0)) == want.fillna(_pd.Timestamp(0)))\nassert same.all(), f'Не совпадает {(~same).sum()} дат. Например, исходное {b[~same].iloc[0]!r} → {got[~same].iloc[0]}. Формат mixed путает день и месяц — разберите два формата отдельно.'\nassert need('n_born') == want.notna().sum(), f'n_born = {need(\"n_born\")}.'",
+   "check": "import pandas as _pd\nb = _pd.read_csv('clients_raw.csv')['birth_date']\nwant = _pd.to_datetime(b, format='%Y-%m-%d', errors='coerce').fillna(_pd.to_datetime(b, format='%d.%m.%Y', errors='coerce'))\ngot = need('born', _pd.Series)\nassert _pd.api.types.is_datetime64_any_dtype(got), f'born — {got.dtype}, а нужны даты.'\nassert got.index.is_unique and got.index.difference(want.index).empty and want.index.difference(got.index).empty, 'Сохраните по одному результату на каждую исходную строку с её индексом.'\ngot = got.reindex(want.index)\nsame = got.eq(want) | (got.isna() & want.isna())\nassert same.all(), f'Не совпадает {(~same).sum()} дат. Например, исходное {b[~same].iloc[0]!r} → {got[~same].iloc[0]}. Проверьте порядок дня и месяца и оставьте NaT при неудачном разборе.'\nassert need('n_born') == want.notna().sum(), f'n_born = {need(\"n_born\")}.'",
    "starter": "import pandas as pd\ndf = pd.read_csv(\"clients_raw.csv\")",
    "solution": "import pandas as pd\ndf = pd.read_csv(\"clients_raw.csv\")\niso = pd.to_datetime(df[\"birth_date\"], format=\"%Y-%m-%d\", errors=\"coerce\")\nru = pd.to_datetime(df[\"birth_date\"], format=\"%d.%m.%Y\", errors=\"coerce\")\nborn = iso.fillna(ru)\nn_born = born.notna().sum()",
    "hints": [
@@ -1332,7 +1332,7 @@
    ],
    "display": true,
    "setup": "",
-   "check": "import pandas as _pd\np0 = _pd.read_csv('pos_december.csv', sep=';')\nm = set(_pd.read_csv('menu.csv')['drink'])\np = need('pos', _pd.DataFrame)\nleft = set(p['drink']) - m\nassert not left, f'Не нашлись в меню: {sorted(left)}.'\nassert need('unknown') == set(), f'unknown = {need(\"unknown\")} — должно быть пустое множество.'\nwant = p0['drink'].str.strip().str.capitalize().replace({'Каппучино': 'Капучино', 'Флет уайт': 'Флэт уайт', 'Амерекано': 'Американо'})\nassert (p['drink'] == want).all(), 'Названия не совпадают с ожидаемыми.'",
+   "check": "import pandas as _pd\np0 = _pd.read_csv('pos_december.csv', sep=';')\nm = set(_pd.read_csv('menu.csv')['drink'])\np = need('pos', _pd.DataFrame)\nleft = set(p['drink']) - m\nassert not left, f'Не нашлись в меню: {sorted(left)}.'\nassert need('unknown') == set(), f'unknown = {need(\"unknown\")} — должно быть пустое множество.'\nwant = p0['drink'].str.strip().str.capitalize().replace({'Каппучино': 'Капучино', 'Флет уайт': 'Флэт уайт', 'Амерекано': 'Американо'})\nexpected = p0.assign(drink=want).value_counts(['id', 'drink']).sort_index()\nactual = p.value_counts(['id', 'drink']).sort_index()\nassert actual.equals(expected), 'Проверьте название напитка для каждой продажи. Сохраните все строки выгрузки, включая повторяющиеся.'",
    "starter": "import pandas as pd\npos = pd.read_csv(\"pos_december.csv\", sep=\";\", decimal=\",\")\nmenu = pd.read_csv(\"menu.csv\")",
    "solution": "import pandas as pd\npos = pd.read_csv(\"pos_december.csv\", sep=\";\", decimal=\",\")\nmenu = pd.read_csv(\"menu.csv\")\ntypos = {\"Каппучино\": \"Капучино\", \"Флет уайт\": \"Флэт уайт\", \"Амерекано\": \"Американо\"}\npos[\"drink\"] = pos[\"drink\"].str.strip().str.capitalize().replace(typos)\nunknown = set(pos[\"drink\"]) - set(menu[\"drink\"])",
    "hints": [
@@ -1530,7 +1530,7 @@
    ],
    "display": true,
    "setup": "",
-   "check": "import pandas as _pd\nsp = _pd.read_csv('orders_3m.csv').groupby('client_id')['amount'].sum()\nq = _pd.qcut(sp, 4, labels=[1, 2, 3, 4])\nwant = round(sp[q == 4].sum() / sp.sum() * 100, 1)\nassert close(need('top_share'), want), f'top_share = {need(\"top_share\")}, а нужно {want}.'",
+   "check": "import pandas as _pd\nsp = _pd.read_csv('orders_3m.csv').groupby('client_id')['amount'].sum()\nq = _pd.qcut(sp, 4, labels=[1, 2, 3, 4])\nwant = round(sp[q == 4].sum() / sp.sum() * 100, 1)\nassert close(need('top_share'), want), 'Сверьте вход qcut: на каждую карту должна приходиться одна сумма за период. Для процента поделите выручку верхней группы на выручку всех гостей с картой.'",
    "starter": "import pandas as pd\ndf = pd.read_csv(\"orders_3m.csv\")",
    "solution": "import pandas as pd\ndf = pd.read_csv(\"orders_3m.csv\")\nspend = df.groupby(\"client_id\")[\"amount\"].sum()\nq = pd.qcut(spend, 4, labels=[\"Q1\", \"Q2\", \"Q3\", \"Q4\"])\ntop_share = round(spend[q == \"Q4\"].sum() / spend.sum() * 100, 1)",
    "hints": [

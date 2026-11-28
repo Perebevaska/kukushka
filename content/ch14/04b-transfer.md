@@ -259,7 +259,11 @@ ResNet в браузере не запустить, поэтому в задач
 
 ## task: folders | Загрузить фото из папок | base
 
-В заготовке на диске создана папка `vitrina/train` с подпапками классов — как приходят фото от фотографа. Кроме картинок там есть мусор: служебные файлы систем, заметки, один битый PNG, а одна фотография сохранена с расширением в верхнем регистре (`.PNG`). Загрузите все **читаемые** PNG (расширение без учёта регистра) в массив `X` формы (n, 32, 32), метки — в `y` (номер класса по алфавиту имён папок, как у `ImageFolder`), имена классов — в `classes` (список по алфавиту). Сохраните `counts` — словарь «класс → число фото» и `bad` — список имён файлов (`path.name`), которые не удалось прочитать.
+В `vitrina/train` каждая подпапка соответствует классу. Внутри есть фотографии, служебные файлы и один битый PNG.
+
+1. Сохраните имена классов по алфавиту в списке `classes`. Позиция папки в этом списке — номер класса.
+2. Прочитайте PNG, включая файлы с расширением `.PNG`. Для каждой читаемой картинки добавьте в `X` кадр 32 × 32 в оттенках серого (яркость 0–255), а в `y` — его метку. В результате форма `X` — (n, 32, 32), форма `y` — (n,).
+3. В `counts` укажите число прочитанных кадров каждого класса. В `bad` запишите имена PNG, которые не удалось прочитать (`path.name`). Файлы других форматов пропустите.
 
 ### setup
 ```python
@@ -307,9 +311,12 @@ for p in ps:
 assert list(need('classes')) == names, f'classes = {list(need("classes"))}, а нужно {names}: имена папок по алфавиту.'
 Xs = _np.asarray(need('X'))
 assert Xs.shape == (len(good), 32, 32), f'X.shape = {Xs.shape}, а нужно {(len(good), 32, 32)}. Проверьте, что нашлись файлы .PNG в верхнем регистре и пропущены битые и не-картинки.'
+ys = _np.asarray(need('y'))
+assert ys.shape == (len(Xs),), 'В y нужна ровно одна метка на каждый прочитанный кадр X. Добавляйте метку после успешного чтения PNG.'
+assert _np.isin(ys, _np.arange(len(names))).all(), 'Метки y — целые номера классов от нуля в порядке classes.'
 order = sorted(range(len(good)), key=lambda i: (lab[i], good[i].tobytes()))
-mine = sorted(range(len(Xs)), key=lambda i: (int(need('y')[i]), Xs[i].astype(_np.uint8).tobytes()))
-assert all(_np.array_equal(Xs[mine[k]], good[order[k]]) and int(need('y')[mine[k]]) == lab[order[k]] for k in range(len(good))), 'Картинки или метки не совпадают: метка — номер имени родительской папки в отсортированном списке classes.'
+mine = sorted(range(len(Xs)), key=lambda i: (ys[i], Xs[i].astype(_np.uint8).tobytes()))
+assert all(_np.array_equal(Xs[mine[k]], good[order[k]]) and ys[mine[k]] == lab[order[k]] for k in range(len(good))), 'Картинки или метки не совпадают: метка — номер имени родительской папки в отсортированном списке classes.'
 want = {n: lab.count(i) for i, n in enumerate(names)}
 assert dict(need('counts', dict)) == want, f'counts = {need("counts")}, а нужно {want}.'
 assert sorted(need('bad')) == sorted(badw), f'bad = {need("bad")}, а нужно {badw}: имена PNG-файлов, на которых Image.open упал.'

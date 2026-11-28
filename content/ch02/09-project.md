@@ -529,8 +529,8 @@ full = (_pd0.read_csv("orders_3m.csv", parse_dates=["datetime"])
 ```python
 import pandas as pd
 # full уже собрана: заказы + справочник кофеен + меню, datetime — дата
-full.head(3)
 SIZE_K = {"S": 1.0, "M": 1.25, "L": 1.5}
+full.head(3)
 ```
 
 ### check

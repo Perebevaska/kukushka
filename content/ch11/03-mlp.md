@@ -242,13 +242,13 @@ print(pd.DataFrame(rows).to_string(index=False))
 На графике точки показаны каждые пять эпох. В конце AUC обучения выше AUC валидации на 0.034. Сравните последние участки обеих кривых.
 :::
 
-В упражнениях по выбору alpha, эпохи и глубины сразу откладывают 600 финальных гостей. На 1 350 обучают, на 450 сравнивают настройки. Масштабирование обучают на обучающей части. Финальную выборку используют после выбора конфигурации.
+В «Первой сети» те же 600 гостей служат валидацией для сравнения с первым примером. Упражнения по выбору alpha, эпохи и глубины моделируют отдельный эксперимент с теми же данными: в начале откладывают 600 гостей для финальной оценки. На 1 350 обучают, на 450 сравнивают настройки. Масштабирование обучают на обучающей части. Финальную выборку используют после выбора конфигурации.
 
 ## Практика
 
 ## task: first-mlp | Первая сеть | warmup
 
-Обучите `make_pipeline(StandardScaler(), MLPClassifier(hidden_layer_sizes=(16,), max_iter=300, random_state=0))` на оттоке и сохраните `auc` на тесте (3 знака) и `n_weights` — число весов в первом слое (`model[-1].coefs_[0].size`).
+Обучите `make_pipeline(StandardScaler(), MLPClassifier(hidden_layer_sizes=(16,), max_iter=300, random_state=0))` на 1 800 гостях. Сохраните `auc` на тех же 600 валидационных гостях, что в первом примере (3 знака) и `n_weights` — число весов в первом слое (`model[-1].coefs_[0].size`).
 
 ### starter
 ```python
@@ -262,7 +262,8 @@ from sklearn.metrics import roc_auc_score
 g = pd.read_csv("guests_churn.csv")
 y = g["churned"]
 X = pd.get_dummies(g.drop(columns=["guest_id", "churned", "card_blocked"]), dtype=int).fillna({"avg_check": 0})
-X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.25, random_state=42, stratify=y)
+X_train, X_validation, y_train, y_validation = train_test_split(X, y, test_size=0.25, random_state=42, stratify=y)
+X_test, y_test = X_validation, y_validation  # имена для совместимости с прежними решениями
 
 ```
 
@@ -300,11 +301,11 @@ from sklearn.metrics import roc_auc_score
 g = pd.read_csv("guests_churn.csv")
 y = g["churned"]
 X = pd.get_dummies(g.drop(columns=["guest_id", "churned", "card_blocked"]), dtype=int).fillna({"avg_check": 0})
-X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.25, random_state=42, stratify=y)
+X_train, X_validation, y_train, y_validation = train_test_split(X, y, test_size=0.25, random_state=42, stratify=y)
 
 model = make_pipeline(StandardScaler(), MLPClassifier(hidden_layer_sizes=(16,), max_iter=300, random_state=0))
 model.fit(X_train, y_train)
-auc = round(roc_auc_score(y_test, model.predict_proba(X_test)[:, 1]), 3)
+auc = round(roc_auc_score(y_validation, model.predict_proba(X_validation)[:, 1]), 3)
 n_weights = model[-1].coefs_[0].size
 ```
 
@@ -342,11 +343,11 @@ p2 = n_params(64, (128, 64), 10)
 ```
 
 ### explain
-`p1` = 545 — ровно столько весов и сдвигов у сети на 15 признаках гостей из раздела про `alpha`. Сеть 64 → 128 → 64 → 10 — это уже почти 17 тысяч параметров. Для 1 800 обучающих строк столько параметров — гарантия переобучения без регуляризации. Для миллионов изображений — скромная сеть.
+`p1` = 545 — ровно столько весов и сдвигов у сети на 15 признаках гостей из раздела про `alpha`. У сети 64 → 128 → 64 → 10 получается 17 226 параметров. При 1 800 обучающих строках такая сеть может запомнить шум. Чтобы проверить, проявилось ли переобучение, проследите за качеством по эпохам: продолжает ли оно улучшаться на обучении, когда на валидации уже ухудшается?
 
 ## task: p-mlp | Конвейер с сетью | warmup
 
-Соберите обучение регрессионной сети на маленьких данных.
+Соберите обучение регрессионной сети на маленьких данных. Последней строкой выведите True или False: превышает ли R² на обучающих строках порог 0,9?
 
 ### parsons
 ```python
@@ -364,7 +365,7 @@ print(model.score(X, y) > 0.9)
 
 ### check
 ```python
-assert _lines and _lines[-1] == 'True', f'Сейчас: {_lines}.'
+assert _lines and _lines[-1] == 'True', 'Сравните R² на обучающих строках с порогом 0,9 и выведите результат сравнения (True или False).'
 ```
 
 ### hint

@@ -156,7 +156,7 @@ print("seed 2:", c.round(3), "— совпадает:", np.array_equal(a, c))
 С одинаковым seed результат совпал до последнего знака, с другим — немного отличается. Это два вывода сразу:
 
 1. **Всегда фиксируйте seed** и записывайте его в журнал — иначе результат не повторить.
-2. **Разные seed дают разные метрики**, хотя модель «та же». Этот разброс — шум. Улучшение, меньшее шума, — не улучшение.
+2. **Разные seed дают разные метрики**, хотя модель «та же». Этот разброс — шум. Чтобы понять, повторяется ли выигрыш, сравните модели на одинаковых разбиениях: на каждом посчитайте разницу метрик. Даже небольшой средний выигрыш может быть устойчивым. Его практическую пользу отдельно проверяют по стоимости ошибок.
 
 ::: predict
 ```python static
@@ -315,13 +315,23 @@ from sklearn.model_selection import cross_val_score
 
 mlflow.set_experiment("churn")                       # группа запусков; создастся, если её нет
 
+run_ids = []
 for depth in [3, 6, None]:
     est = RandomForestClassifier(200, max_depth=depth, min_samples_leaf=5, random_state=0)
-    with mlflow.start_run(run_name=f"forest-depth-{depth}"):
+    with mlflow.start_run(run_name=f"forest-depth-{depth}") as run:
+        run_ids.append(run.info.run_id)
         scores = cross_val_score(make(est), X_train, y_train, cv=CV, scoring="roc_auc")
         mlflow.log_params({"model": "forest", "max_depth": depth, "seed": 0, "data_md5": DATA_MD5})
         mlflow.log_metrics({"cv_auc_mean": scores.mean(), "cv_auc_std": scores.std()})
         final = make(est).fit(X_train, y_train)
+        rows = X_train.iloc[:20]
+        control = {
+            "guest_id": g.loc[rows.index, "guest_id"].tolist(),
+            "columns": rows.columns.tolist(),
+            "data": json.loads(rows.to_json(orient="values", double_precision=15)),
+            "expected": final.predict_proba(rows).tolist(),
+        }
+        mlflow.log_dict(control, "control/predictions.json")
         mlflow.sklearn.log_model(
             final, name="model",
             skops_trusted_types=["numpy.dtype", "sklearn.tree._tree.Tree"],
@@ -354,9 +364,11 @@ from mlflow.tracking import MlflowClient
 
 runs = mlflow.search_runs(experiment_names=["churn"], filter_string="attributes.status = 'FINISHED'",
                           order_by=["metrics.cv_auc_mean DESC"])
-uri = f"runs:/{runs.iloc[0].run_id}/model"
-rows = X_train.iloc[:20]
-expected = mlflow.sklearn.load_model(uri).predict_proba(rows)
+best_run = runs[runs.run_id.isin(run_ids)].iloc[0].run_id
+uri = f"runs:/{best_run}/model"
+control = mlflow.artifacts.load_dict(f"runs:/{best_run}/control/predictions.json")
+rows = pd.DataFrame(control["data"], columns=control["columns"], index=control["guest_id"])
+expected = np.asarray(control["expected"])
 version = mlflow.register_model(uri, "churn")
 MlflowClient().set_registered_model_alias("churn", "champion", version.version)
 loaded = mlflow.sklearn.load_model("models:/churn@champion")
@@ -494,7 +506,9 @@ print(same_7, same_7_8, max_gap)
 
 ## task: log-csv | Журнал на диске | base
 
-Напишите `append_run(run, path)`: дописать словарь `run` одной строкой в CSV (`mode="a"`, заголовок — только если файла ещё нет, без индекса). Удалите старый `journal.csv`, если он есть, и запишите в него три запуска из заготовки (`r1`, `r2`, `r3`). Прочитайте файл в `back`. В `n_header_lines` — сколько строк файла начинается с `run_id` (должна быть одна).
+Напишите `append_run(run, path)`: дописать словарь `run` одной строкой в CSV (`mode="a"`, заголовок — только если файла ещё нет, без индекса). При первой записи ключи задают заголовок. Во всех следующих словарях те же поля могут идти в другом порядке: каждое значение должно попасть под заголовок своего поля.
+
+Проверьте функцию: удалите старый `journal.csv`, если он есть, и запишите в него три уже загруженных запуска (`r1`, `r2`, `r3`). Прочитайте файл в `back`. В `n_header_lines` — сколько строк файла начинается с `run_id` (должна быть одна).
 
 ### setup
 ```python

@@ -279,7 +279,9 @@ p = p.reset_index(drop=True)
 assert len(p) == 8, f'Строк {len(p)}, а нужно 8.'
 assert {'sentiment', 'topic', 'ok'} <= set(p.columns), f'Колонки: {list(p.columns)}.'
 okw = [True, True, True, False, False, False, True, False]
-assert [bool(x) for x in p['ok']] == okw, f'ok = {list(p["ok"])}, а нужно {okw}.'
+import numpy as _np
+assert all(isinstance(x, (bool, _np.bool_)) for x in p['ok']), 'ok: у каждой строки нужен логический флаг True или False без пропусков.'
+assert list(p['ok']) == okw, f'ok = {list(p["ok"])}, а нужно {okw}.'
 assert list(p.loc[[0, 1, 2, 6], 'topic']) == ['доставка', 'кофе', 'атмосфера', 'обслуживание'], 'Темы годных ответов разобраны неверно.'
 assert list(p.loc[[0, 1, 2, 6], 'sentiment']) == ['negative', 'positive', 'positive', 'positive'], 'Тональности годных ответов разобраны неверно.'
 assert p.loc[[3, 4, 5, 7], ['sentiment', 'topic']].isna().all().all(), 'У негодных ответов sentiment и topic должны быть None.'
@@ -300,7 +302,7 @@ for _answer, _expected in _cases:
     if isinstance(_row, (dict, _pd.Series)):
         assert all(_key in _row for _key in _fields), 'Укажите sentiment, topic и ok в возвращаемой записи.'
         _row = tuple(_row[_key] for _key in _fields)
-    assert isinstance(_row, (tuple, list)) and tuple(_row) == _expected, f'parse({_answer!r}): ожидалось {_expected}. Проверьте разрешённые темы, тональности и негодный ответ.'
+    assert isinstance(_row, (tuple, list)) and len(_row) == 3 and isinstance(_row[2], (bool, _np.bool_)) and tuple(_row) == _expected, f'parse({_answer!r}): ожидалось {_expected}. Проверьте разрешённые темы, тональности и негодный ответ.'
 assert need('n_bad') == 4, f'n_bad = {need("n_bad")}.'
 ```
 

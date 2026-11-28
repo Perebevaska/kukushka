@@ -376,7 +376,7 @@ print(day_total, morning, share_morning)
 
 ## task: daily | Дни и недели | warmup
 
-Сохраните `daily` — заказы по дням (сумма), `weekly_mean` — среднее число заказов в день по неделям (сначала дни, потом среднее по неделям: `daily.resample("W").mean()`) и `week_days` — сколько дней попало в каждую неделю (`daily.resample("W").count()`). В `best_week` — метку (воскресенье, конец недели) **полной** недели (7 дней) с наибольшим средним, в `best_mean` — это среднее (1 знак).
+Сохраните `daily` — заказы по дням (сумма), `weekly_mean` — среднее число заказов в день по неделям (сначала дни, потом среднее по неделям: `daily.resample("W").mean()`) и `week_days` — сколько дней попало в каждую неделю (`daily.resample("W").count()`). В `best_week` — метку (воскресенье, конец недели) **полной** недели (7 дней) с наибольшим средним, в `best_mean` — это среднее (1 знак). При равенстве подойдёт любая полная неделя с таким максимумом.
 
 ### starter
 ```python
@@ -401,8 +401,8 @@ _same_series(need('weekly_mean'),w0,1e-6)
 c0 = d0.resample('W').count()
 _same_series(need('week_days'),c0)
 full = w0[c0 == 7]
-assert need('best_week') != w0.idxmax(), f'best_week = {need("best_week")}: в эту «неделю» попал один день, 31 августа. Нужна лучшая полная неделя: week_days == 7.'
-assert need('best_week') == full.idxmax(), f'best_week = {need("best_week")}, а нужно {full.idxmax().date()}.'
+assert need('best_week') in full.index, 'Для best_week выберите метку воскресенья из недель, в которых есть все семь дневных значений.'
+assert full.loc[need('best_week')] == full.max(), 'Сравните средние только среди недель с семью дневными значениями и возьмите дату воскресенья одной из лучших.'
 assert close(need('best_mean'), round(full.max(), 1), 0.06), f'best_mean = {need("best_mean")}, а нужно {round(float(full.max()), 1)}.'
 ```
 
@@ -624,7 +624,7 @@ s0 = _pd.read_csv('app_orders.csv', parse_dates=['datetime'], index_col='datetim
 z = (s0 == 0).groupby(s0.index.hour).mean().round(2)
 g = need('zero_by_hour', _pd.Series).sort_index()
 assert list(g.index) == list(range(24)) and all(close(g[h], z[h], 0.006) for h in range(24)), 'zero_by_hour — доля нулей по s.index.hour.'
-assert list(need('night_hours', list)) == [h for h in range(24) if z[h] > 0.3], f'night_hours = {need("night_hours")}.'
+assert sorted(need('night_hours', list)) == [h for h in range(24) if z[h] > 0.3], 'night_hours: включите один раз каждый час, для которого доля нулей больше 0.3.'
 day = s0[(s0.index.hour >= 8) & (s0.index.hour <= 20)]; zz = day[day == 0]
 assert need('n_day_zeros') == len(zz), f'n_day_zeros = {need("n_day_zeros")}.'
 assert list(need('outage_dates', list)) == sorted(set(zz.index.date)), f'outage_dates = {need("outage_dates")}.'
@@ -675,7 +675,7 @@ usual = _pd.concat([s0.shift(168 * k) for k in range(1, 5)], axis=1).median(axis
 h = s0.index.hour
 m = (h >= 10) & (h <= 20) & (usual >= 8) & (s0 < 0.2 * usual)
 want = list(s0.index[m])
-assert list(need('bad_hours')) == want, f'bad_hours: найдено {len(need("bad_hours"))} часов, а нужно {len(want)}.'
+assert sorted(need('bad_hours')) == sorted(want), 'bad_hours: сверьте часовые метки со всеми условиями аномалии, каждую метку запишите один раз.'
 assert list(need('bad_days')) == sorted({t.date() for t in want}), f'bad_days = {need("bad_days")}.'
 ```
 

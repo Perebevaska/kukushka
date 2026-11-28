@@ -523,7 +523,7 @@ same_bag = bow[0] == bow[2]
 
 ## task: hapax | Редкие слова | base
 
-Посчитайте частоты всех слов в отзывах (токенизатор `tokenize` — в заготовке). Сохраните `n_words` — размер словаря, `once` — отсортированный список слов, встретившихся ровно один раз, `share_once_vocab` — их долю среди **разных** слов словаря и `share_once_tokens` — их долю среди **всех** употреблений слов (обе доли — 4 знака).
+Посчитайте частоты всех слов в отзывах (таблица отзывов `r` и функция `tokenize(text)` уже загружены в редактор). Сохраните `n_words` — размер словаря, `once` — отсортированный список слов, встретившихся ровно один раз, `share_once_vocab` — их долю среди **разных** слов словаря и `share_once_tokens` — их долю среди **всех** употреблений слов (обе доли — 4 знака).
 
 ### setup
 ```python
@@ -584,7 +584,7 @@ print(n_words, len(once), share_once_vocab, share_once_tokens)
 
 ## task: bigrams | Пары слов в плохих отзывах | plus
 
-Мешок слов теряет порядок, но пары соседних слов (**биграммы**) его частично сохраняют: «не понравился» — одна биграмма. Для каждого отзыва соберите множество его биграмм (`zip(tokens, tokens[1:])`). Посчитайте для каждой биграммы долю плохих (`rating <= 3`) и долю хороших отзывов, где она встречается. Сохраните `top_bad` — список из 5 биграмм (кортежей) с наибольшей разностью «доля в плохих − доля в хороших» (по убыванию), и `diff_top` — эту разность для первой из них (3 знака).
+Мешок слов теряет порядок, но пары соседних слов (**биграммы**) его частично сохраняют: «не понравился» — одна биграмма. В редакторе уже есть таблица отзывов `r` и функция `tokenize(text)`, которая возвращает список токенов. Возьмите текст из `r["text"]`, а оценку — из `r["rating"]`. Для каждого отзыва соберите множество его биграмм (`zip(tokens, tokens[1:])`). Посчитайте для каждой биграммы долю плохих (`rating <= 3`) и долю хороших отзывов, где она встречается. Сохраните `top_bad` — список из 5 биграмм (кортежей) с наибольшей разностью «доля в плохих − доля в хороших» (по убыванию), и `diff_top` — эту разность для первой из них (3 знака). Если за пятое место делят одинаковую разность несколько пар, можно выбрать любую из них.
 
 ### setup
 ```python
@@ -605,22 +605,49 @@ bad = r["rating"] <= 3
 
 ### check
 ```python
-from collections import Counter as _C
-r0, tk = need('r'), need('tokenize')
-b0 = r0['rating'] <= 3
-cb, cg = _C(), _C()
-for t, isb in zip(r0['text'], b0):
-    tok = tk(t); bg = set(zip(tok, tok[1:]))
-    (cb if isb else cg).update(bg)
-nb, ng = int(b0.sum()), int((~b0).sum())
-d = {k: cb[k] / nb - cg[k] / ng for k in set(cb) | set(cg)}
-w = sorted(d, key=lambda k: (-d[k], k))[:5]
-got = [tuple(x) for x in need('top_bad', list)]
-assert len(got) == 5, 'top_bad — 5 биграмм.'
-assert len(set(got)) == 5 and all(k in d for k in got), 'top_bad — пять разных биграмм из отзывов.'
-assert all(d[got[i]] >= d[got[i+1]] - 1e-12 for i in range(4)), 'Расположите биграммы по убыванию разности долей.'
-assert min(d[k] for k in got) >= d[w[-1]] - 1e-12, 'Все пять биграмм должны входить в лидеры по разности долей; при равенстве подойдёт любая.'
-assert close(need('diff_top'), round(d[w[0]], 3), 0.0011), f'diff_top = {need("diff_top")}.'
+from collections import Counter as _Counter
+from pathlib import Path as _Path
+from tempfile import TemporaryDirectory as _TempDir
+import os as _os
+import re as _re
+import pandas as _pd
+
+def _tokens(text):
+    return _re.findall(r"[а-яё]+", text.lower())
+
+def _check_scores(frame, top, first_score):
+    bad = frame["rating"] <= 3
+    by_group = {True: _Counter(), False: _Counter()}
+    for text, is_bad in zip(frame["text"], bad):
+        words = _tokens(text)
+        by_group[is_bad].update(set(zip(words, words[1:])))
+    low, high = by_group[True], by_group[False]
+    scores = {k: low[k] / bad.sum() - high[k] / (~bad).sum() for k in low.keys() | high.keys()}
+    leaders = sorted(scores.values(), reverse=True)[:5]
+    assert isinstance(top, list) and len(top) == 5, 'top_bad — список из пяти биграмм.'
+    pairs = [tuple(x) for x in top]
+    assert len(set(pairs)) == 5 and all(k in scores for k in pairs), 'Укажите пять разных пар слов из выданных отзывов.'
+    assert all(close(scores[k], v) for k, v in zip(pairs, leaders)), 'Расположите пары по убыванию разности долей. Считайте все отзывы каждой группы; одна пара даёт не более одного голоса от отзыва.'
+    assert close(first_score, round(leaders[0], 3)), 'Повтор пары внутри одного отзыва даёт ей всего один голос. Для первой пары разделите число таких отзывов в каждой группе на размер этой группы, вычтите долю в хороших из доли в плохих и округлите до трёх знаков.'
+
+_source = _pd.read_csv('reviews_text.csv')
+_check_scores(_source, need('top_bad'), need('diff_top'))
+# Повтор пары внутри отзыва должен отличаться от той же пары в двух отзывах.
+_low = _source.loc[_source["rating"] <= 3].head(3).copy()
+_high = _source.loc[_source["rating"] > 3].head(3).copy()
+_low["text"] = ["горький кофе горький кофе горький кофе", "горький кофе без пенки", "долго ждали холодный кофе"]
+_high["text"] = ["вкусный кекс", "тёплый чай", "свежий кекс"]
+_probe = _pd.concat([_low, _high], ignore_index=True)
+# Одинаковый вход для решений с готовой r и с самостоятельным чтением CSV.
+_previous = _Path.cwd()
+with _TempDir() as _folder:
+    try:
+        _os.chdir(_folder)
+        _probe.to_csv('reviews_text.csv', index=False)
+        _next = rerun_with(r=_probe.copy(), pd=_pd, re=_re, tokenize=_tokens)
+    finally:
+        _os.chdir(_previous)
+_check_scores(_probe, _next.get('top_bad'), _next.get('diff_top'))
 ```
 
 ### hint

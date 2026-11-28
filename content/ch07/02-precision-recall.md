@@ -655,7 +655,7 @@ f1_all = round(f1_score(y_test, pred), 3)
 - `rec1` — полноту для класса 1 (3 знака);
 - `rec0` — полноту для класса 0 (3 знака);
 - `support1` — сколько ушедших в тесте (целое);
-- `macro_f1` — F1 из строки `macro avg` (3 знака).
+- `macro_f1` — F1 из строки `macro avg` (3 знака). В этом среднем оба класса имеют одинаковый вес.
 
 ### starter
 ```python
@@ -682,7 +682,7 @@ _a, _b, _c, _e = _tts(_X, _y, test_size=0.25, random_state=42, stratify=_y)
 _r = _cr(_e, _RF(n_estimators=50, random_state=0).fit(_a, _c).predict(_b), output_dict=True)
 assert close(need('rec1'), round(_r['1']['recall'], 3)), f'rec1 = {need("rec1")}, а нужно {round(_r["1"]["recall"], 3)}. Это report["1"]["recall"].'
 assert close(need('rec0'), round(_r['0']['recall'], 3)), f'rec0 = {need("rec0")}, а нужно {round(_r["0"]["recall"], 3)}. Ключи классов в отчёте — строки: "0" и "1".'
-assert int(need('support1')) == int(_r['1']['support']), f'support1 = {need("support1")}, а нужно {int(_r["1"]["support"])} — support из строки класса 1.'
+assert need('support1') == _r['1']['support'], f'support1 = {need("support1")}, а нужно {int(_r["1"]["support"])} — support из строки класса 1.'
 assert close(need('macro_f1'), round(_r['macro avg']['f1-score'], 3)), f'macro_f1 = {need("macro_f1")}, а нужно {round(_r["macro avg"]["f1-score"], 3)}. Ключ строки — "macro avg", ключ метрики — "f1-score" (через дефис).'
 ```
 

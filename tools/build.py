@@ -485,11 +485,21 @@ def _nb_tools(root: str, cid: str = '') -> str:
     outlines = {'ch02': 'цель → данные → гипотезы или вопросы → выводы',
                 'ch03': 'цель → данные → журнал очистки → качество данных → портрет гостей',
                 'ch04': 'главный вывод → журнал очистки → графики → проверка рекомендаций',
-                'ch05': 'план до анализа → дизайн → метрики с интервалами → решение'}
+                'ch05': 'план до анализа → дизайн → метрики с интервалами → решение',
+                'ch10': 'апрельский выбор → июльский выпуск → письмо и передача',
+                'ch11': 'изображения → сравнение моделей → очередь оператора → передача',
+                'ch12': 'время выпуска → прогноз по часам → потребность в людях и стоимость',
+                'ch13': 'отзыв и его ID → сигналы по периодам → письмо управляющей',
+                'ch14': 'кадр и ячейка → выбор правила → следующая смена → письмо пекарю',
+                'ch15': 'квартальные срезы → выбор модели → бюджет → передача CRM'}
     filename = f'{cid}-project-template.ipynb' if cid in outlines else 'project-template.ipynb'
     outline = outlines.get(cid, 'цель → данные → предобработка → анализ и модели → выводы, с чек-листом')
     if not (NB_DIR / filename).exists():
         return ''
+    if cid == 'ch15':
+        return (f'<p>Шаблоны проектов: <a href="{root}notebooks/ch15-service-project-template.ipynb" download>разбор инцидента</a> и '
+                f'<a href="{root}notebooks/{filename}" download>выпускная работа по CRM</a>. '
+                f'<a href="{root}notebooks/check_notebook.py" download>Самопроверка блокнота</a>.</p>')
     return (f'<p>Для проектов — <a href="{root}notebooks/{filename}" download>шаблон проектного блокнота</a> '
             f'({outline}) и '
             f'<a href="{root}notebooks/check_notebook.py" download>check_notebook.py</a> — самопроверка перед ревью: '
@@ -990,7 +1000,13 @@ def write_lesson(course, ch, ls, L, avail, index_data):
         return (f'<a class="{cls}" href="{x["id"]}.html"><span class="pl">{label}</span>'
                 f'<span class="pt">{num}{html.escape(x["title"])}</span></a>')
     extra = ch.get('_extra', {})
-    if next_ls:
+    if ls.get('core_next'):
+        core_ls = next((item for item in avail[pos + 1:] if item['id'] == ls['core_next'] and item.get('core')), None)
+        if core_ls is None:
+            raise FormatError(f'{ch["id"]}/{ls["id"]}: core_next должен указывать на следующий доступный основной урок')
+        nxt = (pager_link(next_ls, 'next next-full', 'Полный путь →') +
+               pager_link(core_ls, 'next next-core', 'Основной путь →'))
+    elif next_ls:
         nxt = pager_link(next_ls, 'next', 'Контрольная точка →' if next_ls.get('exam') else 'Следующий урок →')
     elif 'test' in extra:
         nxt = '<a class="next" href="test.html"><span class="pl">Итоговый тест главы →</span><span class="pt">' + str(extra['test']['n']) + ' вопросов на понимание</span></a>'

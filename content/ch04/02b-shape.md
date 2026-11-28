@@ -290,7 +290,7 @@ max_dev_pct = round(abs(counts - e).max() / e * 100, 1)
 
 ## task: poisson-day | Доставки за день и Пуассон | plus
 
-Для кофейни KZN-1 посчитайте `per_day` — число доставок за **каждый** день с 1 сентября по 30 ноября (дни без доставок — с нулём). Сохраните `lam` — среднее число доставок в день (2 знака) и таблицу `table` с индексом «доставок за день» (0, 1, 2, … — только встречавшиеся значения) и столбцами `obs` (доля дней на деле) и `exp` (доля по формуле Пуассона; в формулу подставляйте неокруглённое среднее, округляйте только ответ `lam`). В `worst_k` — число доставок, где `obs` и `exp` расходятся сильнее всего.
+Для кофейни KZN-1 посчитайте `per_day` — число доставок за **каждый** день с 1 сентября по 30 ноября (индекс — календарная дата из `created`, значение — число доставок, включая ноль). Сохраните `lam` — среднее число доставок в день (2 знака) и таблицу `table` с индексом «доставок за день» (0, 1, 2, … — только встречавшиеся значения) и столбцами `obs` (доля дней на деле) и `exp` (доля по формуле Пуассона; в формулу подставляйте неокруглённое среднее, округляйте только ответ `lam`). В `worst_k` — число доставок, где `obs` и `exp` расходятся сильнее всего.
 
 ### starter
 ```python
@@ -314,23 +314,26 @@ lw = pdw.mean()
 s = need('per_day', _pd.Series)
 if len(s) < len(days):
     raise AssertionError(f'В per_day {len(s)} дней, а в периоде {len(days)}: добавьте пустые дни через reindex(days, fill_value=0).')
-assert [int(x) for x in s.values] == [int(x) for x in pdw.values], 'per_day не совпадает: доставки KZN-1 по дням (dt.normalize()) с нулями в пустых днях.'
+dates = _pd.to_datetime(s.index, errors='coerce')
+assert len(dates) == len(days) and dates.is_unique and days.isin(dates).all(), 'В индексе per_day нужна каждая дата периода ровно один раз. Сверьте начало и конец календаря.'
+assert s.notna().all() and s.set_axis(dates).reindex(days).eq(pdw).all(), 'per_day не совпадает: доставки KZN-1 по дням (dt.normalize()) с нулями в пустых днях.'
 assert close(need('lam'), round(lw, 2), 0.006), f'lam = {need("lam")}: среднее per_day с нулями в пустых днях, округлённое до 2 знаков.'
 obs = pdw.value_counts(normalize=True).sort_index()
 exp = _pd.Series({j: lw ** j * _m.exp(-lw) / _m.factorial(j) for j in obs.index})
 t = need('table', _pd.DataFrame)
 assert list(t.columns[:2]) == ['obs', 'exp'] or set(['obs', 'exp']) <= set(t.columns), f'Столбцы table: {list(t.columns)} — нужны obs и exp.'
-assert [int(i) for i in t.index] == [int(i) for i in obs.index], f'Индекс table: {list(t.index)} — встречавшиеся значения по возрастанию.'
+assert t.index.is_unique and set(t.index) == set(obs.index), 'В индексе table укажите каждое встречавшееся число доставок ровно один раз.'
+t = t.reindex(obs.index)
 assert all(close(a, b, 0.001) for a, b in zip(t['obs'], obs)), 'obs — доли дней: value_counts(normalize=True).sort_index().'
-assert all(close(a, b, 0.001) for a, b in zip(t['exp'], exp)), 'exp — λ^k · e^(−λ) / k! для каждого k из индекса.'
-assert int(need('worst_k')) == int((obs - exp).abs().idxmax()), f'worst_k = {need("worst_k")}.'
+assert all(close(a, b, 1e-7) for a, b in zip(t['exp'], exp)), 'Для exp подставьте в формулу исходное среднее per_day.mean(). Округлённое lam предназначено для отчёта.'
+assert need('worst_k') == (obs - exp).abs().idxmax(), f'worst_k = {need("worst_k")}.'
 ```
 
 ### hint
 Доставки по дням — `k.groupby(k["created"].dt.normalize()).size()`, где `k` — строки KZN-1. Пустые дни — `.reindex(days, fill_value=0)`.
 
 ### hint
-`obs = per_day.value_counts(normalize=True).sort_index()`; формула для каждого `j` из `obs.index`: `lam ** j * math.exp(-lam) / math.factorial(j)`.
+`obs = per_day.value_counts(normalize=True).sort_index()`; для формулы сохраните `mu = per_day.mean()`. Тогда для каждого `j` из `obs.index` вероятность равна `mu ** j * math.exp(-mu) / math.factorial(j)`.
 
 ### hint
 `table = pd.DataFrame({"obs": obs, "exp": exp})`; `worst_k = (table["obs"] - table["exp"]).abs().idxmax()`. Для формулы берите точное среднее, а округляйте только `lam` для ответа.

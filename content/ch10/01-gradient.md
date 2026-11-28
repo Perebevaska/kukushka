@@ -512,7 +512,6 @@ first = next(i + 1 for i, v in enumerate(h) if v < 30)
 assert need('steps_to_30') == first, f'steps_to_30 = {need("steps_to_30")}, а нужно {first}.'
 ax = ax_of(0)
 assert ax.get_xlabel() == 'шаг' and ax.get_ylabel() == 'MSE', 'Подпишите оси: «шаг» и «MSE».'
-assert len(ax.lines) >= 1 and len(ax.lines[0].get_ydata()) == 40, 'Нужна одна линия из 40 точек.'
 _curve = _np.asarray(need('history'), dtype=float)
 _matching_lines = []
 for _line in ax.lines:
@@ -569,7 +568,7 @@ plt.show()
 
 Напишите `descend(lr, tol=1e-6, max_steps=10000)` как в разборе урока: спуск из `w = 0`, остановка, когда потеря за шаг изменилась меньше чем на `tol`; вернуть `(w, число шагов)`. Сохраните `steps` — словарь `{lr: число шагов}` для `lr` из `[0.001, 0.01, 0.03]` и `w_found` — словарь `{lr: w}` (4 знака). Затем выясните, что будет при `lr = 0.1`: сохраните `steps_01` и `w_01` (как есть, без округления). При `lr = 0.1` numpy напечатает предупреждения `RuntimeWarning: overflow` — это ожидаемо: числа перестают помещаться в float. Чтобы их не видеть, вызов можно обернуть в `with np.errstate(all="ignore"):`.
 
-Сделайте ещё один шаг из нуля с `learning_rate=1e-12`. Сохраните в словаре `stop_diagnostics` три поля: `gradient` — производная в новой точке, `loss_delta` — абсолютное изменение MSE после шага, `reason` — строка `small_step_not_minimum`, если градиент по модулю больше 0.001, иначе `small_gradient`.
+Сделайте ещё один шаг из нуля с `learning_rate=1e-12`. Сохраните в словаре `stop_diagnostics` три поля: `gradient` — производная в новой точке, `loss_delta` — абсолютное изменение MSE после шага без округления, `reason` — строка `small_step_not_minimum`, если градиент по модулю больше 0.001, иначе `small_gradient`.
 
 ### setup
 ```python
@@ -584,6 +583,7 @@ def grad(w):
 
 ### starter
 ```python
+# loss(w) и grad(w) уже заданы для пяти доставок из примера.
 def descend(lr, tol=1e-6, max_steps=10000):
     w, prev = 0.0, loss(0.0)
     ...
@@ -613,7 +613,8 @@ assert not _np.isfinite(need('w_01')) or abs(need('w_01')) > 1e6, f'w_01 = {need
 _diag = need('stop_diagnostics', dict)
 assert {'gradient', 'loss_delta', 'reason'} <= set(_diag), 'В stop_diagnostics нужны ключи gradient, loss_delta и reason.'
 _tiny, _steps = need('descend')(1e-12)
-assert close(_diag['gradient'],G(_tiny)) and close(_diag['loss_delta'],abs(L(0)-L(_tiny))), 'Диагностика: градиент и изменение MSE после малого шага.'
+assert close(_diag['gradient'], G(_tiny)), 'Вычислите градиент в новой точке после одного шага.'
+assert _np.isclose(_diag['loss_delta'], abs(L(0)-L(_tiny)), rtol=1e-4, atol=1e-11), 'Сохраните модуль разности потерь до и после малого шага без округления.'
 assert _diag['reason']=='small_step_not_minimum' and abs(_diag['gradient'])>1, 'Малый шаг остановил спуск далеко от минимума, это не сходимость.'
 
 ```

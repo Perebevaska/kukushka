@@ -223,7 +223,7 @@
    ],
    "display": true,
    "setup": "",
-   "check": "import numpy as _np\nfrom scipy import stats as _st\nwant = _st.binom.sf(7, 20, 0.24)\nassert abs(need('p_8plus') - want) < 0.003, f'p_8plus = {need(\"p_8plus\")} — далеко от ожидаемого ≈ {want:.4f}.'\nassert int(need('typical')) == 4 or int(need('typical')) == 5, f'typical = {need(\"typical\")}. Самое частое число опозданий — около 20 × 0.24.'",
+   "check": "import numpy as _np\nfrom scipy import stats as _st\nwant = _st.binom.sf(7, 20, 0.24)\nassert abs(need('p_8plus') - want) < 0.003, f'p_8plus = {need(\"p_8plus\")} — далеко от ожидаемого ≈ {want:.4f}.'\nassert need('typical') in (4, 5), f'typical = {need(\"typical\")}. Посчитайте, сколько смен дали каждое целое число опозданий, и выберите самое частое.'",
    "starter": "import numpy as np\nrng = np.random.default_rng(21)",
    "solution": "import numpy as np\nrng = np.random.default_rng(21)\nlate = rng.random((200_000, 20)) < 0.24\ncounts = late.sum(axis=1)\np_8plus = round((counts >= 8).mean(), 4)\ntypical = np.bincount(counts).argmax()",
    "hints": [
@@ -1032,7 +1032,7 @@
    ],
    "display": true,
    "setup": "",
-   "check": "import numpy as _np\nimport pandas as _pd\nd = _pd.read_csv('deliveries.csv', parse_dates=['created'])\no = d[d['actual_min'].between(1, 299)].copy()\no['late'] = o['actual_min'] > o['promised_min']\npk = o['created'].dt.hour.isin([12, 13, 18, 19])\np1, n1, p2, n2 = o.loc[pk, 'late'].mean(), pk.sum(), o.loc[~pk, 'late'].mean(), (~pk).sum()\nse = _np.sqrt(p1 * (1 - p1) / n1 + p2 * (1 - p2) / n2)\ndf_ = p1 - p2\nassert close(need('diff'), round(df_ * 100, 1)), f'diff = {need(\"diff\")}, а нужно {round(df_ * 100, 1)}.'\nassert close(need('lo'), round((df_ - 1.96 * se) * 100, 1)) and close(need('hi'), round((df_ + 1.96 * se) * 100, 1)), f'lo, hi = {need(\"lo\")}, {need(\"hi\")}.'\nassert need('zero_inside') == bool(df_ - 1.96 * se <= 0 <= df_ + 1.96 * se), 'zero_inside — попадает ли 0 между lo и hi.'",
+   "check": "import numpy as _np\nimport pandas as _pd\nd = _pd.read_csv('deliveries.csv', parse_dates=['created'])\no = d[d['actual_min'].between(1, 299)].copy()\no['late'] = o['actual_min'] > o['promised_min']\npk = o['created'].dt.hour.isin([12, 13, 18, 19])\np1, n1, p2, n2 = o.loc[pk, 'late'].mean(), pk.sum(), o.loc[~pk, 'late'].mean(), (~pk).sum()\nse = _np.sqrt(p1 * (1 - p1) / n1 + p2 * (1 - p2) / n2)\ndf_ = p1 - p2\nassert close(need('diff'), round(df_ * 100, 1)), f'diff = {need(\"diff\")}, а нужно {round(df_ * 100, 1)}.'\nassert close(need('lo'), round((df_ - 1.96 * se) * 100, 1)) and close(need('hi'), round((df_ + 1.96 * se) * 100, 1)), 'Для каждой группы используйте её долю p и число доставок n. Сложите величины p × (1 − p) / n, извлеките корень и умножьте на 1,96. Прибавьте и вычтите эту величину из разности долей, затем переведите обе границы в процентные пункты.'\nassert need('zero_inside') == bool(df_ - 1.96 * se <= 0 <= df_ + 1.96 * se), 'zero_inside — попадает ли 0 между lo и hi.'",
    "starter": "import numpy as np\nimport pandas as pd\nd = pd.read_csv(\"deliveries.csv\", parse_dates=[\"created\"])\nok = d[d[\"actual_min\"].between(1, 299)].copy()\nok[\"late\"] = ok[\"actual_min\"] > ok[\"promised_min\"]\npeak = ok[\"created\"].dt.hour.isin([12, 13, 18, 19])",
    "solution": "import numpy as np\nimport pandas as pd\nd = pd.read_csv(\"deliveries.csv\", parse_dates=[\"created\"])\nok = d[d[\"actual_min\"].between(1, 299)].copy()\nok[\"late\"] = ok[\"actual_min\"] > ok[\"promised_min\"]\npeak = ok[\"created\"].dt.hour.isin([12, 13, 18, 19])\np1, n1 = ok.loc[peak, \"late\"].mean(), peak.sum()\np2, n2 = ok.loc[~peak, \"late\"].mean(), (~peak).sum()\nse = np.sqrt(p1 * (1 - p1) / n1 + p2 * (1 - p2) / n2)\nd_ = p1 - p2\ndiff = round(d_ * 100, 1)\nlo = round((d_ - 1.96 * se) * 100, 1)\nhi = round((d_ + 1.96 * se) * 100, 1)\nzero_inside = bool(lo <= 0 <= hi)",
    "hints": [
@@ -1262,7 +1262,7 @@
    ],
    "display": true,
    "setup": "",
-   "check": "assert close(need('p_formula'), round(1 - 0.95 ** 20, 3)), f'p_formula = {need(\"p_formula\")}.'\nassert abs(need('p_any') - (1 - 0.95 ** 20)) < 0.05, f'p_any = {need(\"p_any\")} — ожидается около {1 - 0.95 ** 20:.2f}.'",
+   "check": "assert close(need('p_formula'), round(1 - 0.95 ** 20, 3)), f'p_formula = {need(\"p_formula\")}.'\nassert abs(need('p_any') - (1 - 0.95 ** 20)) < 0.05, f'p_any = {need(\"p_any\")} — ожидается около {1 - 0.95 ** 20:.2f}. Сначала отметьте исследования, где сработал хотя бы один тест, затем поделите их число на 2 000.'",
    "starter": "import numpy as np\nfrom scipy import stats\nrng = np.random.default_rng(5)",
    "solution": "import numpy as np\nfrom scipy import stats\nrng = np.random.default_rng(5)\nn = 300\na = rng.binomial(n, 0.24, size=(2000, 20)) / n\nb = rng.binomial(n, 0.24, size=(2000, 20)) / n\np_pool = (a + b) / 2\nse = np.sqrt(p_pool * (1 - p_pool) * 2 / n)\np = 2 * stats.norm.sf(np.abs(a - b) / se)\np_any = (p < 0.05).any(axis=1).mean()\np_formula = round(1 - 0.95 ** 20, 3)",
    "hints": [

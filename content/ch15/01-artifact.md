@@ -42,7 +42,7 @@ recap:
 Папка версии 1.0 и что лежит внутри. Каждая часть закрывает свою беду из списка в начале урока: паспорт — «какая это модель» и «какой порог», контракт в паспорте — «пришли не те данные», контрольный набор — «загрузилась, но отвечает иначе».
 :::
 
-Дальше соберём каждую часть руками. Никаких специальных библиотек — только `joblib`, `json` и `hashlib` из стандартной поставки Python.
+Дальше соберём каждую часть руками. `json` и `hashlib` входят в стандартную библиотеку Python. Для записи модели нужен пакет `joblib`: он устанавливается вместе со scikit-learn в окружении курса.
 
 ## Модель, которую выпускаем
 
@@ -510,7 +510,7 @@ assert _lines == ['True'], f'Сейчас: {_lines}.'
 
 ## task: size | Сколько весит модель | warmup
 
-Модели `small` (логистическая регрессия) и `big` (лес из 200 деревьев с `min_samples_leaf=5`) обучены в заготовке. Сохраните их в файлы `small.joblib` и `big.joblib` и запишите в `kb_small` и `kb_big` их размеры в килобайтах (байты / 1024, округлить до 1 знака). В `ratio` — отношение исходных размеров **в байтах**, округлённое один раз до целого. Размеры в КиБ округляйте только для показа.
+Модели `small` (логистическая регрессия) и `big` (лес из 200 деревьев с `min_samples_leaf=5`) обучены в заготовке. Сохраните их в файлы `small.joblib` и `big.joblib` и запишите в `kb_small` и `kb_big` их размеры в кибибайтах (КиБ, байты / 1024, округлить до 1 знака). В `ratio` — отношение исходных размеров **в байтах**, округлённое один раз до целого. Размеры в КиБ округляйте только для показа.
 
 ### setup
 ```python
@@ -535,17 +535,24 @@ import joblib
 ```python
 import os as _os
 assert _os.path.exists('small.joblib') and _os.path.exists('big.joblib'), 'Сохраните обе модели: joblib.dump(small, "small.joblib") и т. д.'
+import joblib as _joblib
+import numpy as _np
+for _name, _expected in [('small', small), ('big', big)]:
+    _loaded = _joblib.load(_name + '.joblib')
+    assert type(_loaded) is type(_expected), f'Проверьте, какую модель записали в {_name}.joblib.'
+    _sample = X.iloc[:20]
+    assert _np.allclose(_loaded.predict_proba(_sample), _expected.predict_proba(_sample)), f'Прогнозы из {_name}.joblib отличаются от исходной модели.'
 ws, wb = round(_os.path.getsize('small.joblib') / 1024, 1), round(_os.path.getsize('big.joblib') / 1024, 1)
-assert close(need('kb_small'), ws, 0.11), f'kb_small = {need("kb_small")}, а файл весит {ws} КБ.'
-assert close(need('kb_big'), wb, 0.11), f'kb_big = {need("kb_big")}, а файл весит {wb} КБ.'
-assert abs(need('ratio') - round(_os.path.getsize("big.joblib") / _os.path.getsize("small.joblib"))) <= 1, f'ratio = {need("ratio")}.'
+assert need('kb_small') == ws, f'kb_small = {need("kb_small")}, а файл весит {ws} КиБ.'
+assert need('kb_big') == wb, f'kb_big = {need("kb_big")}, а файл весит {wb} КиБ.'
+assert need('ratio') == round(_os.path.getsize("big.joblib") / _os.path.getsize("small.joblib")), f'ratio = {need("ratio")}.'
 ```
 
 ### hint
 Сначала `joblib.dump(модель, "имя.joblib")`, потом `os.path.getsize("имя.joblib")` — размер в байтах.
 
 ### hint
-Килобайты: `round(os.path.getsize("small.joblib") / 1024, 1)`. Отношение: `round(os.path.getsize("big.joblib") / os.path.getsize("small.joblib"))`; не делите округлённыеКиБ.
+Килобайты: `round(os.path.getsize("small.joblib") / 1024, 1)`. Отношение: `round(os.path.getsize("big.joblib") / os.path.getsize("small.joblib"))`; не делите округлённые значения в КиБ.
 
 ### solution
 ```python
@@ -819,9 +826,9 @@ print(max_diff, passed)
 
 ## task: contract | Проверка входа | base
 
-Напишите `check_input(df)` по образцу из урока: вернуть список строк-проблем (пустой — всё хорошо). Проверьте: отсутствующие столбцы (сообщение начинается с `"нет столбцов"`), лишние (`"лишние столбцы"`), нечисловые числовые признаки (`"<столбец>: ожидаются числа"`), незнакомые значения в `city` и `fav_category` (`"<столбец>: незнакомые значения"`). Известные значения возьмите из обученного кодировщика `model` (заготовка). Примените к трём выгрузкам из заготовки: `p_ok`, `p_bad1`, `p_bad2` — списки проблем.
+Напишите `check_input(df)` по образцу из урока: вернуть список строк-проблем (пустой — всё хорошо). Проверьте: отсутствующие столбцы (сообщение начинается с `"нет столбцов"`), лишние (`"лишние столбцы"`), нечисловые числовые признаки (`"<столбец>: ожидаются числа"`), незнакомые значения в `city` и `fav_category` (`"<столбец>: незнакомые значения"`). Известные значения возьмите из обученного кодировщика `model` (заготовка). Для отсутствующих и лишних колонок перечислите их имена. После сообщения о незнакомых категориях можно добавить сами значения. Примените к трём выгрузкам из заготовки: `p_ok`, `p_bad1`, `p_bad2` — списки проблем.
 
-В заготовке и стартовом коде есть `model`, `FEATURES`, `NUM`, `ok`, `bad1`, `bad2`.
+До запуска вашего кода уже готовы модель `model`, список её признаков `FEATURES`, списки числовых и категориальных полей `NUM` и `CAT`, а также три выгрузки `ok`, `bad1`, `bad2`. Первые строки редактора собирают словарь знакомых категорий `KNOWN` из кодировщика модели. Если используете этот словарь в своей функции, сохраните эти строки. После определения функции вызовите её для каждой выгрузки.
 
 ### setup
 ```python
@@ -838,6 +845,7 @@ CAT = ["city", "fav_category"]
 pre = ColumnTransformer([("num", make_pipeline(SimpleImputer(strategy="median"), StandardScaler()), NUM),
                          ("cat", OneHotEncoder(handle_unknown="ignore"), CAT)])
 model = Pipeline([("prep", pre), ("model", LogisticRegression(max_iter=2000))]).fit(X, g["churned"])
+FEATURES = list(model.feature_names_in_)
 ok = X.head(10).copy()
 bad1 = X.head(10).drop(columns=["complaints"]).assign(source="crm")
 bad2 = X.head(10).copy()
@@ -849,7 +857,6 @@ bad2.loc[3, "fav_category"] = "десерты"
 ```python
 import pandas as pd
 
-FEATURES = [str(f) for f in model.feature_names_in_]
 enc = model.named_steps["prep"].named_transformers_["cat"]
 KNOWN = {name: [str(v) for v in cats] for name, cats in zip(CAT, enc.categories_)}
 
@@ -869,7 +876,7 @@ assert r0 == [], f'Для хорошей выгрузки проблем быт�
 assert any(s.startswith('нет столбцов') and 'complaints' in s for s in r1), f'bad1: нужна проблема «нет столбцов» с complaints. Сейчас: {r1}.'
 assert any(s.startswith('лишние столбцы') and 'source' in s for s in r1), f'bad1: нужна проблема «лишние столбцы» с source. Сейчас: {r1}.'
 assert any(s.startswith('avg_check') and 'числа' in s for s in r2), f'bad2: avg_check стал текстом — нужна проблема «avg_check: ожидаются числа». Сейчас: {r2}.'
-assert any(s.startswith('fav_category') and 'десерты' in s for s in r2), f'bad2: нужна проблема про незнакомое значение «десерты». Сейчас: {r2}.'
+assert any(s.startswith('fav_category: незнакомые значения') for s in r2), f'bad2: укажите поле fav_category и проблему «незнакомые значения». Сейчас: {r2}.'
 assert len(r1) == 2 and len(r2) == 2, f'Лишние проблемы: bad1 → {r1}, bad2 → {r2}.'
 assert need('p_ok') == r0 and need('p_bad1') == r1 and need('p_bad2') == r2, 'p_ok, p_bad1, p_bad2 — результаты check_input для трёх выгрузок.'
 _known = need('model').named_steps['prep'].named_transformers_['cat'].categories_
@@ -883,6 +890,7 @@ for _columns in [('city',), ('fav_category',), ('city', 'fav_category')]:
         _new[_col] = '__неизвестное_значение__'
     _problems = f(_new)
     assert isinstance(_problems, list) and all(any(str(_p).startswith(_col + ':') and 'незнакомые значения' in str(_p) for _p in _problems) for _col in _columns), 'Отдельно проверяйте незнакомые city и fav_category; при двух нарушениях нужны оба сообщения.'
+    assert len(_problems) == len(_columns), 'Отметьте ровно по одной проблеме для каждого поля с незнакомой категорией. Остальные поля этой выгрузки корректны.'
 ```
 
 ### hint

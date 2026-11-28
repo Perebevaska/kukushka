@@ -59,6 +59,10 @@ with Chapter('ch11') as c:
     assert title_line in source
     c.probe('05-project','blur-transfer',code=source.replace(title_line,english_title),expected=True)
     c.probe('05-project','blur-transfer',code=source.replace(title_line,russian_title),expected=True)
+    annotation = russian_title.replace('ax.set_title(', 'ax.text(0.05, 0.95, ').replace('")', '", transform=ax.transAxes)')
+    c.probe('05-project','blur-transfer',code=source.replace(title_line,annotation),expected=True)
+    for hide in ('ax.title.set_visible(False)', 'ax.title.set_alpha(0)'):
+        gate_rejects(source.replace(title_line, title_line+'\n'+hide), 'position/позиция')
     percent_title='ax.set_title(f"ID: {i} / true: {example[\'truth\']} / pred: {example[\'prediction\']} / confidence: {100*example[\'confidence\']:.1f}%")'
     c.probe('05-project','blur-transfer',code=source.replace(title_line,percent_title),expected=True)
     for bad_title,field in [

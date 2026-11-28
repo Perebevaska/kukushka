@@ -38,7 +38,8 @@
     var LRS = [0.001, 0.002, 0.005, 0.01, 0.02, 0.03, 0.04, 0.05, 0.06, 0.068, 0.074, 0.08, 0.1];
     var svg = svgEl('svg', { viewBox: '0 0 680 250', role: 'img' });
     var info = h('p', 'w-info');
-    slider(body, 'Шаг обучения lr', 0, LRS.length - 1, 1, 3, function (k) { return String(LRS[k]).replace('.', ','); }, function (k) { draw(LRS[k]); });
+    var initialIndex = 3;
+    slider(body, 'Шаг обучения lr', 0, LRS.length - 1, 1, initialIndex, function (k) { return String(LRS[k]).replace('.', ','); }, function (k) { draw(LRS[k]); });
     body.appendChild(svg); body.appendChild(info);
     var X = function (w) { return 50 + w * 28; }, Y = function (l) { return 210 - l / 1500 * 190; };
     function draw(lr) {
@@ -63,13 +64,13 @@
       var last = pts[pts.length - 1], lastL = L(last);
       var verdict;
       if (out || !isFinite(lastL) || lastL > L(0)) verdict = 'спуск <b>расходится</b>: каждый шаг перепрыгивает дно и уносит дальше. Для этих данных шаги больше ≈ ' + num(crit, 3) + ' всегда взрываются.';
-      else if (lastL - L(wOpt) < 0.03 * L(wOpt)) verdict = 'спуск <b>сошёлся</b>: за 12 шагов w ≈ ' + num(last, 2) + ', MSE ≈ ' + num(lastL, 1) + ' — это дно (w* ≈ ' + num(wOpt, 2) + ').';
+      else if (lastL - L(wOpt) < 0.03 * L(wOpt)) verdict = 'спуск <b>приблизился к минимуму</b>: за 12 шагов w ≈ ' + num(last, 2) + ', MSE ≈ ' + num(lastL, 1) + '. Минимум MSE ≈ ' + num(L(wOpt), 1) + ' при w* ≈ ' + num(wOpt, 2) + '.';
       else if ((pts[1] - wOpt) * (pts[2] - wOpt) < 0) verdict = 'спуск <b>качается</b> через дно: шаг великоват, но пока сходится. После 12 шагов w ≈ ' + num(last, 2) + ', MSE ≈ ' + num(lastL, 1) + '.';
       else verdict = 'спуск <b>ползёт</b>: шаг маленький, за 12 шагов дошли только до w ≈ ' + num(last, 2) + ' (MSE ≈ ' + num(lastL, 1) + ', дно — ' + num(L(wOpt), 1) + ').';
       text(svg, X(wOpt), Y(L(wOpt)) - 10, 'дно', 'ok sm b');
       info.innerHTML = 'Старт w = 0, 12 шагов. При lr = ' + String(lr).replace('.', ',') + ' ' + verdict;
     }
-    draw(LRS[2]);
+    draw(LRS[initialIndex]);
   };
 
   // ---------- 2. Порог классификации ----------

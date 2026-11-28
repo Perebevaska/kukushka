@@ -498,7 +498,7 @@ c10 = sum(a * b for a, b in zip(A[1], B[:, 0]))
 
 ## task: gram | Что внутри X.T @ X | plus
 
-В уроке «Как обучается линейная регрессия» в формуле весов появится `X.T @ X`. Разберёмся, что это. Возьмите из доставок признаки `distance_km` и `items` (заготовка: `X`, n строк). Посчитайте `G = X.T @ X` и проверьте, что диагональ — суммы квадратов столбцов, а элемент (0, 1) — сумма произведений `distance_km · items`: `diag_ok`, `off_ok` (`True/False`). Затем центрируйте столбцы (вычтите средние) — `Xc` — и сравните `Xc.T @ Xc / (n − 1)` с ковариационной матрицей `np.cov(X, rowvar=False)`: `cov_ok`. Что такое ковариация и `rowvar` — в блоке «Ковариация» в разделе «Транспонирование и единичная матрица». В `corr` — корреляцию расстояния и числа позиций из этой матрицы (3 знака).
+В уроке «Как обучается линейная регрессия» в формуле весов появится `X.T @ X`. Разберёмся, что это. Возьмите из доставок признаки `distance_km` и `items` (заготовка: `X`, n строк). Посчитайте `G = X.T @ X` и проверьте, что диагональ — суммы квадратов столбцов, а элемент (0, 1) — сумма произведений `distance_km · items`: `diag_ok`, `off_ok` (`True/False`). Затем вычтите из каждого столбца его среднее, сохраните матрицу той же формы в `Xc` и сравните `Xc.T @ Xc / (n − 1)` с ковариационной матрицей `np.cov(X, rowvar=False)`: `cov_ok`. Что такое ковариация и `rowvar` — в блоке «Ковариация» в разделе «Транспонирование и единичная матрица». Пусть `C` — ковариационная матрица. Разделите ковариацию признаков `C[0, 1]` на произведение их стандартных отклонений `sqrt(C[0, 0] * C[1, 1])`. Сохраните результат в `corr` (3 знака).
 
 ### setup
 ```python
@@ -520,10 +520,16 @@ G = X.T @ X
 ### check
 ```python
 import numpy as _np
-X0, n0 = need('X'), need('n')
-assert _np.allclose(need('G'), X0.T @ X0), 'Сверьте значения G с попарными скалярными произведениями признаков.'
-assert bool(need('diag_ok')) and bool(need('off_ok')), 'diag_ok и off_ok должны быть True — проверьте сравнение через np.isclose.'
-assert bool(need('cov_ok')), 'cov_ok должно быть True: Xc.T @ Xc / (n - 1) совпадает с np.cov(X, rowvar=False).'
+import pandas as _pd
+X0 = _pd.read_csv('deliveries.csv')[['distance_km', 'items']].to_numpy(dtype=float)
+G0 = X0.T @ X0
+got = _np.asarray(need('G'))
+assert got.shape == G0.shape and _np.allclose(got, G0), 'Матрица G содержит скалярные произведения двух признаков и имеет форму (2, 2).'
+centered = _np.asarray(need('Xc'))
+assert centered.shape == X0.shape and _np.allclose(centered, X0 - X0.mean(axis=0)), 'В Xc сохраните все исходные строки и оба столбца. Вычтите из каждого столбца его собственное среднее.'
+for name in ('diag_ok', 'off_ok', 'cov_ok'):
+    flag = need(name)
+    assert isinstance(flag, (bool, _np.bool_)) and flag, f'{name}: сохраните логический результат сравнения. Для массивов подойдёт np.allclose, для чисел — np.isclose.'
 C = _np.cov(X0, rowvar=False)
 assert close(need('corr'), round(float(C[0, 1] / _np.sqrt(C[0, 0] * C[1, 1])), 3), 0.0011), f'corr = {need("corr")}.'
 ```

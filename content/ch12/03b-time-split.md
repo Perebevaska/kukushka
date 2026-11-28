@@ -152,7 +152,7 @@ for i, (tr, te) in enumerate(TimeSeriesSplit(n_splits=4).split(s)):
 
 ## task: noshuffle | Хвост ряда в тест | base
 
-Таблица признаков `df = make_features(s)` готова. Отложите последние 20 % строк функцией `train_test_split(X, y, test_size=0.2, shuffle=False)`, обучите `HistGradientBoostingRegressor(random_state=0)` и сохраните `test_start` — время первой тестовой строки (`Timestamp`) и `rmse_time` — RMSE на тесте (3 знака). Затем повторите с перемешиванием (`random_state=0` вместо `shuffle=False`) — `rmse_shuffled` (3 знака). В `gap` сохраните, на сколько перемешанная оценка оптимистичнее: `rmse_time - rmse_shuffled` (3 знака).
+Функция `make_features(s)` уже доступна. Сохраните начало заготовки: оно загружает ряд, создаёт таблицу признаков и определяет `X` и `y`. Допишите решение ниже. Отложите последние 20 % строк функцией `train_test_split(X, y, test_size=0.2, shuffle=False)`, обучите `HistGradientBoostingRegressor(random_state=0)` и сохраните `test_start` — время первой тестовой строки (`Timestamp`) и `rmse_time` — RMSE на тесте (3 знака). Затем повторите с перемешиванием (`random_state=0` вместо `shuffle=False`) — `rmse_shuffled` (3 знака). Для `gap` вычтите RMSE перемешанного теста из RMSE на хвосте, пока обе ошибки ещё имеют полную точность. Затем округлите обе ошибки и их разность до трёх знаков.
 
 ### setup
 ```python
@@ -171,7 +171,7 @@ def make_features(s):
 
 ### starter
 ```python
-# уже есть: make_features(s)
+# Функция make_features(s) уже доступна; следующие строки готовят X и y.
 import numpy as np
 import pandas as pd
 from sklearn.model_selection import train_test_split
@@ -191,12 +191,12 @@ s0 = _pd.read_csv('app_orders.csv', parse_dates=['datetime'], index_col='datetim
 d = make_features(s0); X0, y0 = d.drop(columns='y'), d['y']
 def _r(**kw):
     a, b, c, e = _tts(X0, y0, test_size=0.2, **kw)
-    return b.index.min(), round(float(_np.sqrt(((e - _H(random_state=0).fit(a, c).predict(b)) ** 2).mean())), 3)
+    return b.index.min(), float(_np.sqrt(((e - _H(random_state=0).fit(a, c).predict(b)) ** 2).mean()))
 t0, rt = _r(shuffle=False)
 _, rs = _r(random_state=0)
-assert _pd.Timestamp(need('test_start')) == t0, f'test_start = {need("test_start")}. Без перемешивания тест — последние 20 % строк; первая из них — X_test.index.min().'
-assert close(need('rmse_time'), rt, 0.002), f'rmse_time = {need("rmse_time")}, а нужно {rt}. Модель — HistGradientBoostingRegressor(random_state=0), обучение на первых 80 %.'
-assert close(need('rmse_shuffled'), rs, 0.002), f'rmse_shuffled = {need("rmse_shuffled")}, а нужно {rs}. Перемешанное разбиение — random_state=0 без shuffle=False.'
+assert isinstance(need('test_start'), _pd.Timestamp) and need('test_start') == t0, f'test_start = {need("test_start")}. Без перемешивания тест — последние 20 % строк; сохраните метку первой строки как Timestamp: X_test.index.min().'
+assert close(need('rmse_time'), rt, 0.002), f'rmse_time = {need("rmse_time")}, а нужно {rt:.3f}. Модель — HistGradientBoostingRegressor(random_state=0), обучение на первых 80 %.'
+assert close(need('rmse_shuffled'), rs, 0.002), f'rmse_shuffled = {need("rmse_shuffled")}, а нужно {rs:.3f}. Перемешанное разбиение — random_state=0 без shuffle=False.'
 assert close(need('gap'), round(rt - rs, 3), 0.003), f'gap = {need("gap")}: разность rmse_time − rmse_shuffled.'
 ```
 
@@ -213,8 +213,8 @@ assert close(need('gap'), round(rt - rs, 3), 0.003), f'gap = {need("gap")}: ра
 def rmse_for(**kw):
     X_tr, X_te, y_tr, y_te = train_test_split(X, y, test_size=0.2, **kw)
     p = HistGradientBoostingRegressor(random_state=0).fit(X_tr, y_tr).predict(X_te)
-    return X_te.index.min(), round(float(np.sqrt(((y_te - p) ** 2).mean())), 3)
-test_start, rmse_time = rmse_for(shuffle=False)
+    return X_te.index.min(), float(np.sqrt(((y_te - p) ** 2).mean()))
+test_start, time_error = rmse_for(shuffle=False)
 ...
 ```
 
@@ -231,11 +231,12 @@ X, y = df.drop(columns="y"), df["y"]
 def rmse_for(**kw):
     X_tr, X_te, y_tr, y_te = train_test_split(X, y, test_size=0.2, **kw)
     p = HistGradientBoostingRegressor(random_state=0).fit(X_tr, y_tr).predict(X_te)
-    return X_te.index.min(), round(float(np.sqrt(((y_te - p) ** 2).mean())), 3)
+    return X_te.index.min(), float(np.sqrt(((y_te - p) ** 2).mean()))
 
-test_start, rmse_time = rmse_for(shuffle=False)
-_, rmse_shuffled = rmse_for(random_state=0)
-gap = round(rmse_time - rmse_shuffled, 3)
+test_start, time_error = rmse_for(shuffle=False)
+_, shuffled_error = rmse_for(random_state=0)
+gap = round(time_error - shuffled_error, 3)
+rmse_time, rmse_shuffled = round(time_error, 3), round(shuffled_error, 3)
 print(test_start, rmse_time, rmse_shuffled, gap)
 ```
 
@@ -244,7 +245,7 @@ print(test_start, rmse_time, rmse_shuffled, gap)
 
 ## task: check-order | Проверка честности разбиения | warmup
 
-Напишите функцию `is_time_split(X_tr, X_te)`: она возвращает `True`, если все обучающие строки раньше всех тестовых (по индексу-времени), иначе `False`. Примените её к двум разбиениям таблицы `X` с `test_size=0.2`: по времени (`shuffle=False`) — результат в `honest_ok`, с перемешиванием (`random_state=0`) — в `shuffled_ok`. В `n_later` сохраните, сколько обучающих строк перемешанного разбиения идут позже его первой тестовой строки.
+Сохраните начало заготовки: эти строки создают таблицу `X` с индексом-временем. Допишите функцию `is_time_split(X_tr, X_te)`: она возвращает `True`, если все обучающие строки раньше всех тестовых (по индексу-времени), иначе `False`. Примените её к двум разбиениям таблицы `X` с `test_size=0.2`: по времени (`shuffle=False`) — результат в `honest_ok`, с перемешиванием (`random_state=0`) — в `shuffled_ok`. В `n_later` сохраните, сколько обучающих строк перемешанного разбиения имеют метку времени строго позже **самого раннего тестового часа**. Найдите этот час по индексу всего теста независимо от порядка строк.
 
 ### setup
 ```python
@@ -286,12 +287,13 @@ assert f(_a.iloc[:4], _a.iloc[4:]) is not None, 'is_time_split ничего не
 assert bool(f(_a.iloc[:4], _a.iloc[4:])) is True, 'Обучение — первые 4 часа, тест — последние 2: функция должна вернуть True.'
 assert bool(f(_a.iloc[[0, 1, 5]], _a.iloc[[2, 3, 4]])) is False, 'Час 05:00 в обучении позже тестовых 02:00–04:00: функция должна вернуть False.'
 assert bool(f(_a.iloc[[3, 1, 0]], _a.iloc[[5, 4]])) is True, 'Порядок строк внутри частей не важен — сравнивайте максимум обучения и минимум теста.'
-d = make_features(need('s')); X0 = d.drop(columns='y')
+_raw = _pd.read_csv('app_orders.csv', parse_dates=['datetime'], index_col='datetime')['orders']
+d = make_features(_raw.loc[:'2026-07-31']); X0 = d.drop(columns='y')
 a, b = _tts(X0, test_size=0.2, random_state=0)
 nl = int((a.index > b.index.min()).sum())
 assert need('honest_ok') == True, f'honest_ok = {need("honest_ok")}: разбиение с shuffle=False честное.'
 assert need('shuffled_ok') == False, f'shuffled_ok = {need("shuffled_ok")}: перемешанное разбиение кладёт будущее в обучение.'
-assert int(need('n_later')) == nl, f'n_later = {need("n_later")}, а нужно {nl}: (X_tr.index > X_te.index.min()).sum() для перемешанного разбиения.'
+assert need('n_later') == nl, f'n_later = {need("n_later")}, а нужно {nl}: (X_tr.index > X_te.index.min()).sum() для перемешанного разбиения.'
 assert bool(f(_a.iloc[[5,0]],_a.iloc[[4,3]])) is False, 'Порядок внутри частей не важен: max(train)=05:00 позже min(test)=03:00.'
 assert bool(f(_a.iloc[[0,1]],_a.iloc[[1,2]])) is False, 'Одинаковая временная метка в train и test не удовлетворяет условию «раньше».'
 ```
@@ -322,11 +324,13 @@ print(honest_ok, shuffled_ok, n_later, len(X_tr_s))
 ```
 
 ### explain
-В последовательном разбиении все метки обучения раньше первой тестовой. После перемешивания первая тестовая метка — 8 марта 01:00, позже неё 2 802 из 2 803 обучающих строк. Сравнение максимума обучающих дат с минимумом тестовых проверяет границу частей. Порядок внутри каждой части проверьте отдельно.
+В последовательном разбиении все метки обучения раньше первой тестовой. После перемешивания самый ранний час в тесте — 8 марта 01:00, позже неё 2 802 из 2 803 обучающих строк. Сравнение максимума обучающих дат с минимумом тестовых проверяет границу частей. Порядок внутри каждой части проверьте отдельно.
 
 ## task: same-period | Тот же период — другая оценка | plus
 
-В двух разбиениях изменились обучающие данные и состав часов проверки. Проследите, как меняется оценка при переходе к более поздним часам. Обучите бустинг `HistGradientBoostingRegressor(random_state=0)` на двух разбиениях `test_size=0.2` — по времени (`shuffle=False`) и перемешанном (`random_state=0`). Сохраните `rmse_time` и `rmse_shuffled` (3 знака) как раньше. Затем у перемешанной модели возьмите только те её тестовые строки, что попадают в период честного теста (не раньше его первой строки): `n_tail` — их число, `rmse_shuffled_tail` — RMSE на них (3 знака). Наконец, `part_period = rmse_shuffled_tail - rmse_shuffled` — изменение ошибки одной модели при отборе поздних часов и `part_shuffle = rmse_time - rmse_shuffled_tail` — оставшаяся разница оценок на разных наборах часов (оба 3 знака).
+Используйте часовые записи по 31 июля включительно. В двух разбиениях изменились обучающие данные и состав часов проверки. Проследите, как меняется оценка при переходе к более поздним часам. Обучите бустинг `HistGradientBoostingRegressor(random_state=0)` на двух разбиениях `test_size=0.2` — по времени (`shuffle=False`) и перемешанном (`random_state=0`). Сохраните `rmse_time` и `rmse_shuffled` (3 знака) как раньше. Затем у перемешанной модели возьмите только те её тестовые строки, что попадают в период честного теста (не раньше его первой строки): `n_tail` — их число, `rmse_shuffled_tail` — RMSE на них (3 знака). Наконец, `part_period = rmse_shuffled_tail - rmse_shuffled` — изменение ошибки одной модели при отборе поздних часов и `part_shuffle = rmse_time - rmse_shuffled_tail` — оставшаяся разница оценок на разных наборах часов (оба 3 знака).
+
+Теперь сравните обе модели на одних часах. Соберите `paired` — DataFrame с часовыми метками пересечения в индексе и двумя столбцами прогнозов, `time` и `shuffled`. В `paired_rmse` запишите словарь с теми же двумя ключами и RMSE в заказах за час, округлённой до трёх знаков. Используйте факты для тех же меток.
 
 ### setup
 ```python
@@ -361,15 +365,29 @@ X, y = df.drop(columns="y"), df["y"]
 import numpy as _np, pandas as _pd
 from sklearn.model_selection import train_test_split as _tts
 from sklearn.ensemble import HistGradientBoostingRegressor as _H
-d = make_features(need('s')); X0, y0 = d.drop(columns='y'), d['y']
+_raw = _pd.read_csv('app_orders.csv', parse_dates=['datetime'], index_col='datetime')['orders']
+d = make_features(_raw.loc[:'2026-07-31'])
+X0, y0 = d.drop(columns='y'), d['y']
 _r = lambda a, b: float(_np.sqrt(((a - b) ** 2).mean()))
-a, b, c, e = _tts(X0, y0, test_size=0.2, shuffle=False); rt = _r(e, _H(random_state=0).fit(a, c).predict(b)); t0 = b.index.min()
+a, b, c, e = _tts(X0, y0, test_size=0.2, shuffle=False)
+_time_pred = _pd.Series(_H(random_state=0).fit(a, c).predict(b), index=b.index)
+rt = _r(e, _time_pred)
+t0 = b.index.min()
 a, b, c, e = _tts(X0, y0, test_size=0.2, random_state=0); pb = _H(random_state=0).fit(a, c).predict(b); rs = _r(e, pb)
 m = b.index >= t0; rtail = _r(e[m], pb[m])
 assert close(need('rmse_time'), round(rt, 3), 0.002) and close(need('rmse_shuffled'), round(rs, 3), 0.002), f'rmse_time, rmse_shuffled = {need("rmse_time")}, {need("rmse_shuffled")}, а нужно {round(rt, 3)}, {round(rs, 3)}.'
 assert int(need('n_tail')) == int(m.sum()), f'n_tail = {need("n_tail")}, а нужно {int(m.sum())}: тестовые строки перемешанного разбиения с индексом >= первой строки честного теста.'
 assert close(need('rmse_shuffled_tail'), round(rtail, 3), 0.002), f'rmse_shuffled_tail = {need("rmse_shuffled_tail")}, а нужно {round(rtail, 3)}.'
 assert close(need('part_period'), round(rtail - rs, 3), 0.004) and close(need('part_shuffle'), round(rt - rtail, 3), 0.004), f'part_period, part_shuffle = {need("part_period")}, {need("part_shuffle")}, а нужно {round(rtail - rs, 3)}, {round(rt - rtail, 3)}.'
+_common = b.index[m]
+_expected = _pd.DataFrame({'time': _time_pred.loc[_common], 'shuffled': pb[m]}, index=_common)
+_pair = need('paired')
+assert isinstance(_pair, _pd.DataFrame) and _pair.columns.is_unique and set(_expected) == set(_pair), 'paired: дайте по одному столбцу прогнозов time и shuffled.'
+assert _pair.index.is_unique and _pair.index.sort_values().equals(_common.sort_values()), 'paired: оставьте часы, которые попали в обе тестовые выборки, по одной строке на час.'
+_metrics = need('paired_rmse', dict)
+for _column in _expected:
+    assert _np.allclose(_pair.loc[_common, _column], _expected[_column], rtol=1e-6, atol=1e-6), f'paired/{_column}: свяжите прогноз каждого часа с его исходной меткой.'
+    assert _column in _metrics and close(_metrics[_column], round(_r(y0.loc[_common], _expected[_column]), 3), .00051), f'paired_rmse/{_column}: посчитайте RMSE на одних и тех же часах для обеих моделей.'
 ```
 
 ### hint
@@ -405,11 +423,17 @@ n_tail = int(tail.sum())
 rmse_shuffled_tail = round(rmse(y_te_s[tail], p_s[tail]), 3)
 part_period = round(rmse_shuffled_tail - rmse_shuffled, 3)
 part_shuffle = round(rmse_time - rmse_shuffled_tail, 3)
+paired = pd.concat([
+    pd.Series(p, index=X_te.index, name="time"),
+    pd.Series(p_s, index=X_te_s.index, name="shuffled"),
+], axis=1, join="inner")
+paired_rmse = {name: round(rmse(y.loc[paired.index], paired[name]), 3) for name in paired}
 print(rmse_time, rmse_shuffled, n_tail, rmse_shuffled_tail, part_period, part_shuffle)
+print(paired_rmse)
 ```
 
 ### explain
-У последовательной модели `rmse_time` рассчитана на всём хвосте, а у перемешанной `rmse_shuffled_tail` только на части этих часов. Поэтому разность этих двух чисел не измеряет изолированный эффект перемешивания. Чтобы уравнять состав теста, сравните обе модели на одних и тех же метках из пересечения.
+У последовательной модели `rmse_time` рассчитана на всём хвосте, а у перемешанной `rmse_shuffled_tail` только на части этих часов. Поэтому разность этих двух чисел не измеряет изолированный эффект перемешивания. На 150 общих часах состав строк одинаков. Сравните две ошибки из paired_rmse. Обучающие наборы различались, и вывод относится к этим 150 часам.
 
 ## task: folds | Границы фолдов | warmup
 
@@ -565,7 +589,8 @@ X, y = df.drop(columns="y"), df["y"]
 ```python
 import numpy as _np, pandas as _pd
 from sklearn.ensemble import HistGradientBoostingRegressor as _H
-d = make_features(need('s')); X0, y0 = d.drop(columns='y'), d['y']
+_raw = _pd.read_csv('app_orders.csv', parse_dates=['datetime'], index_col='datetime')['orders']
+d = make_features(_raw.loc[:'2026-07-31']); X0, y0 = d.drop(columns='y'), d['y']
 w_r, w_m, w_e = {}, {}, {}
 for k in ('05', '06', '07'):
     st = _pd.Timestamp(f'2026-{k}-01'); en = st + _pd.offsets.MonthBegin(1)

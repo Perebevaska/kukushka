@@ -253,19 +253,22 @@ print("сумма важностей:", round(imp.sum(), 3))
 
 ## task: toy-boost | Бустинг на бумаге | warmup
 
-Повторите пример с четырьмя доставками кодом, но с шагом η = 0.3 и тремя шагами. «Пень» здесь — просто средний остаток в каждой группе по признаку `walk`. Сохраните `history` — список прогнозов после каждого шага (каждый прогноз — список из 4 чисел, 2 знака), начиная со старта (всего 4 списка), и `gap_left` — сколько минут ещё не хватает группе пеших до их среднего (40) после трёх шагов (2 знака).
+Повторите пример с четырьмя доставками кодом, но с шагом η = 0.3 и тремя шагами. «Пень» здесь — просто средний остаток в каждой группе по признаку `walk`. Сначала запишите в `history` четыре начальных прогноза в порядке доставок. После каждого обновления добавьте ещё один список из четырёх прогнозов. Округляйте до двух знаков только значения для записи, а следующий шаг считайте по полным значениям. В `gap_left` сохраните, сколько минут после третьего шага не хватает прогнозу для пеших до их среднего (40 минут, ответ до двух знаков).
 
 ### setup
 ```python
 import numpy as np
 walk = np.array([0, 0, 1, 1])
 y = np.array([20.0, 24.0, 38.0, 42.0])
+_walk_input, _y_input = walk.copy(), y.copy()
 ```
 
 ### starter
 ```python
 import numpy as np
 
+# y — времена четырёх доставок в минутах, walk — признак пешего курьера (1 или 0).
+# Оба массива уже заданы.
 lr = 0.3
 f = np.full(4, y.mean())
 history = [f.round(2).tolist()]
@@ -275,13 +278,13 @@ history = [f.round(2).tolist()]
 ### check
 ```python
 import numpy as _np
-w0, y0 = need('walk'), need('y')
+w0, y0 = _walk_input, _y_input
 f = _np.full(4, y0.mean()); h = [f.round(2).tolist()]
 for _ in range(3):
     r = y0 - f; step = _np.where(w0 == 1, r[w0 == 1].mean(), r[w0 == 0].mean()); f = f + 0.3 * step; h.append(f.round(2).tolist())
 g = need('history', list)
 assert len(g) == 4, 'history — старт и три шага: 4 списка.'
-assert all(_np.allclose(a, b, atol=0.006) for a, b in zip(g, h)), f'history = {g}, а нужно {h}.'
+assert all(_np.shape(a) == (4,) and _np.allclose(a, b, atol=0.006, rtol=0) for a, b in zip(g, h)), 'В каждой строке history нужны четыре прогноза в исходном порядке доставок. Считайте остатки относительно выданных y и разделяйте их по walk.'
 assert close(need('gap_left'), round(40 - f[2], 2), 0.006), f'gap_left = {need("gap_left")}.'
 ```
 
@@ -444,11 +447,22 @@ d = _pd.read_csv('deliveries.csv', parse_dates=['created']); ok = d[d['actual_mi
 ok['hour'] = ok['created'].dt.hour
 X0 = _pd.get_dummies(ok[['distance_km', 'items', 'hour', 'courier', 'weather', 'shop_id']], dtype=int); y0 = ok['actual_min']
 a, b, c, dd = _tts(X0, y0, test_size=0.25, random_state=42)
+def _reference(train, targets, query, n, lr, depth):
+    fitted = _np.full(len(targets), targets.mean(), dtype=float)
+    predicted = _np.full(len(query), targets.mean(), dtype=float)
+    for _ in range(n):
+        tree = _T(max_depth=depth, random_state=0).fit(train, targets - fitted)
+        fitted += lr * tree.predict(train)
+        predicted += lr * tree.predict(query)
+    return predicted
+
 def _b(lr):
-    ft = _np.full(len(c), c.mean()); fe = _np.full(len(dd), c.mean())
-    for _ in range(30):
-        t = _T(max_depth=3, random_state=0).fit(a, c - ft); ft += lr * t.predict(a); fe += lr * t.predict(b)
-    return round(_mae(dd, fe), 2)
+    return round(_mae(dd, _reference(a, c, b, 30, lr, 3)), 2)
+
+for _n, _depth in ((1, 1), (2, 1), (2, 2)):
+    _expected = _reference(a.iloc[:48], c.iloc[:48], b.iloc[:16], _n, 0.2, _depth)
+    _got = _np.asarray(need('boost')(a.iloc[:48].copy(), c.iloc[:48].copy(), b.iloc[:16].copy(), _n, 0.2, _depth))
+    assert _got.shape == _expected.shape and _np.allclose(_got, _expected), f'Проверьте прогноз для n={_n} и depth={_depth}. Обучите ровно n деревьев с переданной максимальной глубиной.'
 assert close(need('mae_01'), _b(0.1), 0.011), f'mae_01 = {need("mae_01")}, а нужно {_b(0.1)}.'
 assert close(need('mae_03'), _b(0.3), 0.011), f'mae_03 = {need("mae_03")}, а нужно {_b(0.3)}.'
 ```

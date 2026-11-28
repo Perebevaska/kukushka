@@ -49,10 +49,10 @@ zerno-office/                       ← репозиторий для портф
 
 **Порядок работы.**
 
-До разбора выберите собственное правило: каким офисам звонить при ёмкости не больше 150 и данной экономике. Допустимы простой вероятностный классификатор, обоснованный короткий список и отказ при неположительной ожидаемой пользе. В паспорте запишите `call_limit`, если используете меньшую ёмкость, а в отчёте объясните её. Оглавление блокнота/README должно вести к списку, денежным допущениям и команде запуска.
+Выпишите из брифа, сколько звонков команда может сделать и какие расходы несёт при каждом контакте. В шаге 6 вы проверите правило на трёх прошлых датах и запишете свой лимит в паспорт. Короткая очередь и отказ от звонков допустимы. Объясните решение в отчёте. Оглавление блокнота/README должно вести к списку, денежным допущениям и команде запуска.
 
 
-1. Скопируйте шаблон [project-template.ipynb](../notebooks/project-template.ipynb) в `site/notebooks/final_project.ipynb` — тогда путь `DATA = Path('../data')` из первой ячейки подойдёт, база лежит в `DATA / 'office.db'`.
+1. Скопируйте [шаблон выпускной работы](../notebooks/ch15-project-template.ipynb) в `site/notebooks/final_project.ipynb` — первая ячейка найдёт базу в папке данных курса. Для отдельной копии проекта положите базу в `data/office.db` рядом с блокнотом.
 2. Пройдите шаги ниже. Каждый шаг — раздел блокнота с кодом и markdown-выводом «что увидели и что это значит для бизнеса». Числа для самопроверки — в описании шагов и в задачах в браузере.
 3. Вынесите функции признаков в `src/features.py`, напишите `score.py`, сохраните артефакт.
 4. Скачайте [check_notebook.py](../notebooks/check_notebook.py) и [requirements.txt](../notebooks/requirements.txt). В папке блокнота выполните `uv run --with-requirements requirements.txt python check_notebook.py final_project.ipynb --timeout 1800`. Обязательны запуск с чистого ядра, отсутствие пунктов «Надо исправить» и проверка расчётов по рубрике. Дополнительный режим `--project ch15/06-final-project` рассчитан на имена переменных и сигнатуры семи браузерных карточек, требует `dsc.py` и папку `tasks/` из комплекта курса (для другой папки укажите `--course`). В модульном проекте функция может принимать таблицы параметром и сохранять выводы в файлы. Тогда число совпавших интерфейсов, например 1/7, характеризует совместимость с карточками. Откройте блокнот и фактические файлы в чистой папке и проверьте расчёты по ключам, вероятностям, сумме и инструкции для получателя.
@@ -65,8 +65,8 @@ zerno-office/                       ← репозиторий для портф
 | шаги 1–2: аудит и цель по срезам | 1.5 |
 | шаг 3: `build_features` по пяти таблицам и проверка на утечку | 2.5 |
 | шаг 4: исследование, три графика и тест гипотезы | 1.5 |
-| шаг 5: три модели на одних фолдах и тест | 2 |
-| шаг 6: деньги и чувствительность | 1.5 |
+| шаг 5: сравнение моделей и проверка вероятностей на ранних срезах | 2 |
+| шаг 6: очередь, проверка на июне и чувствительность | 1.5 |
 | шаг 7: почему уходят | 0.75 |
 | шаг 8: артефакт и `score.py` | 1.5 |
 | шаг 9, README, ревью и GitHub | 0.75 |
@@ -81,7 +81,7 @@ zerno-office/                       ← репозиторий для портф
 2. Структура шаблона: цель → данные → предобработка → анализ и модели → выводы; после каждого раздела с кодом — markdown-вывод своими словами.
 3. Тестовые клиенты, отменённые заказы и дубли обращений обработаны, и каждое решение объяснено.
 4. Цель и признаки строятся на дату среза. На трёх ранних срезах измерьте однопризнаковое качество на одинаковых групповых фолдах. Для категорий обучение кодирования происходит внутри фолда. Объясните направление связи самого сильного признака и покажите по первичным датам, когда он доступен. Измените одно событие после среза и сверьте всю строку по ID.
-5. Кросс-валидация — `GroupKFold` по `client_id`; три класса моделей и ориентир сравниваются на одних фолдах; выбор — по кросс-валидации; тест на срезе 30.06.2026 открыт один раз, после выбора.
+5. Кросс-валидация — `GroupKFold` по `client_id`; три класса моделей и ориентир сравниваются на одних фолдах; выбор — по кросс-валидации; модель и правило звонков с лимитом и денежными допущениями записаны до однократной проверки на июньских исходах.
 6. Сравните модель, ориентир по `revenue_trend` и отказ при одном лимите. Укажите число контактов, стоимость контактов, скидки всем адресатам, сценарную удержанную маржу и чистый результат в рублях. «Позвонить всем» посчитайте справочно и отметьте превышение мощности. Чувствительность 30/50/70 % обязательна для зафиксированной очереди и нового отбора.
 7. Артефакт: `model.joblib`, `passport.json` (версия, срез данных, признаки, метрики CV и теста, параметры экономики, md5 базы, версии Python и sklearn), контрольный набор; `score.py` строит список на 30.09.2026 той же функцией признаков, что при обучении.
 8. Для руководителя укажите действие, дату отбора и горизонт денег. Сошлитесь на наблюдаемые связи, предложите проверяемые гипотезы о причинах и укажите условия пилота.
@@ -103,7 +103,7 @@ zerno-office/                       ← репозиторий для портф
 | Постановка | Записаны ли цель, горизонт, определение «ушёл» и почему именно так? Понятно ли, кто и как будет пользоваться результатом? |
 | Данные | Каждая странность данных найдена, и про каждую есть решение с причиной? Сколько строк было и стало? |
 | Утечки | Есть ли в признаках хоть одно событие после среза? Проверены ли `orders`, `tickets` и `invoices` (особенно `paid_date`)? |
-| Валидация | Группы по клиенту? Один и тот же набор фолдов для всех моделей? Тест не участвовал в выборе? |
+| Валидация | Группы по клиенту? Один и тот же набор фолдов для всех моделей? Можно ли восстановить модель, правило и список адресатов по записям до открытия июньских исходов? |
 | Модели | Три разных класса и ориентир? Масштабирование там, где оно нужно (kNN, регрессия)? Разброс по фолдам показан, а не только среднее? |
 | Деньги | Формула расшифрована? Наблюдаемые уходы отделены от предположения о спасении звонком? Сценарная годовая ценность и квартал отбора названы отдельно? Есть чувствительность фиксированного списка и переотбора? Есть сравнение с текущим правилом? |
 | Интерпретация | Есть ли у гипотез о причинах наблюдаемые основания и способ проверки? Отделено «что исправить системно» от «кому звонить»? |
@@ -141,13 +141,14 @@ SQL (SQLite), pandas, признаки из 5 таблиц по срезам в�
 GroupKFold, сравнение моделей, экономика решения, упаковка модели.
 
 ## Как запустить
-uv sync
-uv run jupyter lab   # final_project.ipynb, Kernel → Restart & Run All
-uv run python score.py --cutoff 2026-09-30 --output reports/call_list_2026-09-30.csv
-uv run python score.py --cutoff 2026-09-30 --call-limit 3 --output reports/call_list_2026-09-30_k3.csv
+Из корня проекта с переданным requirements.txt выполните команды:
+
+uv run --with-requirements requirements.txt jupyter lab final_project.ipynb
+uv run --with-requirements requirements.txt python score.py --cutoff 2026-09-30 --output reports/call_list_2026-09-30.csv
+uv run --with-requirements requirements.txt python score.py --cutoff 2026-09-30 --call-limit 3 --output reports/call_list_2026-09-30_k3.csv
 ```
 
-Цифры в README — ваши, из вашего блокнота. Не выкладывайте `office.db`, если в настоящем проекте в базе будут персональные данные клиентов: `data/` — в `.gitignore`, а в README — откуда взять данные.
+Если передаёте проект с `pyproject.toml` и `uv.lock`, укажите в README `uv sync --locked`, затем используйте те же команды `uv run` без `--with-requirements requirements.txt`. После открытия блокнота выберите Kernel → Restart & Run All. Цифры в README возьмите из своего запуска. Не выкладывайте `office.db`, если в настоящем проекте в базе будут персональные данные клиентов: `data/` — в `.gitignore`, а в README — откуда взять данные.
 
 ## Итог для руководителя B2B
 
@@ -275,7 +276,7 @@ for cut in ["2025-09-30", "2025-12-31", "2026-03-31"]:
 - `left` — договор расторгнут до конца третьего месяца после среза включительно. `pd.offsets.MonthEnd(3)` от 30.09 даёт 31.12, от 31.03 — 30.06: окно совпадает с кварталом. Простое `pd.DateOffset(months=3)` от 30.09 дало бы 30.12, и уход 31 декабря выпал бы из цели.
 - Результат — Series «клиент → 0/1» для действующих на срез клиентов.
 
-Сравните доли ухода на трёх ранних срезах и численность действующих офисов. Частоту на июньском срезе и её отличие от прошлого посчитайте после выбора модели.
+Сравните доли ухода на трёх ранних срезах и численность действующих офисов. К частоте ухода на июньском срезе вернитесь в конце шага 6, когда уже сохраните очередь.
 
 ::: quiz
 Вы строите признак «дней просрочки по последнему счёту» на срез 30.06.2026. У счёта со сроком 10.06 в базе `paid_date = 2026-07-20`. Сколько дней просрочки должен показать признак?
@@ -342,11 +343,17 @@ for cut in ["2025-09-30", "2025-12-31", "2026-03-31"]:
 
 <details><summary>Сверить размер матрицы и июньские признаки после собственного расчёта</summary><p>Обучающая панель содержит 2 279 офисо-срезов. На 30.06.2026 в матрице 965 офисов; среднее число заказов за 90 дней — 13,23, средняя нетто-выручка — 39 916 ₽, доля поздних доставок — 0,080. Это сверка доступных признаков.</p></details>
 
-**Шаг 4. Исследование (4. Анализ).** На трёх ранних срезах сравните уход по городам и тарифам, а также заказы за 90 дней у оставшихся и ушедших. Для трёх графиков подпишите знаменатели. Выберите одну гипотезу и проверьте её на данных разработки. После выбора модели объясните, чем будущий квартал отличается от предыдущих.
+{{practice: features, leak}}
 
-До открытия июньских исходов получите вероятности вне фолда (OOF) на трёх ранних срезах. Одна строка — `client_id × cutoff`. Для пяти групп риска сохраните число строк, среднюю вероятность и долю уходов. На каждом из трёх срезов отдельно проверьте дорогую очередь: сколько адресатов, ожидаемая и сценарная суммы, средний риск и частота ухода. Сохраняйте абсолютные числа даже для малых групп.
+**Шаг 4. Исследуйте уход на трёх ранних срезах.** Возьмите строки за 30 сентября, 31 декабря 2025 года и 31 марта 2026 года. Одна строка — офис на дату среза. Постройте три графика.
 
-**Шаг 5. Три класса моделей (4. Модели).** Ориентир и три разных по устройству модели — на одних и тех же фолдах `GroupKFold(n_splits=5)` по `client_id`, метрики ROC-AUC и PR-AUC (`average_precision`):
+1. Для каждого города покажите долю уходов в следующем квартале. Подпишите, сколько офисо-срезов вошло в расчёт каждой доли.
+2. Повторите сравнение по тарифам. Есть ли группа, где за заметной долей стоит всего несколько уходов?
+3. Сравните распределение числа заказов за последние 90 дней у оставшихся и ушедших. Укажите размер обеих групп.
+
+По одному из графиков сформулируйте гипотезу и проверьте её на ранних данных. В выводе укажите, что именно вы сравнили и как повторные наблюдения одного офиса влияют на интерпретацию. Для этого шага достаточно признаков и известных уходов.
+
+**Шаг 5. Выберите модель и проверьте её вероятности.** Разбейте ранние строки на пять фолдов с помощью `GroupKFold(n_splits=5)` по `client_id`. Все наблюдения одного офиса должны попадать в один фолд. На одних и тех же разбиениях сравните ориентир и три модели. Для каждой покажите ROC-AUC и среднюю точность (`average_precision`, в проекте — PR-AUC), а также разброс по фолдам. Обучайте подготовку признаков внутри каждого обучающего фолда.
 
 | модель | класс | подготовка признаков |
 |---|---|---|
@@ -355,24 +362,33 @@ for cut in ["2025-09-30", "2025-12-31", "2026-03-31"]:
 | `HistGradientBoostingClassifier(max_depth=3, learning_rate=0.05, max_iter=200, random_state=42)` | ансамбль деревьев | one-hot для категорий, числа как есть |
 | `KNeighborsClassifier(n_neighbors=25)` | по соседям | как у логистической регрессии — масштаб обязателен |
 
-Зафиксируйте модель, правило очереди, лимит и денежные допущения по ранним фолдам. Сохраните результат выбора в блокноте или отдельном файле. Только после этого откройте тест 30.06.2026: исходы июля–сентября доступны в октябрьской выгрузке. Посчитайте качество и деньги, отдельно опишите знакомые и новые офисы по `client_id`. Рабочая очередь на 30.09.2026 получит наблюдённую частоту ухода только после закрытия IV квартала и получения следующей выгрузки.
+Выберите модель по среднему ROC-AUC на этих фолдах и сопоставьте результат с ориентиром по обеим метрикам. Теперь получите для каждой ранней строки вероятность ухода от выбранной модели, обученной на остальных фолдах. Это прогноз вне фолда (OOF). Сохраните его рядом с `client_id`, датой среза и фактом ухода.
 
-**Шаг 6. Деньги (4. Анализ, 5. Выводы).** Для клиента с выручкой за месяц $R$ (это `revenue_90 / 3`) и вероятностью ухода $p$:
+Разделите строки на пять примерно равных групп по прогнозу. В каждой покажите число офисо-срезов, средний прогноз и фактическую долю уходов. Если средний прогноз группы 0,20, а ушли 12 из 100, модель завысила риск в этой группе. Как это может повлиять на решение о звонке? В следующий шаг возьмите выбранную модель и таблицу ранних прогнозов.
+
+{{practice: models}}
+
+**Шаг 6. Соберите очередь и проверьте её на следующем квартале.**
+
+**Сколько стоит звонок одному офису?** Возьмите его вероятность ухода $p$ и среднюю месячную выручку $R$ (`revenue_90 / 3`). Ожидаемая чистая польза звонка в рублях:
 
 $$E[\text{прибыль звонка}] = p \cdot 0.5 \cdot 0.35 \cdot 12 \cdot R \;-\; 1500 \;-\; 0.2 \cdot R$$
 
-Здесь 0.5 — доля удержанных среди собиравшихся уйти, 0.35 · 12 · R — маржа за год, 1 500 ₽ — час менеджера, 0.2 · R — скидка 10 % на 2 месяца, которую получает каждый, кому позвонили. Звоним тем, у кого ожидаемая прибыль положительна, по убыванию, не больше 150.
+Допустим, офис приносит 30 000 ₽ в месяц, вероятность ухода — 0,20. Если удаётся удержать половину тех, кто собирался уйти, ожидаемая сохранённая маржа за год равна 0,20 × 0,5 × 0,35 × 12 × 30 000 = 12 600 ₽. Вычтите 1 500 ₽ за время менеджера и 6 000 ₽ скидки (10 % месячной выручки за каждый из двух месяцев). Обе затраты возникают при любом исходе. Остаётся 5 100 ₽. Такой офис можно включить в очередь, если хватит мест.
 
 ::: figure call-profit
-Формула по частям на условном офисе с выручкой 30 000 ₽ в месяц: польза растёт с вероятностью ухода, а час менеджера и скидка вычитаются при любом p. Звонок окупается с p ≈ 0.12; у офиса поменьше порог выше.
+Офис с выручкой 30 000 ₽ в месяц. Стоимость контакта и скидки постоянна. При какой вероятности ухода ожидаемая сохранённая маржа покроет обе затраты?
 :::
 
-Установите один `call_limit` для доступных стратегий и всех повторных отборов. Применяйте `exp_profit > 0` и сортировку по полной пользе по убыванию, затем по `client_id` по возрастанию. Для отдельного сравнения ранжирования возьмите одинаковое фактическое число контактов у двух очередей. Равенство числа звонков не гарантирует одинаковый рублёвый расход скидок.
+**Проверьте правило на ранних датах.** Подставьте OOF-вероятности из шага 5. Внутри каждой даты оставьте офисы с положительной ожидаемой пользой, отсортируйте их по убыванию полной суммы до округления, при равенстве — по возрастанию `client_id`. Возьмите первые `call_limit` офисов (от 0 до 150). Для каждой даты покажите число контактов, средний прогноз в очереди и наблюдаемую долю уходов. Посчитайте две суммы для **тех же адресатов**. Для ожидаемой используйте вероятность, для сценарной подставьте вместо неё наблюдённый уход (0 или 1). Долю удержанных звонком в обоих расчётах задаёт сценарий.
 
-Список **выбирают** по прогнозам p и заранее заданной экономике, а в исторической проверке подставляют наблюдённый churn в ту же **сценарную** формулу. Уход наблюдался, удержание звонком — допущение. Полученная сумма — годовая ценность удержания клиентов, выбранных в квартале, за вычетом контакта и двухмесячной скидки; это не наблюдаемая прибыль звонков за квартал.
+**Сохраните решение до открытия исходов.** Запишите название модели, порядок отбора, лимит, долю удержанных, маржу и расходы. Обучите выбранную модель на всех ранних строках. Рассчитайте вероятности по признакам, доступным 30 июня, примените записанное правило и сохраните упорядоченные ID июньской очереди.
 
-Покажите чувствительность при удержании 30/50/70 % двумя способами: (1) один зафиксированный список, меняется только сценарная сумма; (2) новое ранжирование/отбор по каждому сценарию, сверьте, изменились ли адресаты, порядок и сумма, сохраняя общий лимит. Отдельно сравните с отказом, текущим правилом и обзвоном всех. Наблюдаемое измерение эффекта требует назначения звонка и сопоставимого контроля.
+**Проверьте решение один раз.** Теперь присоедините к июньским прогнозам по `client_id` исходы июля–сентября из октябрьской выгрузки. Для всего среза покажите ROC-AUC, PR-AUC и частоту ухода. Отдельно опишите офисы, которые уже встречались в обучении, и новые. Сравните июнь с тремя ранними датами. Для сохранённых адресатов посчитайте расходы, сценарную удержанную маржу за год и чистую сумму. Реальный эффект звонка можно измерить в пилоте с контрольной группой.
 
+Сопоставьте очередь модели, действующее правило по `revenue_trend` и отказ от звонков при одном лимите. Для сравнения самого ранжирования возьмите у двух очередей одинаковое число адресатов и отдельно покажите расходы на их скидки. Справочно посчитайте «позвонить всем» и укажите превышение мощности. Проверьте чувствительность при удержании 30, 50 и 70 % дважды. Сначала сохраните исходные ID и поменяйте только допущение. Затем для каждой доли повторите отбор по ожидаемой пользе при том же лимите. Сравните адресатов, их порядок и суммы. Для рабочей очереди на 30 сентября доля уходов станет известна после закрытия IV квартала.
+
+{{practice: profit}}
 
 **Шаг 7. С чем связан риск ухода.** После закрытия теста разберите коэффициенты выбранной линейной модели или `permutation_importance`. Сравните с графиками и более ранними срезами. Сформулируйте одну гипотезу механизма, перечислите факторы, которые могли повлиять и на признак, и на уход и предложите наблюдение, которое ей противоречило бы. Если приводите дополнительный результат, например сравнение с отраслью и без неё, сделайте его воспроизводимым из блокнота либо приведите отдельную команду и версию данных. Оставьте исходный выбор модели зафиксированным.
 
@@ -434,7 +450,7 @@ print(len(out), round(float(calls.exp_profit.sum())))
   > Состав очереди зависит от вероятностей и затрат. Свободная мощность сама по себе не даёт основания переобучать модель.
 :::
 
-{{practice: features, leak, models, profit, package}}
+{{practice: package}}
 
 ## Задачи: промежуточные числа в браузере
 
@@ -462,7 +478,7 @@ _c = _sq.connect('office.db')
 _n = _pd.read_sql("SELECT name FROM sqlite_master WHERE type = 'table'", _c)['name'].tolist()
 w = {t: int(_pd.read_sql(f'SELECT COUNT(*) AS n FROM {t}', _c)['n'][0]) for t in _n}
 got = need('tables', dict)
-assert {k: int(v) for k, v in got.items()} == w, f'tables = {got}, а нужно {w}. Число строк — SELECT COUNT(*) FROM таблица.'
+assert got == w, f'tables = {got}, а нужно {w}. Число строк — SELECT COUNT(*) FROM таблица.'
 assert need('n_test') == int(_pd.read_sql('SELECT SUM(is_test) AS n FROM clients', _c)['n'][0]), f'n_test = {need("n_test")}.'
 tk = _pd.read_sql('SELECT ticket_id FROM tickets', _c)
 assert need('n_dup_tickets') == int(tk['ticket_id'].duplicated().sum()), f'n_dup_tickets = {need("n_dup_tickets")}: строки, у которых ticket_id уже встречался выше (duplicated()).'
@@ -610,7 +626,7 @@ print(rates)
 ```
 
 ### explain
-На трёх срезах разработки получили 628, 763 и 888 действующих офисов. Доля ушедших выросла с 6,5 % до 13 %. Июньские результаты откройте после выбора модели, а для сентябрьской выдачи сохраните неизвестную метку до завершения следующего квартала.
+На трёх срезах разработки получили 628, 763 и 888 действующих офисов. Доля ушедших выросла с 6,5 % до 13 %. Июньские результаты откройте в шаге 6 после сохранения очереди, а для сентябрьской выдачи сохраните неизвестную метку до завершения следующего квартала.
 
 ## task: features | Шаг 3. Признаки из заказов | base
 
@@ -851,21 +867,20 @@ print(auc_honest, auc_leaky, n_future)
 
 ## task: models | Шаг 5. Три класса моделей | plus
 
-Таблицы `train` (три среза) и `test` (30.06.2026), списки признаков `CAT` и `NUM` и функция `_pre()` (one-hot для категорий + масштаб для чисел) готовы. Сравните кросс-валидацией `GroupKFold(n_splits=5)` с группами `train["client_id"]` по ROC-AUC три модели:
+Для трёх ранних срезов готовы таблица `train`, списки признаков `CAT` и `NUM` и функция `_pre()` (one-hot для категорий + масштаб для чисел) готовы. Сравните кросс-валидацией `GroupKFold(n_splits=5)` с группами `train["client_id"]` по ROC-AUC три модели:
 
 - `"logreg"` — `make_pipeline(_pre(), LogisticRegression(max_iter=2000))`;
 - `"boosting"` — `make_pipeline(ColumnTransformer([("cat", OneHotEncoder(handle_unknown="ignore"), CAT)], remainder="passthrough"), HistGradientBoostingClassifier(max_depth=3, learning_rate=0.05, max_iter=200, random_state=42))`;
 - `"knn"` — `make_pipeline(_pre(), KNeighborsClassifier(n_neighbors=25))`.
 
-Сначала сохраните `cv_auc` — средние по пяти фолдам для каждой модели (3 знака), и `best` — модель с лучшим результатом. В `train` есть `client_id`, `cutoff`, `churn` и признаки `CAT + NUM`.
+Сначала сохраните `cv_auc` — средние по пяти фолдам для каждой модели (3 знака), и `best` — модель с лучшим результатом. Если вы добавили ориентир `dummy` с постоянной вероятностью, можете включить его в словарь. В `train` есть `client_id`, `cutoff`, `churn` и признаки `CAT + NUM`.
 
 До открытия июня получите следующие результаты для выбранной модели на тех же пяти разбиениях `GroupKFold` по `client_id`.
 
 - `oof` — вероятность положительного класса вне фолда для каждой строки `train`, в порядке строк или в Series с их индексом. Используйте `cross_val_predict(..., method="predict_proba")` и передайте группы. Для каждой строки весь офис отложен.
 - `oof_calibration` — таблица по пяти группам `pd.qcut(oof, 5, duplicates="drop")`. Столбцы `offices` (число офисо-срезов), `risk` (средняя вероятность), `churn` (наблюдаемая доля уходов). Оба последних значения — доли от 0 до 1.
-- `historical_budget` — суммы ожидаемой пользы в рублях по ключу `cutoff` для трёх ранних срезов (Series либо словарь). Внутри каждой даты отберите до 150 офисов с положительной пользой по формуле шага 6 при удержании 0,5, по убыванию исходной пользы; при равенстве — по `client_id`. Для расчётов сохраняйте полную точность, для показа допустимы целые рубли.
 
-В полном блокноте по каждой ранней дате также покажите фактическое число контактов, сценарную сумму для этих же ID по наблюдённым уходам и калибровку в дорогой очереди. Зафиксируйте выбор модели и политику. Теперь обучите выбранную модель на всех строках `train` и один раз посчитайте `test_auc` — ROC-AUC на срезе 30.06, 3 знака.
+Передайте в шаг 6 выбранную модель и её OOF-вероятности.
 
 ### setup
 ```python
@@ -932,7 +947,6 @@ CAT = ["plan", "city", "industry"]
 NUM = ["employees", "has_manager", "own_machine", "tenure_days", "orders_90", "revenue_90", "revenue_trend",
        "days_since_order", "late_share_90", "tickets_90", "tickets_bill_90", "pay_late_last3", "overdue_now"]
 train = pd.concat([snapshot(c) for c in ["2025-09-30", "2025-12-31", "2026-03-31"]], ignore_index=True)
-test = snapshot("2026-06-30")
 from sklearn.compose import ColumnTransformer
 from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import OneHotEncoder, StandardScaler
@@ -943,11 +957,10 @@ def _pre():
 
 ### starter
 ```python
-# уже есть: train, test, CAT, NUM, _pre(), make_pipeline, ColumnTransformer, OneHotEncoder, LogisticRegression
+# уже есть: train, CAT, NUM, _pre(), make_pipeline, ColumnTransformer, OneHotEncoder, LogisticRegression
 from sklearn.ensemble import HistGradientBoostingClassifier
 from sklearn.neighbors import KNeighborsClassifier
 from sklearn.model_selection import GroupKFold, cross_val_score
-from sklearn.metrics import roc_auc_score
 
 X, y, groups = train[CAT + NUM], train["churn"], train["client_id"]
 
@@ -958,22 +971,21 @@ X, y, groups = train[CAT + NUM], train["churn"], train["client_id"]
 from sklearn.ensemble import HistGradientBoostingClassifier as _H
 from sklearn.neighbors import KNeighborsClassifier as _K
 from sklearn.model_selection import GroupKFold as _G, cross_val_score as _cvs
-from sklearn.metrics import roc_auc_score as _auc
 X0, y0, g0 = train[CAT + NUM], train['churn'], train['client_id']
 ms = {'logreg': make_pipeline(_pre(), LogisticRegression(max_iter=2000)),
       'boosting': make_pipeline(ColumnTransformer([('cat', OneHotEncoder(handle_unknown='ignore'), CAT)], remainder='passthrough'),
                                 _H(max_depth=3, learning_rate=0.05, max_iter=200, random_state=42)),
       'knn': make_pipeline(_pre(), _K(n_neighbors=25))}
 got = need('cv_auc', dict)
-assert set(got) == set(ms), f'Ключи cv_auc: {sorted(got)}, а нужны {sorted(ms)}.'
+assert set(ms) <= set(got) <= set(ms) | {'dummy'}, 'В cv_auc нужны logreg, boosting и knn; можно добавить постоянный ориентир dummy.'
+if 'dummy' in got:
+    assert close(got['dummy'], .5, .002), 'ROC-AUC постоянного ориентира dummy равен 0.5.'
 w = {}
 for k in ['logreg', 'knn', 'boosting']:
     w[k] = round(float(_cvs(ms[k], X0, y0, groups=g0, cv=_G(n_splits=5), scoring='roc_auc').mean()), 3)
     assert close(got[k], w[k], 0.002), f'cv_auc[{k!r}] = {got[k]}, а нужно {w[k]}. Фолды — GroupKFold(n_splits=5) с groups=train["client_id"], метрика roc_auc.'
 b = max(w, key=w.get)
 assert need('best') == b, f'best = {need("best")!r}: выбирают по кросс-валидации, а не по тесту.'
-t = round(float(_auc(test['churn'], ms[b].fit(X0, y0).predict_proba(test[CAT + NUM])[:, 1])), 3)
-assert close(need('test_auc'), t, 0.002), f'test_auc = {need("test_auc")}, а нужно {t}: лучшая модель, обученная на всём train, на test.'
 import numpy as _np
 import pandas as _pd
 from sklearn.model_selection import cross_val_predict as _cvp
@@ -984,29 +996,20 @@ if isinstance(_received,_pd.Series):
     _received=_received.reindex(train.index).to_numpy()
 else:
     _received=_np.asarray(_received)
-assert _received.shape==_oof.shape and _np.isfinite(_received).all() and _np.allclose(_received,_oof,rtol=0,atol=1e-8), 'oof: положительные вероятности выбранной модели вне5 групповых фолдов по client_id, в соответствии со строками train.'
+assert _received.shape==_oof.shape and _np.isfinite(_received).all() and _np.allclose(_received,_oof,rtol=0,atol=1e-8), 'oof: положительные вероятности выбранной модели вне обучающих частей пяти групповых фолдов по client_id, в соответствии со строками train.'
 _past=train.assign(_risk=_oof,_bin=_pd.qcut(_oof,5,duplicates='drop'))
 _expected_cal=_past.groupby('_bin',observed=True).agg(offices=('client_id','size'),risk=('_risk','mean'),churn=('churn','mean')).sort_values('risk').reset_index(drop=True)
 _cal=need('oof_calibration',_pd.DataFrame)
-assert {'offices','risk','churn'}<=set(_cal.columns) and len(_cal)==len(_expected_cal), 'oof_calibration:5 квантильных групп pd.qcut (duplicates="drop"), столбцы offices,risk,churn.'
-_cal=_cal.sort_values('risk').reset_index(drop=True)
+assert {'offices','risk','churn'}<=set(_cal.columns) and len(_cal)==len(_expected_cal), 'oof_calibration: 5 квантильных групп pd.qcut (duplicates="drop"), столбцы offices,risk,churn.'
+_cal = _cal.reset_index(drop=True).sort_values('risk')
 assert _np.array_equal(_cal.offices,_expected_cal.offices) and _np.allclose(_cal.risk,_expected_cal.risk,rtol=0,atol=.00051) and _np.allclose(_cal.churn,_expected_cal.churn,rtol=0,atol=.00051), 'Калибровка: offices — число офисо-срезов, risk — средний OOF-риск, churn — наблюдаемая доля ухода в той же квантильной группе.'
-_budget=need('historical_budget')
-assert isinstance(_budget,(_pd.Series,dict)), 'historical_budget — Series или словарь cutoff→ожидаемая польза.'
-_budget=_pd.Series(_budget).copy(); _budget.index=_pd.to_datetime(_budget.index)
-assert _budget.index.is_unique and set(_budget.index)==set(_pd.to_datetime(train.cutoff.unique())), 'historical_budget: одна сумма на каждый из трёх прошлых cutoff.'
-for _cut,_quarter in _past.groupby('cutoff'):
-    _r=_quarter.revenue_90/3
-    _expected=_quarter._risk*.5*.35*12*_r-1500-.2*_r
-    _selected=_expected[_expected>0].nlargest(150)
-    assert close(_budget.loc[_pd.Timestamp(_cut)],float(_selected.sum()),1), 'По каждому cutoff: сумма положительной expected-пользы не более150 звонков, отбор по полной точности. Используйте OOF-p и допущение .5; округлять можно итог до рубля.'
 ```
 
 ### hint
 Словарь моделей и цикл: `cross_val_score(model, X, y, groups=groups, cv=GroupKFold(n_splits=5), scoring="roc_auc").mean()`. Без `groups=` `GroupKFold` упадёт с ошибкой — это и хорошо.
 
 ### hint
-Лучшая — `max(cv_auc, key=cv_auc.get)`. Её обучают на всём `train` и **один раз** проверяют на `test`: `roc_auc_score(test["churn"], model.predict_proba(test[CAT + NUM])[:, 1])`.
+Лучшая — `max(cv_auc, key=cv_auc.get)`. Для неё вызовите `cross_val_predict(..., groups=groups, cv=cv, method="predict_proba")` и возьмите столбец вероятностей класса 1. Сгруппируйте полученные вероятности через `pd.qcut`, посчитайте размер каждой группы и два средних.
 
 ### hint
 ```python
@@ -1026,7 +1029,6 @@ cv_auc = {k: round(float(cross_val_score(m, X, y, groups=groups, cv=cv, scoring=
 from sklearn.ensemble import HistGradientBoostingClassifier
 from sklearn.neighbors import KNeighborsClassifier
 from sklearn.model_selection import GroupKFold, cross_val_score
-from sklearn.metrics import roc_auc_score
 
 X, y, groups = train[CAT + NUM], train["churn"], train["client_id"]
 models = {
@@ -1039,19 +1041,13 @@ cv = GroupKFold(n_splits=5)
 cv_auc = {k: round(float(cross_val_score(m, X, y, groups=groups, cv=cv, scoring="roc_auc").mean()), 3)
           for k, m in models.items()}
 best = max(cv_auc, key=cv_auc.get)
-final = models[best].fit(X, y)
 from sklearn.model_selection import cross_val_predict
 # Каждая вероятность получена моделью, для которой этот офис был отложен целиком.
 oof = cross_val_predict(models[best], X, y, groups=groups, cv=cv, method="predict_proba")[:, 1]
 past = train.assign(risk=oof, bin=pd.qcut(oof, 5, duplicates="drop"))
 oof_calibration = past.groupby("bin", observed=True).agg(offices=("client_id", "size"), risk=("risk", "mean"), churn=("churn", "mean"))
-r = past["revenue_90"] / 3
-gain = past["risk"] * .5 * .35 * 12 * r - 1500 - .2 * r
-historical_budget = past.assign(eligible=gain.gt(0), expected=gain).groupby("cutoff").apply(
-    lambda quarter: quarter.loc[quarter["eligible"], "expected"].nlargest(150).sum())
-print(oof_calibration.round(3), historical_budget.round())
-test_auc = round(float(roc_auc_score(test["churn"], final.predict_proba(test[CAT + NUM])[:, 1])), 3)
-print(cv_auc, best, test_auc)
+print(cv_auc, best)
+print(oof_calibration.round(3))
 ```
 
 ### explain
@@ -1059,9 +1055,11 @@ print(cv_auc, best, test_auc)
 
 ## task: profit | Шаг 6. Список звонков в рублях | plus
 
-На тесте посчитаны вероятности ухода `test["p"]` (предоставленная для этой самостоятельной карточки модель). Для каждого клиента: месячная выручка `R = revenue_90 / 3`, ожидаемая прибыль звонка `exp = p · 0.5 · 0.35 · 12 · R − 1500 − 0.2 · R`. Список звонков — клиенты с `exp > 0` по убыванию неокруглённой `exp`, при равенстве — по возрастанию `client_id`, не больше 150. Посчитайте **сценарный результат на наблюдаемых уходах** выбранного списка (в формуле вместо `p` — настоящий `churn`): `profit_model` (целые рубли), `n_calls` и `caught` — сколько из списка имеют наблюдаемую метку ухода. Для сравнения — `profit_rule` (150 клиентов с наименьшим `revenue_trend`, при равенстве — с меньшим `client_id`) и `profit_all` (позвонить всем).
-
-Сохраните позиции выбранных строк таблицы `test` в `calls`. Можно взять более короткую очередь с положительной ожидаемой прибылью и обосновать её размер. Для допущений 30 %, 50 % и 70 % постройте `sensitivity` с индексом `0.3, 0.5, 0.7`. Колонки: `fixed_profit` — рубли для исходной очереди, `reselected_n` — число звонков после нового отбора при лимите 150 (та же сортировка: ожидаемая польза по убыванию, затем `client_id` по возрастанию), `reselected_profit` — рубли для нового списка. При оценке используйте наблюдаемые метки ухода и явно укажите допущение о доле спасённых.
+1. **Три ранние даты.** Карточка запускается отдельно. Для неё повторён выбор модели по среднему ROC-AUC тех же пяти групповых фолдов. Имя модели — `selected_model`. В `past` одна строка на офис и дату (`client_id`, `cutoff`, `revenue_90`, `churn`, `p`). Здесь `p` — прогноз вне фолда. Рассчитайте месячную выручку `R = revenue_90 / 3` и ожидаемую чистую пользу звонка `p × 0.5 × 0.35 × 12 × R − 1500 − 0.2 × R` в рублях. Доля удержанных среди уходящих принята равной 0,5, маржа — 0,35, период — 12 месяцев. Звонок стоит 1500 ₽, скидки за два месяца вместе стоят 0,2 месячной выручки.
+2. **Зафиксируйте очередь до теста.** Задайте целое `call_limit` от 0 до 150 (обычно 150). Внутри **каждой** ранней даты оставьте положительную пользу, отсортируйте по исходной сумме по убыванию, при равенстве по `client_id` по возрастанию, возьмите до `call_limit` офисов. В `historical_budget` сохраните по ключу `cutoff` сумму ожидаемой пользы выбранных звонков (Series или словарь, допустимо округление итога до рубля). В полном проекте для этих же ID покажите число звонков, средний риск, наблюдаемую долю уходов и сценарный результат по меткам. Сохраните модель, правило, лимит и денежные допущения до измерения июньского среза.
+3. **Выберите июньские ID.** В карточке вызовите `test = open_june(historical_budget, call_limit)` после раннего расчёта. Получите признаки на 30.06 и `p` от выбранной модели, обученной на всех ранних строках. Тем же правилом выберите адресатов. В карточке `calls` хранит индексы выбранных строк таблицы `test`. Например, если строка с индексом 12 относится к офису C0042, в `calls` запишите 12. В файл для менеджера запишите устойчивый идентификатор из столбца `client_id` — C0042. Можно взять меньше адресатов с начала очереди, если вы объяснили причину.
+4. **Откройте исходы и оцените очередь.** Вызовите `test["churn"] = june_outcomes(calls)`: функция фиксирует выбранные ID и возвращает исходы всех июньских офисов. Теперь рассчитайте `test_auc` — ROC-AUC по `churn` и `p` (3 знака), `n_calls` — число звонков, `caught` — наблюдаемые уходы среди адресатов. Для сценарной оценки подставьте в формулу наблюдаемый `churn` вместо `p`. Сохраните целые рубли для списка модели (`profit_model`), для правила по наименьшему `revenue_trend` с тем же лимитом и вторичным ключом `client_id` (`profit_rule`) и для звонка всем (`profit_all`).
+5. **Проверьте чувствительность.** В таблице `sensitivity` с индексом 0.3, 0.5, 0.7 покажите сценарную сумму для исходных адресатов (`fixed_profit`), число звонков и сценарную сумму при новом отборе по каждому допущению (`reselected_n`, `reselected_profit`). Для переотбора сохраняйте прежние лимит и порядок разрешения равенств.
 
 ### setup
 ```python
@@ -1128,28 +1126,94 @@ CAT = ["plan", "city", "industry"]
 NUM = ["employees", "has_manager", "own_machine", "tenure_days", "orders_90", "revenue_90", "revenue_trend",
        "days_since_order", "late_share_90", "tickets_90", "tickets_bill_90", "pay_late_last3", "overdue_now"]
 train = pd.concat([snapshot(c) for c in ["2025-09-30", "2025-12-31", "2026-03-31"]], ignore_index=True)
-test = snapshot("2026-06-30")
 from sklearn.compose import ColumnTransformer
 from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import OneHotEncoder, StandardScaler
 from sklearn.linear_model import LogisticRegression
 def _pre():
     return ColumnTransformer([("cat", OneHotEncoder(handle_unknown="ignore"), CAT), ("num", StandardScaler(), NUM)])
-_m = make_pipeline(_pre(), LogisticRegression(max_iter=2000)).fit(train[CAT + NUM], train["churn"])
-test["p"] = _m.predict_proba(test[CAT + NUM])[:, 1]
+from sklearn.ensemble import HistGradientBoostingClassifier
+from sklearn.neighbors import KNeighborsClassifier
+from sklearn.model_selection import GroupKFold, cross_val_predict, cross_val_score
+from sklearn.metrics import roc_auc_score
+
+_candidates = {
+    "logreg": make_pipeline(_pre(), LogisticRegression(max_iter=2000)),
+    "boosting": make_pipeline(ColumnTransformer([("cat", OneHotEncoder(handle_unknown="ignore"), CAT)], remainder="passthrough"),
+                              HistGradientBoostingClassifier(max_depth=3, learning_rate=.05, max_iter=200, random_state=42)),
+    "knn": make_pipeline(_pre(), KNeighborsClassifier(n_neighbors=25)),
+}
+_X, _y = train[CAT + NUM], train["churn"]
+_folds = list(GroupKFold(5).split(_X, _y, train["client_id"]))
+_scores = {name: round(float(cross_val_score(model, _X, _y, cv=_folds, scoring="roc_auc").mean()), 3)
+           for name, model in _candidates.items()}
+selected_model = max(_scores, key=_scores.get)
+_model = _candidates[selected_model]
+_oof = cross_val_predict(_model, _X, _y, cv=_folds, method="predict_proba")[:, 1]
+past = train[["client_id", "cutoff", "revenue_90", "churn"]].assign(p=_oof)
+_early_reference = past.copy()
+_model.fit(_X, _y)
+
+def _june_snapshot():
+    frame = build_features("2026-06-30").reset_index()
+    frame["p"] = _model.predict_proba(frame[CAT + NUM])[:, 1]
+    return frame
+
+_frozen = []
+_frozen_calls = []
+
+def open_june(historical_budget, call_limit):
+    if _frozen:
+        raise ValueError("Июнь уже открыт. Используйте сохранённую таблицу test.")
+    _frozen.append((pd.Series(historical_budget).copy(), call_limit))
+    return _june_snapshot()
+
+def june_outcomes(calls):
+    if not _frozen or _frozen_calls:
+        raise ValueError("Сначала откройте июнь, затем один раз передайте выбранную очередь.")
+    offices = test.loc[calls, "client_id"] if not isinstance(calls, pd.DataFrame) else calls["client_id"]
+    _frozen_calls.append(list(offices))
+    return test["client_id"].map(build_target("2026-06-30"))
 ```
 
 ### starter
 ```python
-# уже есть: test с колонками client_id, p (вероятность ухода), churn, revenue_90, revenue_trend
+# Доступны past, selected_model, open_june, june_outcomes и roc_auc_score.
+call_limit = 150
 SAVE, MARGIN, MONTHS, CALL, DISCOUNT = 0.5, 0.35, 12, 1500, 0.2
-
-R = test["revenue_90"] / 3
-
+# Сначала рассчитайте historical_budget по past, затем откройте июнь.
 ```
 
 ### check
 ```python
+import numbers as _numbers
+_limit = globals().get('call_limit', 150)
+assert isinstance(_limit, _numbers.Integral) and not isinstance(_limit, bool) and 0 <= _limit <= 150, 'call_limit: задайте целое число от 0 до 150.'
+_budget = need('historical_budget', (dict, pd.Series))
+def _dated_budget(values):
+    series = pd.Series(values).copy()
+    series.index = pd.to_datetime(series.index)
+    assert series.index.is_unique and set(series.index) == set(_early_reference.cutoff.unique()), 'historical_budget: нужна отдельная сумма для каждой из трёх ранних дат.'
+    return series.sort_index()
+
+_submitted = _dated_budget(_budget)
+for _date, _rows in _early_reference.groupby('cutoff'):
+    _r = _rows.revenue_90 / 3
+    _value = _rows.p * .5 * .35 * 12 * _r - 1500 - .2 * _r
+    _total = _value[_value > 0].nlargest(_limit).sum()
+    assert close(_submitted.loc[_date], _total, 1), f'historical_budget за {_date:%d.%m.%Y}: используйте ранний OOF-риск и единый лимит отдельно на каждой дате; округляйте только сумму.'
+if not globals().get('_project_notebook'):
+    assert len(_frozen) == 1, 'После раннего расчёта получите test через open_june(historical_budget, call_limit).'
+    _prior_budget, _prior_limit = _frozen[0]
+    assert _prior_limit == _limit and np.array_equal(_dated_budget(_prior_budget), _submitted), 'Зафиксируйте лимит и ранние суммы до открытия июня. Для итоговой оценки используйте тот же выбор.'
+_june = _june_snapshot().set_index('client_id')
+_june["churn"] = build_target("2026-06-30").reindex(_june.index)
+_test = need('test', pd.DataFrame)
+assert _test.index.is_unique and _test.client_id.is_unique and set(_test.client_id) == set(_june.index), 'test: нужен полный июньский срез с уникальными офисами и индексами.'
+test = _test.rename_axis(index=lambda name: None)
+for _field in ('p', 'churn', 'revenue_90', 'revenue_trend'):
+    assert np.allclose(_test[_field], _june.loc[_test.client_id, _field], atol=1e-8, rtol=0), f'test: проверьте {_field} по каждому июньскому client_id и прогноз обученной на ранних срезах модели.'
+assert close(need('test_auc'), roc_auc_score(_june.churn, _june.p), .00051), 'test_auc: ROC-AUC на июньских метках churn и вероятностях p одной зафиксированной модели.'
 R0 = test['revenue_90'] / 3
 real = test['churn'] * 0.5 * 0.35 * 12 * R0 - 1500 - 0.2 * R0
 e = test['p'] * 0.5 * 0.35 * 12 * R0 - 1500 - 0.2 * R0
@@ -1161,16 +1225,25 @@ except AssertionError:
     _ids = pd.Index(base_ids)
     assert _ids.is_unique and _ids.isin(test.client_id).all(), 'В списке есть неизвестные или повторные ID офисов.'
     sel = test.reset_index().set_index('client_id').loc[_ids, 'index'].tolist()
-assert len(sel)<=150 and len(set(sel))==len(sel) and set(sel)<=set(test.index), 'calls: не больше150 разных клиентских строк теста.'
+if isinstance(sel, pd.DataFrame):
+    assert 'client_id' in sel and sel.client_id.is_unique and sel.client_id.isin(test.client_id).all(), 'В таблице calls нужны разные client_id выбранных июньских офисов.'
+    sel = pd.Series(test.index, index=test.client_id).loc[sel.client_id].tolist()
+if not globals().get('_project_notebook'):
+    assert _frozen_calls == [list(test.loc[sel, 'client_id'])], 'Сохраните порядок выбранных офисов до открытия меток через june_outcomes(calls).'
+assert len(sel)<=_limit and len(set(sel))==len(sel) and set(sel)<=set(test.index), 'calls: число разных строк должно укладываться в выбранный лимит.'
 assert (e.loc[sel]>0).all(), 'У выбранных клиентов сценарная ожидаемая выгода должна быть положительной.'
-_ordered = test.loc[list(sel), ['client_id']].assign(_expected=e.loc[list(sel)].to_numpy()).sort_values(['_expected', 'client_id'], ascending=[False, True])
-assert list(sel) == list(_ordered.index), 'calls: выбранные строки расположите по убыванию неокруглённой ожидаемой пользы; при равенстве — по возрастанию client_id. Более короткая положительная очередь допустима.'
-assert need('n_calls') == len(sel), f'n_calls = {need("n_calls")}, а нужно {len(sel)}: клиенты с положительной ожидаемой прибылью, но не больше 150.'
-assert abs(need('profit_model') - round(float(real[sel].sum()))) <= 1, f'profit_model = {need("profit_model")}. Сценарная оценка на известных уходах использует churn (0 или 1) при заданной доле удержания.'
-assert need('caught') == int(test.loc[sel, 'churn'].sum()), f'caught = {need("caught")}.'
-rule = test.sort_values(['revenue_trend', 'client_id']).index[:150]
-assert abs(need('profit_rule') - round(float(real[rule].sum()))) <= 1, f'profit_rule = {need("profit_rule")}: 150 клиентов с наименьшим revenue_trend.'
-assert abs(need('profit_all') - round(float(real.sum()))) <= 1, f'profit_all = {need("profit_all")}.'
+_ranked = test.assign(_expected=e).loc[e > 0].sort_values(['_expected', 'client_id'], ascending=[False, True])
+assert list(sel) == list(_ranked.index[:len(sel)]), 'Возьмите начало очереди положительной пользы: по убыванию полной суммы, при равенстве по возрастанию client_id.'
+def _result(name, strategy, column):
+    if globals().get('_project_notebook') and name not in globals() and 'policies' in globals():
+        return policies.loc[strategy, column]
+    return need(name)
+assert _result('n_calls', 'model', 'n') == len(sel), 'n_calls: посчитайте офисы в выбранной очереди.'
+assert abs(_result('profit_model', 'model', 'net') - round(float(real.loc[sel].sum()))) <= 1, 'profit_model: оцените выбранные звонки по наблюдаемому churn и принятой доле удержания.'
+assert _result('caught', 'model', 'caught') == int(test.loc[sel, 'churn'].sum()), 'caught: посчитайте наблюдаемые уходы среди выбранных офисов.'
+rule = test.sort_values(['revenue_trend', 'client_id']).index[:_limit]
+assert abs(_result('profit_rule', 'rule', 'net') - round(float(real.loc[rule].sum()))) <= 1, 'profit_rule: примените общий call_limit и сортировку по revenue_trend, затем client_id.'
+assert abs(_result('profit_all', 'all', 'net') - round(float(real.sum()))) <= 1, 'profit_all: оцените сценарий звонка всем июньским офисам.'
 if globals().get('_project_notebook') and 'sensitivity' not in globals() and 'fixed_money' in globals() and 'money' in globals():
     _fixed = fixed_money.set_index('удержание')
     _new = money[money['стратегия'] == 'модель'].set_index('удержание')
@@ -1180,43 +1253,61 @@ else:
 for save in (.3,.5,.7):
     expected=test['p']*save*.35*12*R0-1500-.2*R0
     observed=test['churn']*save*.35*12*R0-1500-.2*R0
-    reselected=test.assign(expected_profit=expected).loc[expected>0].sort_values(["expected_profit", "client_id"], ascending=[False, True]).index[:150]
+    reselected=test.assign(expected_profit=expected).loc[expected>0].sort_values(["expected_profit", "client_id"], ascending=[False, True]).index[:_limit]
     assert close(_sens.loc[save,'fixed_profit'],round(float(observed.loc[sel].sum())),1), 'fixed_profit: меняется допущение при неизменном списке.'
     assert _sens.loc[save,'reselected_n']==len(reselected) and close(_sens.loc[save,'reselected_profit'],round(float(observed.loc[reselected].sum())),1), 'Переотбор считайте отдельно для каждого допущения: проверьте состав, число контактов и сценарную сумму; список может остаться прежним'
 
 ```
 
 ### hint
+Для ранних дат добавьте к `past` столбец ожидаемой пользы. В цикле по `groupby("cutoff")` выберите положительные строки, отсортируйте, примените лимит и запишите сумму в словарь. Если положительных строк нет, сумма равна нулю.
+
+### hint
 Две похожие формулы: ожидаемая (с `test["p"]`) — чтобы **выбрать**, сценарная на известных метках (с `test["churn"]`) — чтобы **оценить** выбор при заданной доле удержания. Для выбора добавьте рассчитанную пользу к `test`, оставьте положительные строки и сортируйте по `expected_profit` по убыванию, затем по `client_id` по возрастанию.
 
 ### hint
-Правило: `test.sort_values(["revenue_trend", "client_id"]).index[:150]` — индексы 150 клиентов с самым сильным падением выручки. Прибыль группы — сумма сценарных результатов по её индексам: `real[idx].sum()`.
+Правило: `test.sort_values(["revenue_trend", "client_id"]).index[:call_limit]` — индексы первых call_limit клиентов с самым сильным падением выручки. Прибыль группы — сумма сценарных результатов по её индексам: `real[idx].sum()`.
 
 ### hint
 ```python
 exp = test["p"] * SAVE * MARGIN * MONTHS * R - CALL - DISCOUNT * R
-real = test["churn"] * SAVE * MARGIN * MONTHS * R - CALL - DISCOUNT * R
 ranked = test.assign(expected_profit=exp)
-calls = ranked.loc[exp > 0].sort_values(["expected_profit", "client_id"], ascending=[False, True]).index[:150]
+calls = ranked.loc[exp > 0].sort_values(["expected_profit", "client_id"], ascending=[False, True]).index[:call_limit]
+test["churn"] = june_outcomes(calls)
+real = test["churn"] * SAVE * MARGIN * MONTHS * R - CALL - DISCOUNT * R
 profit_model = round(float(real[calls].sum()))
 ...
 ```
 
 ### solution
 ```python
+call_limit = 150
 SAVE, MARGIN, MONTHS, CALL, DISCOUNT = 0.5, 0.35, 12, 1500, 0.2
 
+historical_budget = {}
+for cutoff, quarter in past.groupby("cutoff"):
+    revenue = quarter["revenue_90"] / 3
+    value = quarter["p"] * SAVE * MARGIN * MONTHS * revenue - CALL - DISCOUNT * revenue
+    ranked = quarter.assign(expected=value).loc[value > 0].sort_values(
+        ["expected", "client_id"], ascending=[False, True])
+    historical_budget[cutoff] = ranked.head(call_limit)["expected"].sum()
+print(selected_model, call_limit, historical_budget)
+
+test = open_june(historical_budget, call_limit)
 R = test["revenue_90"] / 3
 exp = test["p"] * SAVE * MARGIN * MONTHS * R - CALL - DISCOUNT * R
-real = test["churn"] * SAVE * MARGIN * MONTHS * R - CALL - DISCOUNT * R
 
 ranked = test.assign(expected_profit=exp)
-calls = ranked.loc[exp > 0].sort_values(["expected_profit", "client_id"], ascending=[False, True]).index[:150]
+calls = ranked.loc[exp > 0].sort_values(["expected_profit", "client_id"], ascending=[False, True]).index[:call_limit]
+test["churn"] = june_outcomes(calls)
+test_auc = round(float(roc_auc_score(test["churn"], test["p"])), 3)
+print(test_auc)
+real = test["churn"] * SAVE * MARGIN * MONTHS * R - CALL - DISCOUNT * R
 n_calls = len(calls)
 profit_model = round(float(real[calls].sum()))
 caught = int(test.loc[calls, "churn"].sum())
 
-rule = test.sort_values(["revenue_trend", "client_id"]).index[:150]
+rule = test.sort_values(["revenue_trend", "client_id"]).index[:call_limit]
 profit_rule = round(float(real[rule].sum()))
 profit_all = round(float(real.sum()))
 print(n_calls, caught, profit_model, profit_rule, profit_all)
@@ -1224,7 +1315,7 @@ rows=[]
 for save in (.3,.5,.7):
     expected=test['p']*save*MARGIN*MONTHS*R-CALL-DISCOUNT*R
     scenario=test['churn']*save*MARGIN*MONTHS*R-CALL-DISCOUNT*R
-    reselected=test.assign(expected_profit=expected).loc[expected>0].sort_values(["expected_profit", "client_id"], ascending=[False, True]).index[:150]
+    reselected=test.assign(expected_profit=expected).loc[expected>0].sort_values(["expected_profit", "client_id"], ascending=[False, True]).index[:call_limit]
     rows.append(dict(save=save,fixed_profit=round(float(scenario.loc[calls].sum())),reselected_n=len(reselected),reselected_profit=round(float(scenario.loc[reselected].sum()))))
 sensitivity=pd.DataFrame(rows).set_index('save')
 
@@ -1246,7 +1337,7 @@ sensitivity=pd.DataFrame(rows).set_index('save')
 | `passport.json` | `models/office_churn/1.0/passport.json` | Сверяет модель `model`, версию `version` («1.0»), дату `cutoff` («2026-09-30»), порядок `features`, число строк `train_rows` и MD5 выгрузки `data_md5`. Сопоставляет `n_calls` и `expected_profit` со списком. |
 | `call_list.csv` | `reports/call_list_2026-09-30.csv` | Проверяет `client_id, city, p_churn, exp_profit`, положительную пользу каждого звонка и порядок по её убыванию. |
 
-Лимит — 150 звонков. Для меньшей мощности запишите свой `call_limit` в паспорте и обоснуйте его. Отбирайте и сортируйте офисы по полной точности. В файле списка показывайте вероятность до трёх знаков, пользу до рубля. Для `expected_profit` округлите один раз сумму исходных значений. Какие поля помогли бы коллеге проверить передачу с лимитом всего три звонка?
+В новом паспорте укажите в `estimator_class` класс обученного классификатора (у Pipeline это класс последнего шага). Свободное описание останется в поле `model`. Лимит — 150 звонков. Для меньшей мощности запишите свой `call_limit` в паспорте и обоснуйте его. Для положительной ожидаемой пользы отсортируйте офисы по неокруглённой сумме по убыванию, при равенстве — по client_id по возрастанию. Затем примените лимит. В файле списка показывайте вероятность до трёх знаков, пользу до рубля. Для `expected_profit` округлите один раз сумму исходных значений. Какие поля помогли бы коллеге проверить передачу с лимитом всего три звонка?
 
 ### setup
 ```python
@@ -1339,7 +1430,7 @@ import pandas as pd
 ```
 
 ### hint
-Обучение на всех размеченных данных: `full = pd.concat([train, test], ignore_index=True)`. После `joblib.dump(model, "model.joblib")` загрузите файл `joblib.load` и считайте прогноз **загруженной** моделью — так проверяется, что артефакт рабочий.
+Обучение на всех размеченных данных: `full = pd.concat([train, test], ignore_index=True)`. До сохранения модели получите вероятности на 20 контрольных строках. После `joblib.dump(model, "model.joblib")` загрузите файл `joblib.load` и считайте прогноз **загруженной** моделью — так проверяется, что артефакт рабочий.
 
 ### hint
 Срез для работы — `s = snapshot("2026-09-30")`. Уходы следующего квартала в день отбора ещё неизвестны. Для рабочего прогноза используются признаки на дату среза. Список — как в шаге 6, только с `p_churn` вместо `p`; запись — `to_csv("call_list.csv", index=False)`. Отпечаток данных — `hashlib.md5(open("office.db", "rb").read()).hexdigest()`.
@@ -1356,26 +1447,29 @@ import pandas as pd
 
 full = pd.concat([train, test], ignore_index=True)
 model = make_pipeline(_pre(), LogisticRegression(max_iter=2000)).fit(full[CAT + NUM], full["churn"])
+s = snapshot("2026-09-30")
+golden = s[["client_id", *CAT, *NUM]].head(20).copy()
+golden["expected"] = model.predict_proba(golden[CAT + NUM])[:, 1]
 joblib.dump(model, "model.joblib")
 loaded = joblib.load("model.joblib")
-
-s = snapshot("2026-09-30")
+np.testing.assert_allclose(loaded.predict_proba(golden[CAT + NUM])[:, 1], golden["expected"], rtol=0, atol=1e-9)
 s["p_churn"] = loaded.predict_proba(s[CAT + NUM])[:, 1]
-golden = s[["client_id", *CAT, *NUM]].head(20).copy()
-golden["expected"] = s["p_churn"].head(20)
 golden.to_csv("golden.csv", index=False)
 R = s["revenue_90"] / 3
 s["exp_profit"] = s["p_churn"] * 0.5 * 0.35 * 12 * R - 1500 - 0.2 * R
-calls = s[s["exp_profit"] > 0].sort_values("exp_profit", ascending=False).head(150)
+call_limit = 150
+calls = s[s["exp_profit"] > 0].sort_values(["exp_profit", "client_id"], ascending=[False, True]).head(call_limit)
 out = calls[["client_id", "city"]].assign(p_churn=calls["p_churn"].round(3), exp_profit=calls["exp_profit"].round())
 out.to_csv("call_list.csv", index=False)
 
 passport = {
     "model": "office_churn: логистическая регрессия, one-hot + StandardScaler",
+    "estimator_class": type(model.steps[-1][1]).__name__,
     "version": "1.0",
     "cutoff": "2026-09-30",
     "features": CAT + NUM,
     "train_rows": int(len(full)),
+    "call_limit": call_limit,
     "n_calls": int(len(out)),
     "expected_profit": int(round(float(calls["exp_profit"].sum()))),
     "data_md5": hashlib.md5(open("office.db", "rb").read()).hexdigest(),

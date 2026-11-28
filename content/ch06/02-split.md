@@ -528,7 +528,7 @@ overfit = bool(test_acc < (~y_test).mean())
 
 ## task: depth-curve | Подобрать глубину | base
 
-Для глубин от 1 до 10 обучите деревья и соберите списки `train_scores` и `validation_scores` — доли правильных ответов на обучении и внутренней валидации (без округления, по порядку глубин). В `best_depth` сохраните глубину с наибольшей долей на валидации (если таких несколько — самую маленькую).
+Для каждой глубины от 1 до 10 обучите `DecisionTreeClassifier(max_depth=…, random_state=0)` на `X_train, y_train` и соберите списки `train_scores` и `validation_scores` — доли правильных ответов на обучении и внутренней валидации (без округления, по порядку глубин). В `best_depth` сохраните глубину с наибольшей долей на валидации (если таких несколько — самую маленькую).
 
 ### starter
 ```python
@@ -564,7 +564,7 @@ for k in range(1, 11):
     tr.append(m.score(a, c)); te.append(m.score(b, e))
 gtr, gte = list(need('train_scores')), list(need('validation_scores'))
 assert len(gtr) == 10 and len(gte) == 10, f'В списках {len(gtr)} и {len(gte)} значений, а нужно по 10 — глубины от 1 до 10 включительно.'
-assert all(close(x, w) for x, w in zip(gtr, tr)), 'train_scores не совпадают. Обучение — на X_train, y_train; качество — тоже на них.'
+assert all(close(x, w) for x, w in zip(gtr, tr)), 'Проверьте глубины от 1 до 10 и random_state=0 у каждого дерева. Для train_scores обучите и оцените дерево на X_train, y_train.'
 assert all(close(x, w) for x, w in zip(gte, te)), 'validation_scores не совпадают. Качество на валидации — model.score(X_validation, y_validation).'
 bd = 1 + te.index(max(te))
 assert need('best_depth') == bd, f'best_depth = {need("best_depth")}. Найдите позицию максимума в validation_scores и превратите её в глубину.'

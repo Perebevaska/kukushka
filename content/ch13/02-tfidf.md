@@ -194,7 +194,7 @@ print(row[row > 0].sort_values(ascending=False).round(3))
 - `T[0]` — первая строка разреженной матрицы, `.toarray()[0]` — она же как обычный массив.
 - `row[row > 0]` — только слова, которые есть в этом отзыве.
 
-В первом отзыве самый большой вес у «дороговато» — редкого и характерного слова, а у «кофе» и «но» — самые маленькие: они есть почти везде. Для классификации TF-IDF обычно чуть лучше простых счётчиков.
+В первом отзыве самый большой вес у «дороговато» — редкого и характерного слова, а у «кофе» и «но» — самые маленькие: эти слова встречаются соответственно в 403 и 354 из 2 400 отзывов. Если слово часто повторяется в одном отзыве, его TF растёт даже при невысоком IDF. Чтобы выбрать между TF-IDF и счётчиками для классификации, сравните их на одной отложенной выборке.
 
 ::: warn
 Векторайзер — такой же шаг предобработки, как StandardScaler (глава 7): словарь и idf считаются по обучающим текстам (`fit_transform(train)`), а к тестовым применяется `transform(test)`. Слова, которых не было в обучении, тестовые тексты просто игнорируют. Удобнее всего — в `Pipeline` вместе с моделью.
@@ -207,16 +207,16 @@ print(row[row > 0].sort_values(ascending=False).round(3))
 {{practice: train-only}}
 
 ::: quiz
-Слово «кофе» встречается почти в каждом отзыве. Какой у него будет вес в TF-IDF по сравнению с редким словом «грубил»?
+В маленькой коллекции слово «кофе» встречается в 9 из 10 отзывов, а «грубил» — в одном. У какого слова выше IDF?
 
-- [x] Маленький: idf наказывает слова, которые есть везде, — они не отличают один отзыв от другого
-  > TF-IDF поднимает слова, частые в этом тексте, но редкие в коллекции.
-- [ ] Большой: оно самое частое
-  > Частота в тексте (tf) большая, но idf близок к минимуму.
-- [ ] Нулевой
-  > В sklearn idf сглажен и никогда не бывает нулевым — вес маленький, но не ноль.
-- [ ] Такой же, как у «грубил»
-  > Редкие слова получают заметно больший idf.
+- [x] У «грубил»
+  > IDF зависит от числа документов, содержащих слово. Для слова, которое встречается в одном из десяти документов, IDF выше.
+- [ ] У «кофе»
+  > Число документов со словом «кофе» больше, поэтому его IDF ниже.
+- [ ] Значения совпадут
+  > Число документов в коллекции общее, но документные частоты слов различаются.
+- [ ] Нужно знать число повторений в каждом тексте
+  > Повторы в одном тексте влияют на TF. Для сравнения IDF достаточно знать, в скольких документах есть каждое слово.
 :::
 
 {{practice: p-tfidf, idf, idf-by-hand, keywords}}
@@ -481,7 +481,9 @@ print(vocab_by_min_df, kept_share, dropped_examples)
 
 ## task: keywords | Ключевые слова отзыва | plus
 
-TF-IDF удобно использовать и без модели — как «ключевые слова» текста. Обучите `TfidfVectorizer()` на всех отзывах. Напишите `keywords(i, k=3)` — список из `k` слов отзыва номер `i` с наибольшим весом TF-IDF (по убыванию веса). Сохраните `kw` — словарь `{i: keywords(i)}` для `i` от 0 до 4 и `share_topic_word` — долю из первых 200 отзывов, у которых хотя бы одно из трёх ключевых слов совпадает с одним из слов-маркеров темы этого отзыва (словарь `MARKERS` — в заготовке).
+TF-IDF удобно использовать и без модели — как «ключевые слова» текста. Обучите `TfidfVectorizer()` на всех отзывах. Напишите `keywords(i, k=3)` — список из `k` слов отзыва номер `i` с наибольшим весом TF-IDF (по убыванию веса). Сохраните `kw` — словарь `{i: keywords(i)}` для `i` от 0 до 4 и `share_topic_word` — долю из первых 200 отзывов, у которых хотя бы одно из трёх ключевых слов совпадает с одним из слов-маркеров темы этого отзыва (в редактор уже загружены таблица `r` со столбцами `text` (отзыв) и `topic` (тема) и словарь `MARKERS`).
+
+Выбирайте только слова с положительным весом. Если их меньше k, верните все имеющиеся. При равном весе на границе можно выбрать любое из слов. Для итоговой доли берите список, который вернула ваша функция при k=3 для этого отзыва.
 
 ### setup
 ```python
@@ -517,31 +519,32 @@ import numpy as _np
 from sklearn.feature_extraction.text import TfidfVectorizer as _TF
 r0, M = need('r'), need('MARKERS')
 tf0 = _TF(); T0 = tf0.fit_transform(r0['text']); nm = tf0.get_feature_names_out()
-def _kw(i, k=3):
-    row = T0[i].toarray()[0]
-    idx = [j for j in _np.argsort(-row, kind='stable') if row[j] > 0][:k]
-    return [str(nm[j]) for j in idx]
+_indices = {str(word): j for j, word in enumerate(nm)}
 f = need('keywords')
 def _verify_words(words, i, k):
     got = list(words)
     row = T0[i].toarray()[0]
     expected_n = min(k, int((row > 0).sum()))
     assert len(got) == expected_n and len(set(got)) == len(got), f'keywords({i}, {k}): верните нужное число разных слов отзыва.'
-    indices = {str(word):j for j,word in enumerate(nm)}
-    assert all(word in indices and row[indices[word]] > 0 for word in got), 'Ключевые слова должны встречаться в этом отзыве.'
-    weights = [row[indices[word]] for word in got]
+    assert all(word in _indices and row[_indices[word]] > 0 for word in got), 'Ключевые слова должны встречаться в этом отзыве.'
+    weights = [row[_indices[word]] for word in got]
     assert all(a >= b - 1e-12 for a,b in zip(weights,weights[1:])), 'Ключевые слова расположите по убыванию TF-IDF.'
     if got:
         cutoff = sorted(row[row>0], reverse=True)[expected_n-1]
         assert min(weights) >= cutoff - 1e-12, 'Возьмите слова с наибольшими весами TF-IDF.'
-for _i,_k in [(i,3) for i in range(5)] + [(10,2),(199,4)]:
-    _verify_words(f(_i,_k),_i,_k)
 g = need('kw', dict)
 assert set(g) == set(range(5)), 'kw — словарь для отзывов 0…4.'
-for _i in range(5):
-    _verify_words(g[_i],_i,3)
-w = _np.mean([bool(set(_kw(i)) & M[r0.loc[i, 'topic']]) for i in range(200)])
-assert close(need('share_topic_word'), round(float(w), 3), 0.006), f'share_topic_word = {need("share_topic_word")}, а нужно {w:.3f}.'
+_matches = []
+for _i in range(200):
+    _words = list(f(_i, 3))
+    _verify_words(_words, _i, 3)
+    if _i < 5:
+        assert list(g[_i]) == _words, f'kw[{_i}] должен содержать результат вашей функции keywords({_i}).'
+    _matches.append(bool(set(_words) & M[r0.loc[_i, 'topic']]))
+for _i, _k in [(10, 2), (199, 4)]:
+    _verify_words(f(_i, _k), _i, _k)
+w = float(_np.mean(_matches))
+assert close(need('share_topic_word'), round(w, 3), .00051), f'Сверьте долю совпадений для своих троек в первых 200 отзывах. Получилось {need("share_topic_word")}, ожидается {w:.3f}.'
 ```
 
 ### hint

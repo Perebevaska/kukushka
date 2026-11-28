@@ -544,13 +544,23 @@ for _size in (4, 3):
         _reference_rng = _np.random.default_rng(_seed)
         # Два последовательных вызова — две эпохи с состоянием переданного RNG.
         for _epoch in range(2):
-            got = list(f(X0, y0, _size, _rng))
+            _batches = f(X0, y0, _size, _rng)
+            assert iter(_batches) is _batches, 'Верните итератор, который отдаёт один батч за раз. Готовый список уже хранит все батчи в памяти.'
+            got = list(_batches)
             _order = _reference_rng.permutation(len(y0))
             _indices = [_order[i:i + _size] for i in range(0, len(y0), _size)]
             assert [len(b[1]) for b in got] == [len(idx) for idx in _indices], f'При size={_size} сохраняйте заданный размер батча и последний остаток.'
             for (_xb, _yb), _idx in zip(got, _indices):
                 assert _np.array_equal(_xb, X0[_idx]), f'При size={_size}, seed={_seed}, эпоха {_epoch + 1}: X_batch должен сохранять все столбцы и строки перестановки переданного rng.'
                 assert _np.array_equal(_yb, y0[_idx]), f'При size={_size}, seed={_seed}, эпоха {_epoch + 1}: y_batch должен содержать метки тех же строк перестановки переданного rng.'
+# Если функция скопировала все пакеты заранее, следующая пара сохранит прежние данные.
+_live_X, _live_y = X0.copy(), y0.copy()
+_stream = f(_live_X, _live_y, 4, _np.random.default_rng(0))
+next(_stream)
+_live_X += 1000
+_live_y += 1000
+_next_X, _next_y = next(_stream)
+assert _np.all(_next_X >= 1000) and _np.all(_next_y >= 1000), 'Извлекайте X_batch и y_batch по индексам при выдаче очередной пары. Заранее сохраните только перестановку индексов.'
 assert list(need('sizes')) == [4, 4, 2] and need('covered') == True, f'sizes = {need("sizes")}, covered = {need("covered")}.'
 ```
 
@@ -679,7 +689,11 @@ print(res, best_size)
 
 ## task: softmax-net | Многоклассовая сеть на numpy | star
 
-Обучите на numpy сеть «2 → 16 (ReLU) → 3 (softmax)» на трёх классах (`make_blobs` из заготовки). Градиент кросс-энтропии по логитам — `(P - Y) / n`, где `Y` — one-hot; дальше обратный проход — как в уроке «Обучение сети: обратное распространение ошибки», только выход — матрица. Там при одном выходе ошибка скрытого слоя была `np.outer(d2, w2)` — это то же самое, что `d2[:, None] @ w2[None, :]`: столбец ошибок (n × 1), умноженный на строку весов (1 × 16). При K выходах ошибки — матрица `D` (n × K), веса — `W2` (16 × K), и то же произведение записывается как `D @ W2.T` (n × 16). Инициализация: `rng = np.random.default_rng(0)`, `W1 = rng.normal(size=(2, 16)) * 0.5`, `W2 = rng.normal(size=(16, 3)) * 0.5`, смещения — нули. Шаг 0.5, 500 шагов. Сохраните `acc` — долю правильных ответов на тех же данных (3 знака).
+Обучите на данных из заготовки сеть с двумя входами, 16 скрытыми нейронами ReLU и тремя выходами softmax.
+
+1. Создайте `rng = np.random.default_rng(0)`. Сначала возьмите `W1 = rng.normal(size=(2, 16)) * 0.5`, затем `W2 = rng.normal(size=(16, 3)) * 0.5`. Начальные смещения равны нулю.
+2. Сделайте 500 шагов с темпом обучения 0.5. На каждом шаге получите вероятности классов `P` и ошибку `D = (P - Y) / n`, где `Y` — матрица меток one-hot. Как передать ошибку скрытому слою? В строке `D` три ошибки классов. У каждого скрытого нейрона три веса к этим классам, поэтому `D @ W2.T` даёт отдельный сигнал для каждого из 16 нейронов. Учтите производную ReLU. Рассчитайте все градиенты по весам текущего прямого прохода и только потом обновите параметры.
+3. Оставьте в `W1` и `W2` обе обученные матрицы весов с полной точностью. С ними заново предскажите классы на тех же строках и сохраните долю правильных ответов в `acc` (3 знака).
 
 ### starter
 ```python
@@ -711,6 +725,9 @@ for _ in range(500):
 P = sm(_np.maximum(0, X0 @ A + a) @ B + b)
 w = round((P.argmax(1) == y0).mean(), 3)
 assert close(need('acc'), w), f'acc = {need("acc")}, а нужно {w}.'
+for name, expected in [('W1', A), ('W2', B)]:
+    weights = _np.asarray(need(name))
+    assert weights.shape == expected.shape and _np.allclose(weights, expected, rtol=1e-5, atol=1e-6), f'Проверьте {name} после 500 шагов. Сначала вычислите градиенты обоих слоёв по одним и тем же весам, затем обновите параметры.'
 ```
 
 ### hint

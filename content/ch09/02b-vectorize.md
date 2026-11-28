@@ -703,6 +703,19 @@ for _orders,_shops in [(_np.array([[0.,0.],[1.,2.],[8.,3.]]),_np.array([[0.,1.],
     _want=_np.abs(_orders[:,None,:]-_shops[None,:,:]).sum(axis=2).argmin(axis=1)
     assert _np.array_equal(need('nearest_vec')(_orders,_shops),_want), 'nearest_vec должна работать на новых заказах и другом числе кофеен.'
 
+# На небольшом входе различаем поэлементное чтение заказов и работу со столбцами.
+class _OrderRows(_np.ndarray):
+    def __getitem__(self, key):
+        first = key[0] if isinstance(key, tuple) and key else key
+        if self is _orders_probe and isinstance(first, (int, _np.integer)):
+            _read_rows.add(int(first) % len(self))
+        return super().__getitem__(key)
+
+_read_rows = set()
+_orders_probe = _o[:32].view(_OrderRows)
+need('nearest_vec')(_orders_probe, _s)
+assert len(_read_rows) < len(_orders_probe), 'В nearest_vec заказы разбираются по одному. Для каждой кофейни можно сразу вычесть её координаты из всего массива заказов и сложить две разности по модулю.'
+
 import pandas as _timing_pd
 def _timing_equal(actual, expected):
     if isinstance(expected, (_timing_pd.DataFrame, _timing_pd.Series)):
@@ -732,7 +745,7 @@ for _label,_seconds,_inputs,_output in [('loop',need('t_loop'),(_o,_s),_w),('vec
 ```
 
 ### hint
-Посчитайте сразу таблицу расстояний: строка — заказ, столбец — кофейня (30 000 × 6). Тогда ближайшая кофейня — номер минимума в каждой строке.
+Посчитайте сразу таблицу расстояний: строка — заказ, столбец — кофейня (30 000 × 6). Если считаете разности сразу для всех пар, сначала сложите два модуля разностей координат каждой пары. Тогда ближайшая кофейня — номер минимума в каждой строке.
 
 ### hint
 Расстояния от всех заказов до одной кофейни `s` — `np.abs(orders - s).sum(axis=1)`. Шесть таких столбцов склеиваются через `np.column_stack([... for s in shops])`.
