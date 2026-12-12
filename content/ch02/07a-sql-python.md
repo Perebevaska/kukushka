@@ -245,6 +245,8 @@ with engine.connect() as conn:     # подключение закроется �
 
 {{practice: p-sqlite, sqlite-read, delivery-month, sqlite-func}}
 
+Далее на основном пути — [своё рабочее место с uv и Jupyter](08-jupyter.html). Если хотите сначала сравнить соседние строки запроса, откройте [урок об оконных функциях](07b-sql-windows.html).
+
 ## Практика
 
 ## task: items-peek | Что лежит в базе | warmup

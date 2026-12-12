@@ -1,10 +1,12 @@
 """Контрпримеры главы 2. Запуск из корня Python с зависимостями курса и nbformat."""
 import json
+import io
 import os
 import sys
 import tempfile
 import shutil
 import importlib.util
+from contextlib import redirect_stdout
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -17,6 +19,52 @@ import nbformat
 spec = importlib.util.spec_from_file_location('notebook_check', ROOT / 'site/notebooks/check_notebook.py')
 notebook_check = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(notebook_check)
+
+
+def probe_project_summary(tasks, folder):
+    spec = importlib.util.spec_from_file_location('dsc_ch02_acceptance', ROOT / 'site/notebooks/dsc.py')
+    dsc = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(dsc)
+    dsc.WORK = folder / 'project-work'
+    dsc.DATA = folder / 'project-data'
+    dsc.TASKS_DIR = folder / 'project-tasks'
+    dsc.DATA.mkdir()
+    dsc.TASKS_DIR.mkdir()
+    lesson = 'ch02/09-project'
+    load = tasks['09-project', 'load']
+    summary = tasks['09-project', 'summary']
+    for filename in load['files']:
+        shutil.copy2(ROOT / 'site/data' / filename, dsc.DATA / filename)
+    project_tasks = {f'{lesson}/{t["id"]}': {**t, 'title': t['id']} for t in (load, summary)}
+    (dsc.TASKS_DIR / 'ch02.json').write_text(json.dumps({'tasks': project_tasks}), encoding='utf-8')
+
+    ns = {}
+    previous = Path.cwd()
+    try:
+        os.chdir(dsc.DATA)
+        exec(load['solution'], ns)
+    finally:
+        os.chdir(previous)
+    solved = ns.copy()
+    exec(summary['solution'], solved)
+
+    for submission, status, total in [
+        (ns, 'optional', 1),
+        ({**ns, 'summary': lambda full: {}}, 'fail', 2),
+        (solved, 'ok', 2),
+    ]:
+        results = dsc.check_project(lesson, submission, show=False)
+        assert [(r['id'], r['status']) for r in results] == [('load', 'partial'), ('summary', status)], results
+        assert f'из {total}' in dsc.project_summary(results), results
+        report = notebook_check.Report()
+        with redirect_stdout(io.StringIO()) as output:
+            notebook_check.print_project(lesson, results, report)
+        assert f'из {total}' in output.getvalue(), output.getvalue()
+        assert bool(report.errors) == (status == 'fail'), report.errors
+        if status == 'optional':
+            assert 'Необязательная функция' in output.getvalue(), output.getvalue()
+            assert all('summary' not in note for note in report.notes), report.notes
+        print(f'OK project summary: {status}')
 
 
 def main():
@@ -61,6 +109,7 @@ wide_shape = wide.shape''')
             probe('09-project', 'verdicts', """verdicts['H2'] = verdict(shops['seats'].idxmax() == shops['revenue'].idxmax())""")
         finally:
             os.chdir(previous)
+        probe_project_summary(tasks, Path(tmp))
         # Шаблон первой ячейки выполняется и без sklearn; три CSV читаются из data/.
         template = make_notebooks.make_template()
         imports = next(c['source'] for c in template['cells'] if c['cell_type'] == 'code')

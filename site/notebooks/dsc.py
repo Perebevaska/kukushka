@@ -610,7 +610,7 @@ def _lesson_keys(lesson: str) -> list:
     return keys
 
 
-_MARK = {'ok': '✓', 'partial': '◐', 'fail': '✗', 'error': '✗', 'skip': '–'}
+_MARK = {'ok': '✓', 'partial': '◐', 'fail': '✗', 'error': '✗', 'skip': '–', 'optional': '–'}
 
 
 class _ProjectResults(list):
@@ -654,6 +654,10 @@ def check_project(lesson: str, ns: dict | None = None, show: bool = True) -> lis
         os.chdir(WORK)       # проверки читают данные курса из рабочей папки, как в %%task
         for i, key in enumerate(keys):
             t = _tasks[key]
+            if key == 'ch02/09-project/summary' and 'summary' not in ns:
+                results.append({'key': key, 'id': t['id'], 'title': t['title'], 'status': 'optional',
+                                'msg': 'Необязательная функция, шаг пропущен.', 'skipped': []})
+                continue
             final_package = key == 'ch15/06-final-project/package' and not in_work
             later = {}                 # имя → задача ниже по уроку, которая тоже его создаёт
             for k2 in reversed(keys[i + 1:]):
@@ -693,7 +697,7 @@ def check_project(lesson: str, ns: dict | None = None, show: bool = True) -> lis
 
 
 def project_summary(results: list) -> str:
-    n = len(results)
+    n = sum(r['status'] != 'optional' for r in results)
     ok = sum(r['status'] == 'ok' for r in results)
     partial = sum(r['status'] == 'partial' for r in results)
     bad = sum(r['status'] in ('fail', 'error') for r in results)

@@ -669,6 +669,8 @@ kzn_nov = avg_check.loc["KZN-1", "2026-11"]
 2. В таблице `share` разделите выручку каждого канала на общую выручку **этой же кофейни**. Сохраните полную точность. Доли в каждой строке в сумме дают 1.
 3. Сравните доли в столбце «доставка». В `low_delivery` запишите код кофейни с наименьшей долей, а в `low_share` — её долю от 0 до 1, округлённую до трёх знаков.
 
+Проверка также выполнит код на заказах, где минимальная выручка доставки и минимальная доля доставки приходятся на разные кофейни.
+
 ### starter
 ```python
 import pandas as pd
@@ -680,26 +682,36 @@ df = pd.read_csv("orders_3m.csv")
 ```python
 import pandas as _pd
 # include-check: ch02_table.py
+# include-check: ch02_csv_replay.py
 _d = _pd.read_csv('orders_3m.csv')
-_pv = _pd.pivot_table(_d, index='shop_id', columns='channel', values='amount', aggfunc='sum', fill_value=0)
-_p = need('pv', _pd.DataFrame)
-assert not _p.isna().any().any(), 'В pv остались пустые ячейки. Если у кофейни нет заказов по каналу, его выручка равна 0. Заполните пропуски в сводной.'
-_check_table(_p, _pv, 'pv (сумма amount в рублях по кофейне и каналу)')
-_sh = _pv.div(_pv.sum(axis=1), axis='index')
-s = need('share', _pd.DataFrame)
-if set(_pv.index).issubset(s.columns) and set(_pv.columns).issubset(s.columns):
-    raise AssertionError('В столбцах share появились коды кофеен. Совместите суммы кофеен со строками pv по индексу: в div укажите axis="index".')
-assert s.shape == _sh.shape, f'Форма share — {s.shape}, а нужна {_sh.shape}. Сохраните строки и столбцы исходной сводной.'
-assert not s.isna().any().any(), 'В share есть NaN. Сверьте выручку канала в pv и найдите знаменатель по коду той же кофейни.'
-_rows = s.sum(axis=1)
-_wrong = _rows[~_rows.between(1 - 1e-6, 1 + 1e-6)]
-if not _wrong.empty:
-    raise AssertionError(f'У кофейни {_wrong.index[0]} сумма долей равна {_wrong.iloc[0]:.6g}. Должна получиться 1: разделите каждую ячейку на сумму выручки по всем каналам этой кофейни.')
-_check_table(s, _sh, 'share')
-_low = need('low_delivery')
-_delivery = _sh['доставка']
-assert _low in _delivery.index and _delivery.loc[_low] == _delivery.min(), 'Сравните значения столбца «доставка» в share до округления. В low_delivery запишите код кофейни.'
-assert close(need('low_share'), round(float(_delivery.loc[_low]), 3), 1e-8), 'Для low_share возьмите долю «доставка» выбранной кофейни из share и округлите её до трёх знаков. Сохраните долю от 0 до 1.'
+
+def _check_channel_share(orders, pv, share, low_delivery, low_share, context=''):
+    expected = orders.groupby(['shop_id', 'channel'])['amount'].sum().unstack(fill_value=0)
+    assert isinstance(pv, _pd.DataFrame), f'{context}В pv нужна таблица выручки по кофейням и каналам.'
+    assert not pv.isna().any().any(), f'{context}В pv остались пустые ячейки. Если у кофейни нет заказов по каналу, его выручка равна 0. Заполните пропуски в сводной.'
+    _check_table(pv, expected, f'{context}pv (сумма amount в рублях по кофейне и каналу)')
+    expected_share = expected.div(expected.sum(axis=1), axis='index')
+    assert isinstance(share, _pd.DataFrame), f'{context}В share нужна таблица долей.'
+    if set(expected.index).issubset(share.columns) and set(expected.columns).issubset(share.columns):
+        raise AssertionError('В столбцах share появились коды кофеен. Совместите суммы кофеен со строками pv по индексу: в div укажите axis="index".')
+    assert share.shape == expected_share.shape, f'{context}Форма share — {share.shape}, а нужна {expected_share.shape}. Сохраните строки и столбцы исходной сводной.'
+    assert not share.isna().any().any(), f'{context}В share есть NaN. Сверьте выручку канала в pv и найдите знаменатель по коду той же кофейни.'
+    rows = share.sum(axis=1)
+    wrong = rows[~rows.between(1 - 1e-6, 1 + 1e-6)]
+    if not wrong.empty:
+        raise AssertionError(f'{context}У кофейни {wrong.index[0]} сумма долей равна {wrong.iloc[0]:.6g}. Должна получиться 1: разделите каждую ячейку на сумму выручки по всем каналам этой кофейни.')
+    _check_table(share, expected_share, f'{context}share')
+    delivery = expected_share['доставка']
+    assert low_delivery in delivery.index and delivery.loc[low_delivery] == delivery.min(), f'{context}В low_delivery нужен код кофейни с минимумом в столбце «доставка» таблицы share. Сравните доли до округления.'
+    assert close(low_share, round(float(delivery.loc[low_delivery]), 3), 1e-8), f'{context}Для low_share возьмите долю «доставка» выбранной кофейни из share и округлите её до трёх знаков. Сохраните долю от 0 до 1.'
+
+_check_channel_share(_d, need('pv'), need('share'), need('low_delivery'), need('low_share'))
+_sample = _d.iloc[:5].copy()
+_sample['shop_id'] = ['PRM-1'] * 3 + ['KZN-1'] * 2
+_sample['channel'] = ['с собой', 'доставка', 'зал', 'доставка', 'зал']
+_sample['amount'] = [20, 50, 80, 95, 805]
+_result = _replay_csv(_code, {'orders_3m.csv': _sample})
+_check_channel_share(_sample, _result.get('pv'), _result.get('share'), _result.get('low_delivery'), _result.get('low_share'), 'На другой выгрузке. ')
 ```
 
 ### hint

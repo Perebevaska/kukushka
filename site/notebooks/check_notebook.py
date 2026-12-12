@@ -234,7 +234,7 @@ def check_placeholders(nb, rep: Report) -> None:
 
 PROJECT_MARK = '@@dsc-project@@'          # та же метка, что в dsc._project_json
 LESSON = re.compile(r'^ch\d\d/[\w.-]+$')
-MARKS = {'ok': '✓', 'partial': '◐', 'fail': '✗', 'error': '✗', 'skip': '–'}
+MARKS = {'ok': '✓', 'partial': '◐', 'fail': '✗', 'error': '✗', 'skip': '–', 'optional': '–'}
 
 
 def find_course(course: str | None, nb_path: Path) -> Path | None:
@@ -303,7 +303,7 @@ def print_project(lesson: str, results: list, rep: Report) -> None:
     for r in results:
         line = f'  {MARKS.get(r["status"], "?")} {r["id"]} — {r["title"]}'
         print(line + (f': {r["msg"]}' if r['msg'] else ''))
-    n = len(results)
+    n = sum(r['status'] != 'optional' for r in results)
     ok = sum(r['status'] == 'ok' for r in results)
     partial = [r for r in results if r['status'] == 'partial']
     bad = [r for r in results if r['status'] in ('fail', 'error')]

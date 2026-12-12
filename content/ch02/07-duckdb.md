@@ -1,6 +1,6 @@
 ---
 title: SQL прямо по датафрейму — DuckDB
-lead: "Вы знаете SQL — так пользуйтесь им и в Python. DuckDB выполняет обычные SQL-запросы прямо по таблицам pandas и CSV-файлам, без сервера и загрузки в базу. Разбираем `duckdb.sql`, запрос к файлу, JOIN и сверку одной цифры на SQL и pandas. Подзапросы, CTE и порядок выполнения запроса — в следующем уроке."
+lead: "DuckDB выполняет запросы к таблицам pandas и CSV-файлам без отдельного сервера. Здесь вы сделаете JOIN и сверите итоги SQL и pandas. Следующий урок на основном пути — запросы из Python с параметрами."
 files: [orders_3m.csv, shops.csv, menu.csv]
 recap:
   - "`import duckdb`; `duckdb.sql(\"SELECT … FROM df\").df()` — запрос к датафрейму `df` по его имени, результат — снова DataFrame."
@@ -179,6 +179,35 @@ print(b)
 :::
 
 {{practice: reconcile}}
+
+## Сверка итогов по кодам кофеен
+
+Если две кофейни обменяются выручкой в отчёте, итог сети останется тем же. Сравните число строк и выручку каждой точки по её `shop_id`. SQL-итог возьмите из исходного CSV, а итог pandas — из таблицы после соединения.
+
+```python
+import duckdb
+import pandas as pd
+
+sql_totals = duckdb.sql("""
+    SELECT shop_id, COUNT(*) AS orders, SUM(amount) AS revenue
+    FROM 'orders_3m.csv'
+    GROUP BY shop_id
+""").df()
+
+df = pd.read_csv("orders_3m.csv")
+shops = pd.read_csv("shops.csv")
+joined = df.merge(shops, on="shop_id", how="left", validate="many_to_one")
+pd_totals = joined.groupby("shop_id", as_index=False).agg(
+    orders=("order_id", "size"), revenue=("amount", "sum")
+)
+
+print(sql_totals.set_index("shop_id").to_dict("index")
+      == pd_totals.set_index("shop_id").to_dict("index"))
+```
+
+Словари сравниваются по ключам. Если результат `False`, найдите код с отличием и посмотрите, какие заказы под ним попали в обе таблицы. Даже при `True` проверьте, все ли заказы [нашли пару в справочнике](05-merge.html#главная-ловушка-дубли-в-справочнике). Например, левое соединение сохранит сумму заказа даже без найденного города.
+
+Далее на основном пути — [запрос к базе с параметрами](07a-sql-python.html). [Подзапросы и CTE](07s-subqueries-cte.html) пригодятся, когда длинный запрос захочется разбить на этапы.
 
 ## Практика
 

@@ -4,7 +4,7 @@ lead: "Финал главы. Сеть кофеен просит разобра�
 files: [orders_3m.csv, shops.csv, menu.csv]
 recap:
   - "Сначала гипотезы и правила решения, потом расчёт: «гипотеза → метрика → порог → вердикт». Порог назначают до того, как увидели цифру."
-  - "Начинайте с загрузки и соединения со справочниками — с `validate` и сверкой числа строк."
+  - "После присоединения каждого справочника сверьте по `shop_id` число заказов и выручку с исходным CSV в SQL. Проверьте заказы без пары."
   - "Помесячные KPI — `groupby` по `dt.to_period(\"M\")` с именованными агрегатами; рост раскладывают на заказы × средний чек."
   - "Сравнения «до и после» и «одни против других» — это группировка по признаку и доля/разница в процентах. Совпадение во времени — ещё не причина."
   - "Сводная таблица «день недели × час» — быстрый способ найти пики нагрузки."
@@ -108,43 +108,37 @@ H3 — особая: это гипотеза о **причине**. Данные
 
 ## Сдайте проект блокнотом
 
-Шаги в браузере ниже — тренировка: каждый проверяется сразу. Но настоящий проект аналитика — это блокнот-отчёт, который можно открыть, перезапустить и прочитать. Поэтому после шагов соберите проект в Jupyter.
+Пройдите шаги 1–8 в тренажёре, затем соберите отчёт в Jupyter. Начиная со второго шага, тренажёр каждый раз сам собирает `full`. В своём блокноте соберите её один раз и используйте для всех расчётов. Шаг 9 со звездой — по желанию.
 
-1. **Скачайте шаблон** [ch02-project-template.ipynb](../notebooks/ch02-project-template.ipynb) в папку проекта из урока про uv — рядом с папкой `data/`, где лежат три файла. Переименуйте его, например, в `autumn.ipynb`.
-2. **Выполните первую ячейку без изменений.** Три CSV должны лежать в `data/` рядом с блокнотом. В разделе «Данные» выполните `DATA = data_folder("orders_3m.csv", "shops.csv", "menu.csv")`. Сверьте напечатанный путь, затем загрузите три таблицы из папки `DATA`. Откройте первую строку каждой таблицы и проверьте названия столбцов. В разделе «Анализ» добавьте собственные расчёты для шести гипотез. Пометки ✎ заполните своим текстом.
-3. **Заполните разделы шаблона.** Цель — шесть гипотез с правилами решения из таблицы выше. Данные — загрузка и проверка соединения (шаг 1). Анализ — по разделу `##` на каждую гипотезу, например `## 4.1. H1: сеть растёт`: скрипт самопроверки ищет вывод после каждого `##`, а подзаголовки `###` он не проверяет. Все пометки ✎ замените своим текстом.
-4. **После каждого раздела — markdown-вывод с вердиктом:** «H4 не подтвердилась: чек с картой выше на 2.4 %, порог — 5 %». Цифры — из переменных, как в уроке про Jupyter. Подходит содержательная Markdown-ячейка или исполненный `Markdown(conclusion)` с числом, вердиктом и его смыслом. После чистого запуска вывод должен соответствовать новым данным; одна точка или одно число выводом не считаются.
-5. **Общий вывод** — таблица вердиктов (шаг 8) и три части: что сделали, что нашли, что предлагаем.
-6. **Самопроверка.** **Kernel → Restart Kernel and Run All Cells**, затем скрипт [check_notebook.py](../notebooks/check_notebook.py) — положите его рядом с блокнотом и запустите в терминале:
+1. **Подготовьте файлы.** Скачайте [шаблон проекта](../notebooks/ch02-project-template.ipynb) в папку из [урока про uv и Jupyter](08-jupyter.html) и сохраните как `autumn.ipynb`. Положите три CSV в `data/` рядом с блокнотом. Добавьте `import duckdb` к остальным импортам в первой кодовой ячейке и выполните её. В разделе «Данные» используйте `DATA = data_folder("orders_3m.csv", "shops.csv", "menu.csv")` и прочитайте файлы, например `pd.read_csv(DATA / "shops.csv")`.
+2. **Проверьте два соединения.**
+   - Возьмите SQL-итог из исходного `orders_3m.csv` по [примеру сверки](07-duckdb.html#сверка-итогов-по-кодам-кофеен). В блокноте прочитайте файл как `raw_sql = duckdb.read_csv(str(DATA / "orders_3m.csv"))` и укажите в запросе `FROM raw_sql`.
+   - Соедините заказы сначала с кофейнями по `shop_id`, затем с меню по `drink`. После каждого соединения сравните с SQL число заказов и выручку по каждому `shop_id`. Для поиска заказов без пары можно добавить к соединениям `indicator="shop_match"` и `indicator="menu_match"` и выбрать строки со значением `"left_only"`.
+   - Сразу после кода загрузки и сверки в разделе «Данные» напишите короткий вывод в Markdown-ячейке, до следующего заголовка. Например, «В выгрузке 2 089 строк и 2 089 уникальных `order_id`. Значит, в исходной таблице число строк даёт число заказов». Если есть пропуски или изменились итоги после соединения, укажите, какие ключи требуют проверки. Если вы вынесли сверку в отдельный раздел, завершите каждый раздел своим выводом. Можно вывести текст из кода, как в пункте 4.
+3. **Рассчитайте метрики.** В цели запишите шесть гипотез и правила решения. В анализе сделайте по разделу `##` на гипотезу, например `## 4.1. H1: сеть растёт`, и используйте проверенную `full` для расчётов шагов 2–7. Замените пометки ✎ своим текстом.
+4. **Запишите вывод под каждым расчётом.** Сверьте показатель с правилом, например «H4 не подтвердилась. Чек с картой выше на 2,4 %, порог — 5 %». Для H3 приведите наблюдение из шага 4 и поясните, зачем нужен эксперимент. Можно написать вывод в Markdown-ячейке. Чтобы числа в тексте обновлялись при запуске, добавьте `from IPython.display import Markdown, display` в первую кодовую ячейку, соберите текст с рассчитанными числами в строку `conclusion` и покажите её через `display(Markdown(conclusion))` после расчёта.
+
+   Сверьте и знак изменения. Если чек снизился, фраза «чек вырос на −4 %» запутает читателя. Когда `check_change` уже выражено в процентах, запись `f"Изменение среднего чека {check_change:+.1f}%"` подойдёт и при росте, и при снижении.
+5. **Соберите общий вывод.** Покажите таблицу с шестью строками H1–H6 из шага 8. Кратко напишите, что сделали, что нашли и что предлагаете.
+6. **Запустите блокнот с нуля.** Выберите **Kernel → Restart Kernel and Run All Cells** и сохраните выводы. Найдите H1–H6 в отчёте. Для каждой строки проверьте, где рассчитана метрика, по какому правилу сделан вывод и совпадают ли числа. Затем положите [check_notebook.py](../notebooks/check_notebook.py) рядом с блокнотом и запустите в терминале из папки проекта:
 
    ```sh
    uv run python check_notebook.py autumn.ipynb
    ```
 
-   Скрипт выполняет блокнот с чистого ядра, как ревьюер, и ищет то же, что вы искали руками в уроке про Jupyter: ошибки, абсолютные пути, закомментированный код, разделы без вывода. Исправьте всё, что он нашёл, и запустите снова.
+   Скрипт проверит запуск и структуру отчёта. Если появится раздел «Надо исправить», устраните указанные проблемы и повторите запуск.
 
-7. **Сохраните версию.** В следующих двух уроках вы добавите блокнот и README в локальный Git-репозиторий. Затем вы опубликуете эту версию на GitHub и проверите, видны ли таблицы в блокноте.
+7. **Передайте отчёт для повторного запуска.** В следующих уроках сохраните блокнот и README в Git. Затем [повторите запуск по README в чистой папке](10b-git-github.html#воспроизведите-отчёт-по-readme). После этой проверки можно опубликовать проект на GitHub.
 
 ::: deep Необязательно: сверка чисел с эталонами
-Скрипт сверяет рассчитанные переменные с эталонами шагов. Если хотите проверить и дополнительный шаг 9, добавьте в блокнот функцию `summary`. Для сверки нужны файлы из архива курса, который запускают через «Курс-Windows.bat» или «Курс.command». Если вы открываете курс из такой папки, назовите переменные как в шагах выше и запустите:
+Из скачанного архива курса можно дополнительно сверить результаты шагов. Используйте имена переменных из тренажёра и запустите:
 
 ```sh
 uv run python check_notebook.py autumn.ipynb --project ch02/09-project --course ПАПКА_КУРСА
 ```
 
-`ПАПКА_КУРСА` — путь к этой папке, например `~/Downloads/ds-course`. Если вы учитесь на сайте и архива у вас нет, пропустите этот шаг: без `--project` скрипт проверит устройство блокнота, а числа вы уже сверили в задачах на сайте.
-
-Для шага 8 возможен результат «значения верны; не проверено: нужен вывод ячейки». Откройте сохранённый блокнот и найдите в его выводе все шесть строк H1–H6, включая H3 «нужен эксперимент». Так вы проверите таблицу в том виде, в каком её увидит читатель.
+`ПАПКА_КУРСА` — путь к распакованному архиву, например `~/Downloads/ds-course`. Если скрипт пишет «частично проверено», откройте указанный шаг в блокноте и проверьте отмеченный расчёт или вывод вручную. Для шага 8 убедитесь, что читатель видит все шесть строк H1–H6. На сайте достаточно самопроверки из шагов 6–7.
 :::
-
-::: note Сделайте в своём блокноте
-1. Пройдите шаги 1–8 в тренажёре. Шаг 9 со звездой — дополнительная функция для сводки по сети или городу.
-2. В блокноте соберите `full` один раз в разделе «Данные» по шагу 1. При чтении файлов укажите путь через `DATA`, например `pd.read_csv(DATA / "shops.csv")`. На шагах 2–7 используйте эту таблицу для шести гипотез и запишите по одному выводу на гипотезу. Таблицу шага 8 поместите в общий вывод.
-3. Restart & Run All, затем `check_notebook.py` — до «чистого» результата.
-4. Перечитайте только markdown-ячейки: понятен ли из них весь проект без кода?
-:::
-
-Начиная со второго шага, перед задачей курс сам собирает таблицу `full` — заказы, соединённые со справочниками, с настоящей датой в `datetime`. Так ошибка на одном шаге не мешает следующим.
 
 ::: figure project-flow
 Путь проекта целиком: три файла соединяются в `full` (шаг 1), по ней проверяются шесть гипотез (шаги 2–7), из результатов собираются вердикты и сводка (шаги 8–9). Затем всё переносится в блокнот по шаблону и проходит самопроверку.
@@ -160,7 +154,7 @@ uv run python check_notebook.py autumn.ipynb --project ch02/09-project --course 
 
 ## task: load | Шаг 1. Загрузка и соединение | base
 
-Загрузите три файла (у заказов `datetime` — сразу датой), присоедините к заказам кофейни по `shop_id` и меню по `drink` (LEFT JOIN с `validate="many_to_one"`). Результат — `full`. Сохраните `same_rows = True`, если строк столько же, сколько заказов.
+Загрузите три файла (у заказов `datetime` — сразу датой), присоедините к заказам кофейни по `shop_id` и меню по `drink`. Сохраните все заказы, даже если в справочнике нет пары. Если любой из справочников содержит повтор ключа, остановите расчёт с ошибкой. В `merge` эти правила задают `how="left"` и `validate="many_to_one"`. Результат — `full`. Сохраните `same_rows = True`, если строк столько же, сколько заказов.
 
 ### starter
 ```python
@@ -171,23 +165,42 @@ import pandas as pd
 ### check
 ```python
 import pandas as _pd
-_f = (_pd.read_csv("orders_3m.csv", parse_dates=["datetime"])
-        .merge(_pd.read_csv("shops.csv"), on="shop_id").merge(_pd.read_csv("menu.csv"), on="drink"))
-f = need('full', _pd.DataFrame)
-assert _pd.api.types.is_datetime64_any_dtype(f['datetime']), 'datetime должен быть датой: parse_dates=["datetime"].'
-for c in ('city', 'seats', 'category', 'cost_s'):
-    assert c in f.columns, f'В full нет столбца {c} — присоедините оба справочника.'
-assert len(f) == len(_f), f'В full {len(f)} строк, а заказов {len(_f)}.'
-assert need('same_rows') == True, 'same_rows должно быть True.' 
-assert f['order_id'].is_unique, 'order_id повторяется: соединение размножило заказы.'
-assert set(f['order_id']) == set(_f['order_id']), 'После соединения изменилось множество order_id.'
-_a = f.set_index('order_id').sort_index()
-_b = _f.set_index('order_id').sort_index()
-for _col in _b.columns:
-    assert _col in _a, f'В full нет {_col}.'
-    _equal = (_a[_col] == _b[_col]) | (_a[_col].isna() & _b[_col].isna())
-    assert _equal.all(), f'order_id={_equal.index[~_equal][0] if not _equal.all() else ""}: неверное поле {_col}. Проверьте ключи соединения.'
+# include-check: ch02_table.py
+# include-check: ch02_csv_replay.py
+_orders = _pd.read_csv('orders_3m.csv', parse_dates=['datetime'])
+_shops = _pd.read_csv('shops.csv')
+_menu = _pd.read_csv('menu.csv')
 
+def _check_join(actual, same_rows, orders, shops, menu, context):
+    expected = orders.merge(shops, on='shop_id', how='left').merge(menu, on='drink', how='left')
+    assert isinstance(actual, _pd.DataFrame), f'{context}: нужна таблица full.'
+    assert len(actual) == len(orders), f'{context}: в full {len(actual)} строк, а заказов {len(orders)}. Левое соединение сохраняет заказ даже при отсутствии пары.'
+    assert 'datetime' in actual and _pd.api.types.is_datetime64_any_dtype(actual['datetime']), 'datetime должен быть датой: parse_dates=["datetime"].'
+    for column in expected.columns:
+        assert column in actual, f'В full нет столбца {column}. Проверьте загрузку и соединение обеих таблиц.'
+    _check_table(actual[expected.columns].set_index('order_id'), expected.set_index('order_id'), context)
+    assert same_rows == True, 'same_rows должно быть True, если число строк сохранилось.'
+
+_check_join(need('full', _pd.DataFrame), need('same_rows'), _orders, _shops, _menu, 'full')
+_sample = _orders.iloc[:2].copy()
+_sample.loc[_sample.index[0], 'shop_id'] = 'UNKNOWN-SHOP'
+_sample.loc[_sample.index[-1], 'drink'] = 'неизвестный напиток'
+_files = {'orders_3m.csv': _sample, 'shops.csv': _shops.iloc[::-1], 'menu.csv': _menu.iloc[::-1]}
+_result = _replay_csv(_code, _files)
+_check_join(_result.get('full'), _result.get('same_rows'), _sample, _shops, _menu, 'Проверка с отсутствующими ключами')
+_files['orders_3m.csv'] = _orders.iloc[:2]
+_duplicate_probe = """
+try:
+    exec(_submission)
+except (ValueError, RuntimeError, AssertionError):
+    _duplicate_rejected = True
+else:
+    _duplicate_rejected = False
+"""
+for _name, _key, _directory in [('shops.csv', 'shop_id', _shops), ('menu.csv', 'drink', _menu)]:
+    _changed = {**_files, _name: _pd.concat([_directory, _directory.iloc[:1]], ignore_index=True)}
+    _result = _replay_csv(_duplicate_probe, _changed, _submission=_code)
+    assert _result['_duplicate_rejected'], f'В {_name} повторился ключ {_key}, а код продолжил расчёт. Проверьте уникальность ключа перед соединением или задайте validate="many_to_one".'
 ```
 
 ### hint
@@ -208,7 +221,7 @@ same_rows = len(full) == len(orders)
 ```
 
 ### explain
-Строк после двух соединений столько же, сколько заказов, — справочники без дублей. Эту проверку стоит оставлять в коде навсегда: справочники меняют другие люди.
+Число строк сохранилось, а `validate="many_to_one"` отдельно проверил уникальность ключей в обоих справочниках. Совпадение числа строк не говорит, что для каждого заказа нашлась пара. Для проверки совпадений можно добавить `indicator=True` к каждому соединению по очереди.
 
 ## task: monthly | Шаг 2. KPI по месяцам | base
 
@@ -576,7 +589,7 @@ margin
 
 H3 в словарь не входит: её вердикт — «нужен эксперимент».
 
-Для H2 проверка повторит ваш расчёт на копии данных с ничьей по числу мест. Например, если у А и Б по 30 мест, а по выручке лидирует Б, гипотеза подтверждается. Код должен получить этот результат из данных при любом порядке строк.
+Проверка повторит расчёт с изменёнными суммами и часами заказов. Для H2 она проверит ничью и по вместимости, и по выручке. Если у А и Б по 30 мест, а по выручке лидирует Б, H2 подтверждается при любом порядке строк.
 
 ### setup
 ```python
@@ -602,32 +615,56 @@ verdicts
 ### check
 ```python
 import pandas as _pd
+# include-check: ch02_csv_replay.py
 _orders = _pd.read_csv("orders_3m.csv", parse_dates=["datetime"])
 _shops = _pd.read_csv("shops.csv")
 _menu = _pd.read_csv("menu.csv")
-_f = _orders.merge(_shops, on="shop_id").merge(_menu, on="drink")
-_v = lambda ok: 'подтвердилась' if ok else 'не подтвердилась'
-r = _f.groupby(_f['datetime'].dt.to_period('M'))['amount'].sum().pct_change().dropna()
-s = _f.groupby('shop_id').agg(revenue=('amount', 'sum'), seats=('seats', 'first'))
-c = _f['client_id'].notna()
-d4 = (_f.loc[c, 'amount'].mean() / _f.loc[~c, 'amount'].mean() - 1) * 100
-pk = _pd.pivot_table(_f, index=_f['datetime'].dt.weekday, columns=_f['datetime'].dt.hour, values='order_id', aggfunc='count').stack().idxmax()
-_f['cost'] = _f['cost_s'] * _f['size'].map({'S': 1.0, 'M': 1.25, 'L': 1.5}) * _f['qty']
-g = _f.groupby('category')[['amount', 'cost']].sum()
-mg = (g['amount'] - g['cost']) / g['amount'] * 100
-want = {'H1': _v((r > 0).all()), 'H2': _v(bool(set(s.index[s['seats'] == s['seats'].max()]) & set(s.index[s['revenue'] == s['revenue'].max()]))), 'H4': _v(d4 >= 5),
-        'H5': _v(pk[0] in (5, 6) and pk[1] < 12), 'H6': _v(mg['не кофе'] - mg['кофе'] >= 3)}
-v = need('verdicts', dict)
-assert sorted(v) == sorted(want), f'Ключи verdicts: {sorted(v)}, а нужны {sorted(want)}.'
-for k in want:
-    assert v[k] == want[k], f'{k}: у вас «{v[k]}», а по правилу выходит другое. Пересчитайте метрику этой гипотезы и сравните с порогом.'
-assert calls('verdict') >= 1, 'Примените verdict к условиям: допустим и цикл или генератор.'
-# include-check: ch02_csv_replay.py
-_revenue_leader = s['revenue'].idxmax()
-_shops.loc[_shops['shop_id'] == _revenue_leader, 'seats'] = s['seats'].max()
-_changed = _orders.merge(_shops, on='shop_id', how='left').merge(_menu, on='drink', how='left')
-_again = _replay_csv(_code, {'orders_3m.csv': _orders, 'shops.csv': _shops, 'menu.csv': _menu}, full=_changed)
-assert _again.get('verdicts', {}).get('H2') == 'подтвердилась', 'H2: на втором наборе лидер по выручке делит первое место по вместимости. Отберите всех лидеров по местам и по выручке и проверьте, есть ли общая кофейня.'
+
+def _expected_verdicts(f):
+    month_revenue = f.groupby(f['datetime'].dt.to_period('M'))['amount'].sum()
+    by_shop = f.groupby('shop_id').agg(revenue=('amount', 'sum'), seats=('seats', 'first'))
+    shop_leads = by_shop.eq(by_shop.max()).all(axis=1).any()
+    avg_check = f.groupby(f['client_id'].notna())['amount'].mean()
+    day, hour = f.groupby([f['datetime'].dt.weekday, f['datetime'].dt.hour]).size().idxmax()
+    cost = f['cost_s'] * f['size'].map({'S': 1.0, 'M': 1.25, 'L': 1.5}) * f['qty']
+    by_category = f.assign(cost=cost).groupby('category')[['amount', 'cost']].sum()
+    margin_pct = (1 - by_category['cost'] / by_category['amount']) * 100
+    passed = {
+        'H1': (month_revenue.diff().dropna() > 0).all(),
+        'H2': shop_leads,
+        'H4': avg_check.loc[True] >= 1.05 * avg_check.loc[False],
+        'H5': day in (5, 6) and hour < 12,
+        'H6': margin_pct['не кофе'] - margin_pct['кофе'] >= 3,
+    }
+    return {key: 'подтвердилась' if ok else 'не подтвердилась' for key, ok in passed.items()}
+
+def _check_verdicts(actual, expected, context=''):
+    assert isinstance(actual, dict) and actual.keys() == expected.keys(), f'{context}В verdicts нужны пять ключей H1, H2, H4, H5, H6.'
+    for key, value in expected.items():
+        detail = ' Проверьте всех лидеров при ничьей по вместимости или по выручке.' if key == 'H2' else ' Пересчитайте метрику по текущим заказам и примените правило.'
+        assert actual[key] == value, f'{context}{key}: у вас «{actual[key]}», а по правилу «{value}».{detail}'
+
+_check_verdicts(need('verdicts', dict), _expected_verdicts(_orders.merge(_shops, on='shop_id').merge(_menu, on='drink')))
+_sample = _orders.iloc[:6].copy()
+_sample['datetime'] = _pd.to_datetime(['2026-09-07 14:00', '2026-09-12 08:00', '2026-10-05 14:10',
+                                      '2026-10-10 09:00', '2026-11-02 14:30', '2026-11-03 15:00'])
+_sample['shop_id'] = ['PRM-1', 'KZN-1'] * 3
+_sample['drink'] = ['Чай', 'Латте'] * 3
+_sample['amount'] = [380, 300, 340, 270, 240, 240]
+_sample['client_id'] = ['C1000', None] * 3
+_sample['qty'] = [4, 2, 1, 1, 1, 1]
+_sample['size'] = ['M', 'L', 'M', 'S', 'S', 'L']
+_sample = _sample.iloc[[1, 0, 2, 3, 4, 5]].copy()
+_shops.loc[_shops['shop_id'] == 'PRM-1', 'seats'] = _shops['seats'].max()
+_revenue_tie = _sample.copy()
+_revenue_tie.loc[_revenue_tie.index[-1], 'amount'] = 390
+_seats_differ = _shops.copy()
+_seats_differ.loc[_seats_differ['shop_id'] == 'KZN-1', 'seats'] = 25
+for _sales, _directory, _context in [(_sample, _shops, 'На выгрузке с ничьей по вместимости. '),
+                                     (_revenue_tie, _seats_differ, 'На выгрузке с ничьей по выручке. ')]:
+    _changed = _sales.merge(_directory, on='shop_id', how='left').merge(_menu, on='drink', how='left')
+    _result = _replay_csv(_code, {'orders_3m.csv': _sales, 'shops.csv': _directory, 'menu.csv': _menu}, full=_changed.copy())
+    _check_verdicts(_result.get('verdicts'), _expected_verdicts(_changed), _context)
 ```
 
 ### hint
@@ -746,4 +783,4 @@ summary(full)
 ```
 
 ### explain
-Шаги в браузере пройдены — осталось последнее: перенести их в шаблон и сдать проект блокнотом (раздел «Сдайте проект блокнотом» выше), а затем опубликовать сохранённую версию на GitHub в уроке «Блокнот в git и портфолио на GitHub». Сравните это решение с мини-проектом главы 1: те же вопросы, но вместо циклов и словарей — несколько строк pandas. Следующая глава — предобработка: что делать, когда данные не такие чистые, как эти.
+Перенесите расчёты в шаблон и сдайте блокнот по инструкции выше. Сохраните блокнот и README, затем [воспроизведите отчёт по README в чистой папке](10b-git-github.html#воспроизведите-отчёт-по-readme). Если хотите показать проект в портфолио, после чистого запуска опубликуйте его на GitHub. Сравните расчёты с мини-проектом главы 1 и отметьте, какие операции теперь выполняет pandas. В следующей главе вы будете готовить данные к таким расчётам.

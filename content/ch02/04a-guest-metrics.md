@@ -411,7 +411,7 @@ assert set(_c) == set(_by), f'Ключи conv: {sorted(_c)}, а нужны ис�
 for _k, _v in _by.items():
     assert close(_c[_k], _v, 0.0005), f'Конверсия для «{_k}» — {_c[_k]}, а нужно {_v}.'
 _lost = int(((_g['source'] == 'приложение') & ~_g['_ok']).sum())
-assert need('lost_app') == _lost, f'lost_app = {need("lost_app")}, а нужно {_lost}. Гости из приложения, которых нет в заказах.'
+assert need('lost_app') == _lost, "В lost_app нужны гости из приложения без заказов. Посмотрите guests['source'].unique() и проверьте, как записан источник в файле."
 ```
 
 ### hint

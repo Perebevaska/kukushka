@@ -466,8 +466,13 @@ import pandas as pd
 ```python
 import pandas as _pd
 d = need('df', _pd.DataFrame)
-want = len(_pd.read_csv('orders_3m.csv'))
-assert need('n_rows') == want, f'n_rows = {need("n_rows")}, а строк {want}.'
+expected = _pd.read_csv('orders_3m.csv', parse_dates=['datetime']).set_index('order_id')
+# include-check: ch02_table.py
+actual = _indexed(d, 'order_id').copy()
+assert set(actual.columns) == set(expected.columns), 'Загрузите в df все столбцы orders_3m.csv. Число строк может совпасть даже при чтении части столбцов.'
+actual['datetime'] = _pd.to_datetime(actual['datetime'], errors='coerce')
+_check_table(actual, expected, 'df')
+assert need('n_rows') == len(d), f'n_rows = {need("n_rows")}, а строк в df {len(d)}.'
 ```
 
 ### hint
