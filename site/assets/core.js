@@ -49,6 +49,21 @@
     var id = revision ? question + '-' + revision : question;
     return lesson + '#' + id + (attempt > 1 ? '/' + attempt : '');
   };
+  D.coreOnly = function () { return document.body.classList.contains('core-only'); };
+  D.chapter2 = COURSE.find(function (ch) { return ch.id === 'ch02'; });
+  D.chapter2Test = function () {
+    var ch = D.chapter2;
+    return { title: 'Итоговый тест', url: ch.test.url };
+  };
+  D.isChapter2Deep = function (entry) {
+    return entry && entry.ch.id === 'ch02' && !entry.ls.core;
+  };
+  D.chapter2NextCore = function (ls) {
+    var lessons = D.chapter2.lessons;
+    return lessons.slice(lessons.indexOf(ls) + 1).find(function (step) {
+      return step.core && (step.status === 'ready' || step.status === 'draft');
+    }) || D.chapter2Test();
+  };
   D.allTasks = function () {
     var out = [];
     COURSE.forEach(function (ch) {
@@ -84,7 +99,7 @@
   var P = D.Progress = { state: null, mode: 'browser', listeners: [], saveT: null, error: null };
 
   function ts(x) { return (x && x.t) || ''; }
-  var MAPS = D.MAPS = ['notes', 'quiz', 'fb', 'exam', 'read'];
+  var MAPS = D.MAPS = ['notes', 'quiz', 'fb', 'exam', 'read', 'projects'];
   function mergeState(a, b) {
     a = a || {}; b = b || {};
     var out = { v: 2, tasks: {}, last: null };
@@ -262,6 +277,19 @@
 
   // ---------- задачи: чтение и обновление ----------
   P.task = function (key) { return P.state.tasks[key] || null; };
+  D.chapter2Bookmark = function (last) {
+    if (!last) return null;
+    if (D.isChapter2Deep(D.lessonEntry(last.lesson))) return { lesson: last.lesson, anchor: last.anchor };
+    return last.ch02Deep || null;
+  };
+  P.rememberPlace = function (lesson, anchor) {
+    var previous = P.state.last;
+    var bookmark = D.chapter2Bookmark(previous);
+    if (D.isChapter2Deep(D.lessonEntry(lesson))) bookmark = { lesson: lesson, anchor: anchor };
+    P.state.last = { lesson: lesson, anchor: anchor, t: now() };
+    if (bookmark) P.state.last.ch02Deep = bookmark;
+    P.save();
+  };
   P.updateTask = function (key, patch) {
     var t = Object.assign({ solved: null }, P.state.tasks[key] || {}, patch, { t: now() });
     P.state.tasks[key] = t; P.save(); return t;
@@ -305,6 +333,96 @@
     return { done: done, total: base.length, all: all, count: tasks.length, read: read, secs: secs.length,
       complete: done >= base.length && read >= secs.length, started: all > 0 || read > 0 };
   };
+  D.chapter2Progress = function () {
+    var route = { total: 0, done: 0, tasks: 0, solved: 0, read: 0, sections: 0 };
+    var total = { lessons: 0, done: 0, tasks: 0, solved: 0 };
+    D.chapter2.lessons.forEach(function (ls) {
+      if (ls.status !== 'ready' && ls.status !== 'draft') return;
+      var progress = D.lessonProgress('ch02/' + ls.id, ls.tasks);
+      total.lessons++;
+      total.done += Number(progress.complete);
+      total.tasks += progress.count;
+      total.solved += progress.all;
+      if (D.coreOnly() && !ls.core) return;
+      route.total++;
+      route.done += Number(progress.complete);
+      route.tasks += progress.total;
+      route.solved += progress.done;
+      route.read += progress.read;
+      route.sections += progress.secs;
+    });
+    return { route: route, total: total };
+  };
+  D.chapter2TestScore = function (coreOnly) {
+    var test = D.chapter2.test, id = 'ch02/test', attempt = (P.state.exam[id] || {}).n || 1;
+    var keys = coreOnly ? test.coreQuestions : Array.from({ length: test.n }, function (_, i) { return 'c' + (i + 1); });
+    var score = { total: keys.length, answered: 0, correct: 0 };
+    keys.forEach(function (key) {
+      var answer = P.state.quiz[D.testQuestionKey(id, key, attempt)];
+      if (answer) { score.answered++; if (answer.ok) score.correct++; }
+    });
+    return score;
+  };
+
+  var autumnProject = 'ch02/09-project';
+  var autumnChecks = ['report', 'conclusions', 'readme'];
+  D.autumnCheck = function (id) {
+    var entry = P.state.projects[autumnProject + '/' + id];
+    return !!(entry && entry.checked);
+  };
+  D.setAutumnCheck = function (id, checked) {
+    P.state.projects[autumnProject + '/' + id] = { checked: checked, t: now() };
+    P.save();
+  };
+  D.autumnProjectProgress = function () {
+    var lesson = D.lessonEntry(autumnProject), practice = D.lessonProgress(autumnProject, lesson.ls.tasks);
+    var checked = autumnChecks.filter(D.autumnCheck).length;
+    return {
+      prepared: D.autumnCheck('prepared'),
+      remaining: autumnChecks.length - checked,
+      practice: 'Практика проекта · ' + practice.done + ' из ' + practice.total + ' обязательных карточек',
+      selfcheck: checked === autumnChecks.length ? 'Самопроверка выполнена.' : 'Самопроверка · ' + checked + ' из ' + autumnChecks.length + '.',
+      review: D.autumnCheck('review') ? 'Отмечено подтверждение коллеги.' : 'Нет данных о ревью.'
+    };
+  };
+  D.markAutumnProject = function (scope) {
+    var fields = $$('[data-autumn-status], [data-autumn-check]', scope);
+    if (!fields.length) return;
+    var progress = D.autumnProjectProgress();
+    fields.forEach(function (field) {
+      if (field.dataset.autumnCheck) field.checked = D.autumnCheck(field.dataset.autumnCheck);
+      else if (field.dataset.autumnStatus === 'prepared') field.textContent = progress.prepared ? 'Блокнот и README подготовлены.' : 'Готовность блокнота и README ещё не отмечена.';
+      else field.textContent = progress[field.dataset.autumnStatus];
+    });
+  };
+
+  function markChapter2Route(scope) {
+    var meters = $$('[data-ch02-progress]', scope);
+    if (meters.length) {
+      var progress = D.chapter2Progress(), route = progress.route, total = progress.total;
+      meters.forEach(function (meter) {
+        $('[data-progress-route]', meter).textContent = (D.coreOnly() ? 'Основной путь' : 'Полный путь') + ' · ' +
+          route.done + ' из ' + route.total + ' уроков, ' + route.solved + ' из ' + route.tasks + ' обязательных задач';
+        $('[data-progress-total]', meter).textContent = 'Вся глава · ' + total.done + ' из ' + total.lessons + ' уроков, ' +
+          total.solved + ' из ' + total.tasks + ' карточек';
+        var bar = $('progress', meter);
+        bar.max = route.tasks + route.sections || 1;
+        bar.value = route.solved + route.read;
+        meter.hidden = false;
+      });
+    }
+    var bookmarkBox = $('#ch02-deep-bookmark', scope);
+    if (!bookmarkBox) return;
+    var last = P.state.last, bookmark = D.chapter2Bookmark(last), entry = bookmark && D.lessonEntry(bookmark.lesson);
+    var home = document.body.dataset.page === 'home';
+    var alreadyInResume = home && (!last || !last.lesson || !last.lesson.startsWith('ch02/') || (bookmark && last.lesson === bookmark.lesson));
+    bookmarkBox.hidden = !entry || D.coreOnly() || alreadyInResume || location.pathname.endsWith('/' + entry.ls.url);
+    if (!bookmarkBox.hidden) {
+      var link = $('#ch02-return-deep', bookmarkBox);
+      link.href = ROOT + entry.ls.url + (bookmark.anchor ? '#' + bookmark.anchor : '');
+      link.textContent = 'Вернуться к углублению · ' + entry.ls.title;
+    }
+  }
   D.examEntry = function (id) {
     for (var i = 0; i < COURSE.length; i++) for (var j = 0; j < (COURSE[i].exams || []).length; j++)
       if (COURSE[i].id + '/' + COURSE[i].exams[j].id === id) return { ch: COURSE[i], ex: COURSE[i].exams[j] };
@@ -329,6 +447,13 @@
     });
     $$('[data-ctest]', scope).forEach(function (a) {
       var id = a.dataset.ctest + '/test', n = +a.dataset.n || 0, att = ((P.state && P.state.exam[id]) || {}).n || 1;
+      if (a.dataset.ctest === 'ch02' && P.state) {
+        var main = D.coreOnly(), score = D.chapter2TestScore(main);
+        a.dataset.done = score.answered === score.total && score.correct / score.total >= 0.8 ? 'all' : (score.answered ? 'part' : '');
+        var routeCount = $('[data-p]', a);
+        if (routeCount) routeCount.textContent = score.answered ? score.correct + '/' + score.total : '';
+        return;
+      }
       var chapter = COURSE.find(function (c) { return c.id === a.dataset.ctest; });
       var core = chapter && chapter.test && chapter.test.coreQuestions;
       var ans = 0, ok = 0;
@@ -347,6 +472,7 @@
       a.dataset.done = p.complete ? 'all' : (p.started ? 'part' : '');
       var pc = $('[data-p]', a); if (pc) pc.textContent = p.all ? p.all + '/' + p.count : '';
     });
+    if (P.state) markChapter2Route(scope);
   };
 
   // ---------- экспорт / импорт ----------
@@ -438,7 +564,11 @@
   D.treeCounts = function () {
     $$('[data-chp]').forEach(function (c) {
       var det = c.closest('details'); if (!det) return;
-      var links = $$('a[data-lesson]', det), done = links.filter(function (a) { return a.dataset.done === 'all'; }).length;
+      var links = $$('a[data-lesson]', det);
+      if (c.dataset.chp === 'ch02' && D.coreOnly()) {
+        links = links.filter(function (a) { return !a.closest('[data-core="0"]'); });
+      }
+      var done = links.filter(function (a) { return a.dataset.done === 'all'; }).length;
       c.textContent = done ? done + '/' + links.length : String(links.length);
       c.classList.toggle('all', !!done && done === links.length);
     });
@@ -507,23 +637,79 @@
 
   // ---------- «Только основной путь»: скрыть уроки-углубления в оглавлении и списках ----------
   function initCoreOnly() {
-    var on = false;
-    try { on = localStorage.getItem('dsc-core-only') === '1'; } catch (e) { /* без хранилища — всё видно */ }
+    function savedRoute() {
+      try { return localStorage.getItem('dsc-core-only') === '1'; } catch (e) { return false; }
+    }
+    var on = savedRoute();
     function apply() {
       document.body.classList.toggle('core-only', on);
       $$('[data-core-only]').forEach(function (cb) { cb.checked = on; });
+    }
+    function notify() {
+      apply();
+      if (P.state) D.markDots(document);
+      document.dispatchEvent(new Event('course-route-change'));
     }
     $$('[data-core-only]').forEach(function (cb) {
       cb.addEventListener('change', function () {
         on = cb.checked;
         try { localStorage.setItem('dsc-core-only', on ? '1' : '0'); } catch (e) { /* не страшно */ }
-        apply(); if (D.treeCounts) D.treeCounts();
+        notify();
       });
+    });
+    window.addEventListener('pageshow', function (event) {
+      if (!event.persisted || on === savedRoute()) return;
+      on = savedRoute();
+      notify();
     });
     apply();
   }
 
+  // Добровольная проба ничего не записывает в прогресс.
+  function initPythonEntry() {
+    var form = $('#python-entry-form');
+    if (!form) return;
+    var result = $('[role="status"]', form);
+    form.oninput = function () { result.hidden = true; };
+    form.onsubmit = function (event) {
+      event.preventDefault();
+      var value = new FormData(form);
+      var list = el('ul');
+      function suggest(reason, task, label) {
+        var item = el('li', '', reason + ' ');
+        var link = el('a', '', label);
+        link.href = task;
+        item.appendChild(link);
+        list.appendChild(item);
+      }
+      if (Number(value.get('count')) !== 3)
+        suggest('Заголовок задаёт имена полей. Из четырёх заказов сумму можно прочитать у трёх.', '12-errors.html#task-skip-bad', 'Обработка ошибок');
+      if (Number(value.get('city')) !== 200)
+        suggest('Уберите пробелы по краям названия. Обе записи Перми дают 120 + 80 = 200 ₽.', '03-strings.html#task-clean', 'Очистка строк');
+      if (Number(value.get('total')) !== 290)
+        suggest('Прибавьте к 200 ₽ по Перми ещё 90 ₽ по Уфе.', '08-dicts.html#task-sum-by', 'Сумма по группам');
+      if (value.get('result') !== 'None')
+        suggest('На экране появится 290. Без return функция вернёт None.', '09-functions.html#task-fix-return', 'Результат функции');
+      var ready = !list.childElementCount;
+      result.replaceChildren(el('strong', '', ready ? 'Все четыре ответа верны.' : 'С чего начать повторение'));
+      if (!ready) result.appendChild(list);
+      result.appendChild(el('p', '', 'По трём заказам учтено 290 ₽. Для полной выручки нужен четвёртый чек из Уфы.'));
+      if (ready) {
+        var project = el('a', '', 'Попробовать мини-проект');
+        project.href = '14-project.html';
+        result.appendChild(project);
+      }
+      var practice = el('p', '', ready ? 'Решили устно и хотите написать код? ' : '');
+      var link = el('a', '', 'Потренироваться на файле CSV');
+      link.href = '13-files.html#task-by-city';
+      practice.appendChild(link);
+      result.appendChild(practice);
+      result.hidden = false;
+    };
+  }
+
   // ---------- общий старт ----------
+  initPythonEntry();
   initCoreOnly();
   initTheme();
   initMenu();
@@ -533,8 +719,11 @@
   $$('.topnav a').forEach(function (a) { if (a.getAttribute('href') && location.pathname.endsWith(a.getAttribute('href').replace(/^.*\//, ''))) a.setAttribute('aria-current', 'page'); });
   setTimeout(checkEnv, 300);
   // страница главы: своих скриптов нет — подтягиваем прогресс, чтобы точки уроков были закрашены
-  if (document.body.classList.contains('page-chapter')) {
-    P.init().then(function () { D.markDots(document); });
+  if (document.body.dataset.chintroPage) {
+    P.init().then(function () {
+      if (document.body.dataset.chintroPage === 'ch02') P.rememberPlace('ch02/_intro', '');
+      D.markDots(document);
+    });
     if (P.onChange) P.onChange(function () { D.markDots(document); });
   }
 })();

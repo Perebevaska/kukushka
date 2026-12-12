@@ -57,14 +57,31 @@
   function home() {
     function render() {
       var last = P.state.last;
-      var e = last && D.lessonEntry(last.lesson);
-      if (e) {
-        $('#resume').hidden = false;
-        $('#resume-title').textContent = 'Глава ' + e.ch.n + ' · Урок ' + e.ls.n + '. ' + e.ls.title;
-        var where = last.anchor && last.anchor.indexOf('task-') === 0 ? 'с задачи «' + ((e.ls.tasks.filter(function (t) { return 'task-' + t.id === last.anchor; })[0] || {}).title || '') + '»' : '';
-        $('#resume-where').textContent = where;
-        $('#resume-link').href = e.ls.url + (last.anchor ? '#' + last.anchor : '');
+      var e = last && (D.lessonEntry(last.lesson) || D.examEntry(last.lesson));
+      var step = e && (e.ls || e.ex);
+      var isIntro = last && last.lesson === 'ch02/_intro';
+      var isTest = last && last.lesson === 'ch02/test';
+      var resumeCore = D.coreOnly() && e && e.ls && D.isChapter2Deep(e);
+      var anchor = last && last.anchor;
+      if (isIntro) step = { title: D.chapter2.title, url: D.chapter2.intro };
+      if (isTest) {
+        step = D.chapter2Test();
+        if (D.coreOnly() && !D.chapter2.test.coreQuestions.includes(anchor)) anchor = '';
       }
+      if (resumeCore) {
+        step = D.chapter2NextCore(e.ls);
+        anchor = '';
+      }
+      var task = step && (step.tasks || []).find(function (t) { return 'task-' + t.id === anchor; });
+      var chapter = e ? e.ch : D.chapter2;
+      $('#resume').hidden = false;
+      $('#resume-label').textContent = step ? 'Продолжить' : 'С чего начать';
+      $('#resume-title').textContent = step ? 'Глава ' + chapter.n + (step.n ? ' · Урок ' + step.n : '') + '. ' + step.title : 'Глава 1. Python для аналитика';
+      $('#resume-where').textContent = step ? (resumeCore ? 'Следующий шаг основного пути' : task ? 'с задачи «' + task.title + '»' : '') :
+        'Первый отчёт по заказам · Можно начать с короткой диагностики';
+      $('#resume-link').textContent = !step ? 'К первой главе' : e && e.ex ? 'Открыть контрольную' :
+        isTest || resumeCore && !step.n ? 'Открыть тест' : isIntro ? 'Открыть введение' : 'Открыть урок';
+      $('#resume-link').href = step ? step.url + (anchor ? '#' + anchor : '') : 'ch01/index.html';
       var s = summary();
       $('#stats').innerHTML = '<div><b>' + s.lessonsDone + ' / ' + s.lessonsReady + '</b>уроков пройдено</div>' +
         '<div><b>' + s.solved.length + ' / ' + s.tasks.length + '</b>задач решено</div>' +
@@ -78,6 +95,7 @@
         $('#core-progress').textContent = 'пройдено ' + cdone + ' из ' + keys.length + (cstart ? ' · начато ' + cstart : '');
       }
       D.markDots(document);
+      D.markAutumnProject(document);
       if (D.treeFocus && last && last.lesson) D.treeFocus(last.lesson.split('/')[0]);
       $('#storage-note').textContent = P.mode === 'file'
         ? 'Прогресс и заметки сохраняются в файл progress/progress.json в папке курса.'
@@ -87,6 +105,7 @@
     $('#import-file').onchange = function (ev) { var f = ev.target.files[0]; if (f) D.importProgress(f); };
     P.init().then(render); render();
     P.onChange(render);
+    document.addEventListener('course-route-change', render);
   }
 
   // ---------- заметки ----------
@@ -153,25 +172,52 @@
 
       // темп и прогноз по готовым урокам
       // окно темпа: 14 дней, но не раньше первого решения (иначе в начале курса темп занижен)
-      var first = s.solved.map(function (x) { return P.task(x.key).solved; }).sort()[0];
+      var routeTasks = D.coreOnly() ? s.tasks.filter(function (x) { return x.ls.core && x.t.level !== 'star'; }) : s.tasks;
+      var routeSolved = routeTasks.filter(function (x) { return P.isSolved(x.key); });
+      var solvedDates = routeSolved.map(function (x) { return P.task(x.key).solved; }).sort();
+      var first = solvedDates[0];
       var span = first ? Math.min(14, Math.floor((new Date(u.dayStr()) - new Date(u.dayStr(new Date(first)))) / 864e5) + 1) : 14;
-      var lastN = 0; for (var j = 0; j < span; j++) { var dd = new Date(); dd.setDate(dd.getDate() - j); lastN += s.byDay[u.dayStr(dd)] || 0; }
-      var left = s.tasks.length - s.solved.length;
+      var cutoff = u.addDays(1 - span);
+      var lastN = solvedDates.filter(function (date) { return u.dayStr(new Date(date)) >= cutoff; }).length;
+      var left = routeTasks.length - routeSolved.length;
       var pace = lastN / span;
       var forecast = $('#forecast');
-      if (!s.solved.length) forecast.textContent = 'Темп появится, когда будут решены первые задачи.';
-      else if (!left) forecast.textContent = 'Все готовые задачи решены. Новые уроки появятся на карте курса.';
-      else if (!pace) forecast.textContent = 'За последние две недели задач не было. Осталось ' + left + ' ' + u.plural(left, 'задача', 'задачи', 'задач') + ' в готовых уроках.';
+      forecast.dataset.remaining = String(left);
+      var remaining = 'На выбранном пути осталось ' + left + ' ' + u.plural(left, 'задача', 'задачи', 'задач') + '.';
+      if (!routeSolved.length) forecast.textContent = remaining + ' Темп появится после первых решений.';
+      else if (!left) forecast.textContent = 'Все задачи выбранного пути решены.';
+      else if (!pace) forecast.textContent = 'За последние две недели задач не было. ' + remaining;
       else {
         var daysLeft = Math.ceil(left / pace), end = new Date(); end.setDate(end.getDate() + daysLeft);
-        forecast.innerHTML = 'Темп за ' + span + ' ' + u.plural(span, 'день', 'дня', 'дней') + ' — <b>' + pace.toFixed(1).replace('.', ',') + '</b> задачи в день. Осталось ' + left + ' ' +
-          u.plural(left, 'задача', 'задачи', 'задач') + ' в готовых уроках — при этом темпе примерно <b>' + daysLeft + ' ' +
-          u.plural(daysLeft, 'день', 'дня', 'дней') + '</b>, до ' + end.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' }) + '.';
+        forecast.innerHTML = 'Темп за ' + span + ' ' + u.plural(span, 'день', 'дня', 'дней') + ' — <b>' + pace.toFixed(1).replace('.', ',') + '</b> задачи в день. ' +
+          remaining + ' При этом темпе потребуется примерно <b>' + daysLeft + ' ' + u.plural(daysLeft, 'день', 'дня', 'дней') +
+          '</b>, до ' + end.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' }) + '.';
+      }
+      var autumn = D.autumnProjectProgress(), project = $('#project-forecast');
+      project.hidden = autumn.prepared && autumn.remaining === 0;
+      if (!project.hidden) {
+        var link = el('a', '', 'Отчёт по продажам');
+        link.href = 'ch02/09-project.html#project-review';
+        var pending = [];
+        if (!autumn.prepared) pending.push('подготовка блокнота и README');
+        if (autumn.remaining) pending.push('самопроверка (' + autumn.remaining + ' из 3 пунктов ещё открыты)');
+        project.replaceChildren(link, ' — ' + pending.join(' и ') + '.');
       }
 
       // главы
       var chHost = $('#chapters'); chHost.innerHTML = '';
       D.COURSE.forEach(function (ch) {
+        if (ch.id === 'ch02') {
+          var row = el('div', 'ch-row ch-row-route');
+          var link = el('a', 'ch-name', ch.n + '. ' + ch.title);
+          link.href = ch.intro;
+          var progress = el('div', 'chapter-route-progress');
+          progress.dataset.ch02Progress = '';
+          progress.innerHTML = '<div data-progress-route></div><progress value="0" max="1" aria-label="Прочитанные разделы и решённые задачи на выбранном пути"></progress><div data-progress-total></div>';
+          row.append(link, progress);
+          chHost.appendChild(row);
+          return;
+        }
         var all = 0, done = 0, ready = 0;
         ch.lessons.forEach(function (ls) { if (!ls.tasks.length) return; ready++; var p = D.lessonProgress(ch.id + '/' + ls.id, ls.tasks); all += p.count; done += p.all; });
         if (!ready) return;
@@ -180,6 +226,7 @@
           '<span class="ch-val">' + done + ' / ' + all + '</span>';
         chHost.appendChild(row);
       });
+      D.markDots(chHost);
 
       // трудные места
       hardSpots($('#hard'));
@@ -191,6 +238,7 @@
       }
     }
     P.init().then(render); render(); P.onChange(render);
+    document.addEventListener('course-route-change', render);
   }
 
   // ---------- трудные места ----------

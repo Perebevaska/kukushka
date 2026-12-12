@@ -14,8 +14,8 @@ import harness
 def main():
     sample = {}
     exec((ROOT / 'tools/checks/ch01_order_sample.py').read_text(), sample)
-    names = ('october', 'november_bad', 'december_bad', 'header_only')
-    for name, (_, text) in zip(names, sample['_project_file_cases']):
+    names = ('october', 'november_bad', 'december_bad', 'header_only', 'rounding')
+    for name, (_, text) in zip(names, sample['_project_file_cases'], strict=True):
         assert (ROOT / f'tools/checks/fixtures/ch01_orders_{name}.csv').read_text() == text
     total = 0
     with Chapter('ch01') as chapter:
@@ -192,7 +192,7 @@ def build_report(orders):
             assert 'учтённая выручка не изменится' in result and 'Запросить первичный чек' in result
             assert f'Топ-3 напитка по числу принятых заказов: {drinks[0]} (1)' in result
             assert f'В рейтинге напитков заказ перейдёт с «{drinks[0]}» на «{drinks[1]}»' in result
-        print(f'TOTAL: {total} regression probes passed; 4 CSV mirrors match embedded cases.')
+        print(f'TOTAL: {total} regression probes passed; {len(names)} CSV mirrors match embedded cases.')
 
 
 if __name__ == '__main__':

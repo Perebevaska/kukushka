@@ -75,6 +75,8 @@ def make_md() -> MarkdownIt:
             attr = f' data-lesson="{html.escape(ref)}"' if ref else ''
             title = f'Вопрос {env["quiz"]}' if env.get('test') else 'Проверьте себя'
             qid = f'c{env["quiz"]}'
+            if env.get('route_questions'):
+                attr += f' id="{qid}" data-core="{int(ref in env["route_questions"])}"'
             revision = env.get('quiz_revisions', {}).get(qid)
             if revision:
                 qid += '-' + revision
@@ -437,9 +439,8 @@ def parse_chapter_extra(ch: dict) -> dict:
             if first_quiz and body[:first_quiz.start()].strip():
                 opening = render(body[:first_quiz.start()], {})
                 body = body[first_quiz.start():]
-        out[name] = {'meta': meta, 'html': render(body, env), 'n': n}
+        core_questions = None
         if name == 'test':
-            out[name]['opening'] = opening
             lessons = {ls['id'] for ls in ch.get('lessons', [])}
             refs = re.findall(r'^::: quiz[ \t]+(\S+)', body, re.M)
             for ref in refs:
@@ -447,7 +448,14 @@ def parse_chapter_extra(ch: dict) -> dict:
                     raise FormatError(f'{ch["id"]}/test.md: ссылка на урок {ref}, которого нет в главе')
             if ch['id'] in {'ch02', 'ch08', 'ch15'}:
                 core = {ls['id'] for ls in ch['lessons'] if ls.get('core')}
-                out[name]['coreQuestions'] = [f'c{i}' for i, ref in enumerate(refs, 1) if ref in core]
+                core_questions = [f'c{i}' for i, ref in enumerate(refs, 1) if ref in core]
+                if ch['id'] == 'ch02':
+                    env['route_questions'] = core
+        out[name] = {'meta': meta, 'html': render(body, env), 'n': n}
+        if name == 'test':
+            out[name]['opening'] = opening
+            if core_questions is not None:
+                out[name]['coreQuestions'] = core_questions
     return out
 
 
@@ -550,6 +558,82 @@ def jupyter_home_block(root: str, index_data: list) -> str:
   </section>'''
 
 
+def chapter_meter(ch: dict) -> str:
+    if ch['id'] != 'ch02':
+        return '<div class="meter" id="chapter-meter"><i></i></div>'
+    return '''<div class="chapter-route-progress" data-ch02-progress hidden>
+  <div data-progress-route></div>
+  <progress value="0" max="1" aria-label="Прочитанные разделы и решённые задачи на выбранном пути"></progress>
+  <div data-progress-total></div>
+</div>'''
+
+
+def question_count(n: int) -> str:
+    word = 'вопрос' if n % 10 == 1 and n % 100 != 11 else 'вопроса' if n % 10 in (2, 3, 4) and n % 100 not in (12, 13, 14) else 'вопросов'
+    return f'{n} {word}'
+
+
+def test_count_badge(chapter, test) -> str:
+    if chapter != 'ch02':
+        return f'{test["n"]} вопросов'
+    return (f'<span data-core="0">{question_count(test["n"])}</span>'
+            f'<span class="route-note-core">{question_count(len(test["coreQuestions"]))}</span>')
+
+
+def test_pager(cls: str, n: int, route_question_count=False) -> str:
+    count = question_count(n) if route_question_count else f'{n} вопросов'
+    return (f'<a class="{cls}" href="test.html"><span class="pl">Итоговый тест главы →</span>'
+            f'<span class="pt">{count} на понимание</span></a>')
+
+
+def chapter2_route_note(next_core=None) -> str:
+    if next_core:
+        href, title = next_core
+        return ('<p class="route-note route-note-core">Сейчас открыт урок из углублений. '
+                f'<a id="ch02-leave-deep" href="{href}">Далее по основному пути · {html.escape(title)}</a></p>')
+    return '<p class="route-note" id="ch02-deep-bookmark" hidden><a id="ch02-return-deep"></a></p>'
+
+
+def autumn_project_review() -> str:
+    checks = [
+        ('prepared', 'Подготовил блокнот с отчётом и README.'),
+        ('report', 'Перезапустил ядро, выполнил блокнот целиком из чистой папки и проверил отчёт.'),
+        ('conclusions', 'Сверил шесть выводов с пересчитанными метриками и правилами решения.'),
+        ('readme', 'Проверил по README, какие данные нужны и как повторить запуск.'),
+    ]
+    fields = ''.join(f'<label><input type="checkbox" data-autumn-check="{id_}"> {text}</label>'
+                     for id_, text in checks)
+    return f'''<section class="report-review" id="project-review" aria-label="Готовность отчёта">
+  <h3>Готовность отчёта</h3>
+  <p>Отметьте свои проверки. Инструкция для README есть в <a href="10b-git-github.html">уроке о Git и GitHub</a>.</p>
+  {fields}
+  <p data-autumn-status="selfcheck" class="muted small"></p>
+  <details>
+    <summary>Отзыв коллеги по желанию</summary>
+    <label><input type="checkbox" data-autumn-check="review"> Получил подтверждение коллеги, что он воспроизвёл отчёт и сверил шесть выводов.</label>
+  </details>
+  <p data-autumn-status="review" class="muted small"></p>
+</section>'''
+
+
+def chapter2_intro_facts(chapter: dict) -> tuple[str, str]:
+    lessons = [ls for ls in chapter['lessons'] if ls['status'] in ('ready', 'draft')]
+    times, facts = [], []
+    for core_only in (False, True):
+        selected = [ls for ls in lessons if ls.get('core')] if core_only else lessons
+        n_lessons, lesson_word = _lessons_word(len(selected)).split()
+        minutes = sum(ls.get('minutes') or 0 for ls in selected)
+        tasks = [task for ls in selected for task in ls['tasks']]
+        required = sum(task['level'] != 'star' for task in tasks)
+        route_attr = '' if core_only else ' data-core="0"'
+        class_name = 'ch-facts route-note-core' if core_only else 'ch-facts'
+        time_attr = ' class="route-note-core"' if core_only else route_attr
+        times.append(f'<span{time_attr}>≈ {fmt_minutes(minutes)}</span>')
+        facts.append(f'<div class="{class_name}"{route_attr}><div><b>{n_lessons}</b>{lesson_word}</div>'
+                     f'<div><b>{len(tasks)}</b>задач, из них {required} обязательных</div></div>')
+    return 'О главе · ' + ''.join(times), '\n    '.join(facts)
+
+
 def write_chapter_pages(course, ch, extra, index_data):
     root = '../'
     chs = [c for c in course['chapters'] if c.get('lessons')]
@@ -559,7 +643,7 @@ def write_chapter_pages(course, ch, extra, index_data):
     ready = [ls for ls in ch.get('lessons', []) if ls.get('status') in ('ready', 'draft')]
     side = (f'<div class="side-head"><div class="eyebrow">Глава {ch["n"]}</div>'
             f'<div class="side-title">{html.escape(ch["title"])}</div>'
-            f'<div class="meter" id="chapter-meter"><i></i></div></div>')
+            f'{chapter_meter(ch)}</div>')
     crumbs = f'<a href="{root}index.html#{ch["id"]}">Глава {ch["n"]}. {html.escape(ch["title"])}</a>'
 
     def link(href, cls, label, text):
@@ -567,13 +651,14 @@ def write_chapter_pages(course, ch, extra, index_data):
 
     def shell(page_id, title, eyebrow, inner, pager, lesson_json=None):
         tree = course_tree(root, index_data, ch['id'], page_id)
+        note = '\n    ' + chapter2_route_note() if ch['id'] == 'ch02' else ''
         body = f'''<a class="skip" href="#main">К содержанию</a>
 {topbar(root, crumbs, True)}
 <div class="layout">
   <nav class="sidebar" id="sidebar" aria-label="Уроки главы">{side}{tree}</nav>
   <div class="scrim" id="scrim"></div>
   <main id="main" class="lesson chapter-page">
-    <div class="lesson-head"><div class="eyebrow">{eyebrow}</div><h1>{html.escape(title)}</h1></div>
+    <div class="lesson-head"><div class="eyebrow">{eyebrow}</div><h1>{html.escape(title)}</h1></div>{note}
     {inner}
     <nav class="pager">{pager}</nav>
   </main>
@@ -613,10 +698,18 @@ def write_chapter_pages(course, ch, extra, index_data):
         if 'test' in extra:
             rows.append(f'<li><a class="row exam-row" href="test.html" data-ctest="{ch["id"]}" data-n="{extra["test"]["n"]}"><span class="dot"></span>'
                         f'<span class="num">?</span><span class="t">Итоговый тест главы</span>'
-                        f'<span class="m">{extra["test"]["n"]} вопросов</span><span class="p" data-p></span></a></li>')
-        n_tasks = sum(len(x['tasks']) for c in index_data if c['id'] == ch['id'] for x in c['lessons'])
+                        f'<span class="m">{test_count_badge(ch["id"], extra["test"])}</span><span class="p" data-p></span></a></li>')
+        chapter = next(c for c in index_data if c['id'] == ch['id'])
+        if ch['id'] == 'ch02':
+            eyebrow, facts = chapter2_intro_facts(chapter)
+        else:
+            time = fmt_minutes(chapter_minutes(ch))
+            n_tasks = sum(len(ls['tasks']) for ls in chapter['lessons'])
+            eyebrow = f'О главе · ≈ {time}'
+            facts = (f'<div class="ch-facts"><div><b>{len(ready)}</b>уроков</div><div><b>{n_tasks}</b>задач</div>'
+                     f'<div><b>≈ {time}</b>на главу</div></div>')
         inner = f'''<p class="lead">{inline(ch.get("goal", ""))}</p>
-    <div class="ch-facts"><div><b>{len(ready)}</b>уроков</div><div><b>{n_tasks}</b>задач</div><div><b>≈ {fmt_minutes(chapter_minutes(ch))}</b>на главу</div></div>
+    {facts}
     {f'<aside class="ch-question"><div class="eyebrow">Бизнес-вопрос главы</div><p>{inline(meta["question"])}</p></aside>' if meta.get("question") else ''}
     <article class="prose theory">{extra["intro"]["html"]}
     {f'<h2>Чему вы научитесь</h2><ul>{learn}</ul>' if learn else ''}
@@ -627,13 +720,18 @@ def write_chapter_pages(course, ch, extra, index_data):
         prev = (link(f'{root}{prev_ch["id"]}/test.html' if (CONTENT / prev_ch['id'] / 'test.md').exists() else f'{root}index.html#{prev_ch["id"]}', 'prev', '← Глава ' + str(prev_ch['n']), prev_ch['title'])
                 if prev_ch else '<span class="prev empty"></span>')
         nxt = link(f'{first["id"]}.html', 'next', 'Урок 1 →', first['title']) if first else '<span class="next empty"></span>'
-        shell('_intro', f'Глава {ch["n"]}. {ch["title"]}', f'О главе · ≈ {fmt_minutes(chapter_minutes(ch))}', inner, prev + nxt)
+        shell('_intro', f'Глава {ch["n"]}. {ch["title"]}', eyebrow, inner, prev + nxt)
     if 'test' in extra:
         t = extra['test']
         lead = f'{t["n"]} вопросов по всей главе — на понимание, без кода. После каждого ответа — объяснение всех вариантов, в конце — итог и уроки, которые стоит повторить.'
         if 'coreQuestions' in t:
             core = len(t['coreQuestions'])
             lead = f'На основном пути ответьте на {core} вопросов. Остальные {t["n"] - core} вопросов относятся к углублениям. У каждого маршрута свой результат.'
+        eyebrow = f'Глава {ch["n"]} · {t["n"]} вопросов'
+        if ch['id'] == 'ch02':
+            eyebrow = f'Глава 2 · {test_count_badge(ch["id"], t)}'
+            lead = (f'На основном пути {question_count(core)}, на полном — {question_count(t["n"])}. '
+                    'Можно сменить путь в оглавлении. Ваши ответы сохранятся.')
         questions = t['html']
         if t['opening']:
             questions = (f'{t["opening"]}<details class="test-questions"><summary>Перейти к вариантам ответа</summary>'
@@ -642,6 +740,11 @@ def write_chapter_pages(course, ch, extra, index_data):
     <article class="prose theory test-body">{questions}</article>
     <section class="test-result" id="test-result" aria-live="polite"></section>'''
         prev = link(f'{last["id"]}.html', 'prev', '← Последний урок', last['title']) if last else '<span class="prev empty"></span>'
+        if ch['id'] == 'ch02':
+            last_core = next(ls for ls in reversed(ready) if ls.get('core'))
+            if last_core != last:
+                prev = (link(f'{last["id"]}.html', 'prev prev-full', '← Последний урок', last['title']) +
+                        link(f'{last_core["id"]}.html', 'prev prev-core', '← Последний урок', last_core['title']))
         if ch['id'] == 'ch08':
             nxt = link('../ch15/01-artifact.html', 'next', 'Основной путь →', 'Сохранить модель и подготовить выпускной проект')
             inner += ('<p class="prose">После урока об артефакте переходите к '
@@ -668,7 +771,7 @@ def write_chapter_pages(course, ch, extra, index_data):
             nxt = link(f'{root}index.html', 'next', 'Курс пройден →', 'К карте курса')
         lj = {'lesson': f'{ch["id"]}/test', 'title': f'Итоговый тест: {ch["title"]}', 'chapter': ch['title'], 'tasks': [],
               'files': [], 'mode': 'test', 'display': False, 'topics': {}}
-        shell('_test', f'Итоговый тест: {ch["title"]}', f'Глава {ch["n"]} · {t["n"]} вопросов', inner, prev + nxt, lj)
+        shell('_test', f'Итоговый тест: {ch["title"]}', eyebrow, inner, prev + nxt, lj)
 
 
 def load_course() -> tuple[dict, dict, int]:
@@ -938,6 +1041,8 @@ def write_lesson(course, ch, ls, L, avail, index_data):
             return f'<div class="practice-link"><span>Потренироваться — {word}:</span>{links}</div>'
         sec_parts[k] = re.sub(r'<div class="practice-link" data-tasks="([^"]+)"></div>', fill, part)
     theory_html = ''.join(sec_parts)
+    if ch['id'] == 'ch02' and ls['id'] == '09-project':
+        theory_html += autumn_project_review()
     toc.append(('practice', 'Задачи' if is_exam else 'Практика'))
     if L['meta'].get('recap'):
         toc.append(('recap', 'Что запомнить'))
@@ -956,12 +1061,15 @@ def write_lesson(course, ch, ls, L, avail, index_data):
     else:
         pos = avail.index(ls)
         prev_ls = avail[pos - 1] if pos > 0 else None
-        nxt_ex = next((e for e in ch.get('exams', []) if e.get('after') == ls['id']), None)
+        exams_after = {e['after']: e for e in ch.get('exams', [])}
+        if prev_ls:
+            prev_ls = exams_after.get(prev_ls['id'], prev_ls)
+        nxt_ex = exams_after.get(ls['id'])
         next_ls = nxt_ex or (avail[pos + 1] if pos + 1 < len(avail) else None)
 
     side = [f'<div class="side-head"><div class="eyebrow">Глава {ch["n"]}</div>'
             f'<div class="side-title">{html.escape(ch["title"])}</div>'
-            f'<div class="meter" id="chapter-meter"><i></i></div></div>',
+            f'{chapter_meter(ch)}</div>',
             course_tree(root, index_data, ch['id'], ls['id'])]
 
     tasks_html = []
@@ -1000,6 +1108,7 @@ def write_lesson(course, ch, ls, L, avail, index_data):
         return (f'<a class="{cls}" href="{x["id"]}.html"><span class="pl">{label}</span>'
                 f'<span class="pt">{num}{html.escape(x["title"])}</span></a>')
     extra = ch.get('_extra', {})
+    note = ''
     if ls.get('core_next'):
         core_ls = next((item for item in avail[pos + 1:] if item['id'] == ls['core_next'] and item.get('core')), None)
         if core_ls is None:
@@ -1009,15 +1118,32 @@ def write_lesson(course, ch, ls, L, avail, index_data):
     elif next_ls:
         nxt = pager_link(next_ls, 'next', 'Контрольная точка →' if next_ls.get('exam') else 'Следующий урок →')
     elif 'test' in extra:
-        nxt = '<a class="next" href="test.html"><span class="pl">Итоговый тест главы →</span><span class="pt">' + str(extra['test']['n']) + ' вопросов на понимание</span></a>'
+        nxt = test_pager('next', extra['test']['n'])
     else:
         nxt = f'<a class="next" href="{root}index.html"><span class="pl">Глава пройдена →</span><span class="pt">К карте курса</span></a>'
     prv = pager_link(prev_ls, 'prev', '← Предыдущий') if prev_ls or 'intro' not in extra else \
         '<a class="prev" href="index.html"><span class="pl">← О главе</span><span class="pt">' + html.escape(ch['title']) + '</span></a>'
+    if ch['id'] == 'ch02':
+        core_prev = next((item for item in reversed(avail[:pos]) if item.get('core')), None)
+        core_next = next((item for item in avail[pos + 1:] if item.get('core')), None)
+        if prev_ls != core_prev:
+            prv = (pager_link(prev_ls, 'prev prev-full', '← Предыдущий урок') +
+                   pager_link(core_prev, 'prev prev-core', '← Предыдущий урок'))
+        if next_ls != core_next:
+            main_next = (pager_link(core_next, 'next next-core', 'Основной путь →') if core_next else
+                         test_pager('next next-core', len(extra['test']['coreQuestions']), True))
+            full_next = (pager_link(next_ls, 'next next-full', 'Полный путь →') if next_ls else
+                         test_pager('next next-full', extra['test']['n'], True))
+            nxt = full_next + main_next
+        elif not next_ls:
+            nxt = (test_pager('next next-full', extra['test']['n'], True) +
+                   test_pager('next next-core', len(extra['test']['coreQuestions']), True))
+        return_step = (core_next['id'] + '.html', core_next['title']) if core_next else ('test.html', 'Итоговый тест главы')
+        note = '\n      ' + chapter2_route_note(None if ls.get('core') else return_step)
 
     n_base = len(L['tasks']) if is_exam else sum(1 for t in L['tasks'] if t['level'] != 'star')
     meter_label = f'<span>0 из {n_base}</span>'
-    if ch['id'] == 'ch01' and not is_exam:
+    if ch['id'] in {'ch01', 'ch02'} and not is_exam:
         counts = []
         if n_sections:
             counts.append(f'Теория <span data-meter="read">0</span> из {n_sections}')
@@ -1037,7 +1163,7 @@ def write_lesson(course, ch, ls, L, avail, index_data):
   <main id="main" class="lesson">
     <div class="lesson-head">
       <div class="eyebrow">{'Контрольная точка' if is_exam else f'Урок {ls["n"]}'}{'' if is_exam else (' · основной путь' if ls.get('core') else f' · <span class="deep-eb" title="{DEEP_TITLE}">углубление</span>')} · ≈ {ls.get("minutes", "?")} мин · задач: {len(L["tasks"])}</div>
-      <h1>{html.escape(title)}</h1>
+      <h1>{html.escape(title)}</h1>{note}
       {f'<p class="lead">{inline(meta["lead"])}</p>' if meta.get("lead") else ''}
       {data_html}
       <div class="lesson-meter" id="lesson-meter"><div class="meter"><i></i></div>{meter_label}</div>
@@ -1113,7 +1239,10 @@ STATS_INNER = '''<div class="tiles" id="tiles"></div>
   <section class="panel"><h2>Решено задач по дням</h2><p class="muted small">Последние 30 дней, считается первое решение задачи.</p>
     <div class="chart" id="chart"></div>
     <details class="chart-table"><summary>Таблицей</summary><div id="chart-table"></div></details></section>
-  <section class="panel"><h2>Темп</h2><p id="forecast"></p></section>
+  <section class="panel"><h2>Темп</h2>
+    <label class="core-only-toggle"><input type="checkbox" data-core-only> Только основной путь</label>
+    <p id="forecast"></p><p id="project-forecast" hidden></p>
+  </section>
   <section class="panel"><h2>По главам</h2><div id="chapters"></div></section>
   <section class="panel"><div id="hard"></div></section>
   <section class="panel"><div id="review"></div></section>'''
@@ -1177,16 +1306,34 @@ def write_aux(course, index_data):
 def core_path_block(index_data) -> str:
     core = [(ch, ls) for ch in index_data for ls in ch['lessons'] if ls.get('core') and ls['status'] == 'ready']
     allr = [(ch, ls) for ch in index_data for ls in ch['lessons'] if ls['status'] == 'ready']
-    mins = sum(ls.get('minutes') or 0 for _, ls in core)
+    mins = sum(ls.get('minutes') or 0 for _, ls in core) + sum(
+        ex.get('minutes') or 0 for ch in index_data for ex in ch.get('exams', []))
     keys = ' '.join(f'{ch["id"]}/{ls["id"]}' for ch, ls in core)
     return (f'<div class="core-path" data-core-keys="{keys}"><div class="eyebrow">Основной путь</div>'
-            f'<p><b>{_lessons_word(len(core))}, ≈ {fmt_minutes(mins)}</b> — Python, pandas и SQL, git, очистка данных, EDA, '
-            f'статистика и A/B, первые модели, метрики, перевод модели в деньги и два обязательных проекта: итоговый в главе 8 '
-            f'и финальный в главе 15. Этого хватает для работы аналитиком с ML-задачами. '
+            f'<p><b>{_lessons_word(len(core))}, ≈ {fmt_minutes(mins)}</b> с учётом контрольной, без итоговых тестов. '
+            f'Темы основного пути — Python, pandas, SQL, Git, очистка и исследование данных, статистика, A/B-тесты и оценка моделей для бизнеса. '
             f'Остальные {_lessons_word(len(allr) - len(core))} помечены «углубл.» — оконные функции SQL, линейная алгебра, '
             f'бустинг, нейросети, временные ряды, тексты, зрение, сервис и развёртывание модели: к ним можно вернуться по необходимости.</p>'
             f'<div class="core-meter"><div class="meter"><i></i></div><span id="core-progress"></span></div>'
             f'<label class="core-only-toggle"><input type="checkbox" data-core-only> Показывать только основной путь</label></div>')
+
+
+def stage_one(index_data: list) -> str:
+    chapters = [ch for ch in index_data if ch['id'] in {'ch01', 'ch02'}]
+    minutes = sum(ls.get('minutes') or 0 for ch in chapters for ls in ch['lessons'] if ls['core'])
+    minutes += sum(ex.get('minutes') or 0 for ch in chapters for ex in ch['exams'])
+    return f'''<section class="stage-card" id="stage-i">
+    <h2>Этап I. Аналитик на Python</h2>
+    <p class="muted small">Главы 1–2 · ≈ {fmt_minutes(minutes)} на основном пути с контрольной, без итоговых тестов.</p>
+    <p>Результат этапа — воспроизводимый блокнот с отчётом по продажам и README для коллеги.</p>
+    <ul class="stage-status">
+      <li data-autumn-status="practice"></li>
+      <li data-autumn-status="prepared"></li>
+      <li data-autumn-status="selfcheck"></li>
+      <li data-autumn-status="review"></li>
+    </ul>
+    <a href="ch02/09-project.html#project-review">Открыть проект и самопроверку</a>
+  </section>'''
 
 
 def write_index(course, index_data):
@@ -1212,15 +1359,16 @@ def write_index(course, index_data):
         if ch.get('test'):
             rows.append(f'<li><a class="row exam-row" href="{ch["test"]["url"]}" data-ctest="{ch["id"]}" data-n="{ch["test"]["n"]}">'
                         f'<span class="dot"></span><span class="num">?</span><span class="t">Итоговый тест главы</span>'
-                        f'<span class="m">{ch["test"]["n"]} вопросов</span><span class="p" data-p></span></a></li>')
+                        f'<span class="m">{test_count_badge(ch["id"], ch["test"])}</span><span class="p" data-p></span></a></li>')
         n_ready = sum(1 for ls in ch['lessons'] if ls['status'] in ('ready', 'draft'))
         body = (f'<ol class="lesson-rows">{"".join(rows)}</ol>' if ch['lessons'] else
                 '<p class="muted">Глава в плане.</p>')
         state = 'open' if n_ready else ''
+        meter = '\n  ' + chapter_meter(ch) if ch['id'] == 'ch02' else ''
         chapters.append(f'''<details class="chapter" id="{ch["id"]}" {state}>
   <summary><span class="ch-num">{ch["n"]:02d}</span><span class="ch-title">{html.escape(ch["title"])}</span>
   <span class="ch-meta" data-ch="{ch["id"]}">{n_ready and f"{n_ready} из {len(ch['lessons'])} уроков готовы" or "в плане"}</span></summary>
-  {f'<p class="ch-goal">{html.escape(ch["goal"])}' + (f' <a class="ch-intro-link" href="{ch["intro"]}">О главе →</a>' if ch.get("intro") else '') + '</p>' if ch.get("goal") else ''}
+  {f'<p class="ch-goal">{html.escape(ch["goal"])}' + (f' <a class="ch-intro-link" href="{ch["intro"]}">О главе →</a>' if ch.get("intro") else '') + '</p>' if ch.get("goal") else ''}{meter}
   {body}
 </details>''')
 
@@ -1233,12 +1381,14 @@ def write_index(course, index_data):
     <h1>{html.escape(course["title"])}</h1>
     <p class="lead">{html.escape(course["subtitle"])}</p>
     <div class="resume" id="resume" hidden>
-      <div><div class="eyebrow">Продолжить</div><div class="resume-title" id="resume-title"></div><div class="resume-where muted" id="resume-where"></div></div>
+      <div><div class="eyebrow" id="resume-label">Продолжить</div><div class="resume-title" id="resume-title"></div><div class="resume-where muted" id="resume-where"></div></div>
       <a class="btn primary" id="resume-link" href="#">Открыть урок</a>
     </div>
+    {chapter2_route_note()}
     <div class="stats" id="stats"></div>
     {core_path_block(index_data)}
   </section>
+  {stage_one(index_data)}
   <div id="review"></div>
   <section class="howto">
     <div><b>Читайте и запускайте.</b> Каждый пример в тексте можно изменить и выполнить прямо на странице.</div>

@@ -265,7 +265,7 @@ print(total, bad)
 
 ## task: not-number | Не число | warmup
 
-Превратите `text` в число `n` через `int`. Если не получается, вместо падения выведите `Не число`.
+Превратите `text` в число `n` через `int`. Перехватите только `ValueError` и выведите в этом случае `Не число`.
 
 ### starter
 ```python
@@ -277,8 +277,13 @@ text = "двадцать"
 ```python
 assert printed_line('Не число'), 'Для «двадцать» должно вывестись «Не число».'
 import ast
-assert any(isinstance(node, ast.ExceptHandler) and isinstance(node.type, ast.Name)
-           and node.type.id == 'ValueError' for node in ast.walk(ast.parse(_code))), 'Ловите именно ValueError.'
+def _only_value_error(exc):
+    if isinstance(exc, ast.Tuple):
+        return len(exc.elts) == 1 and _only_value_error(exc.elts[0])
+    return isinstance(exc, ast.Name) and exc.id == 'ValueError'
+
+assert any(isinstance(node, ast.ExceptHandler) and _only_value_error(node.type)
+           for node in ast.walk(ast.parse(_code))), 'Ловите именно ValueError.'
 for text, expected in [('20', 20), ('-8', -8)]:
     assert rerun_with(text=text).get('n') == expected, f'Для text = {text!r} в n должно оказаться число {expected}.'
 ```
@@ -317,7 +322,16 @@ orders = 0
 ### check
 ```python
 assert need('avg') is None, f'avg = {need("avg")!r}, а для 0 заказов нужно None.'
-assert 'except ZeroDivisionError' in _code, 'Ловите ZeroDivisionError.'
+import ast
+def _only_zero_division(exc):
+    if isinstance(exc, ast.Tuple):
+        return len(exc.elts) == 1 and _only_zero_division(exc.elts[0])
+    return isinstance(exc, ast.Name) and exc.id == 'ZeroDivisionError'
+
+assert any(isinstance(node, ast.ExceptHandler) and _only_zero_division(node.type)
+           for node in ast.walk(ast.parse(_code))), 'Ловите ZeroDivisionError.'
+assert rerun_with(revenue=301, orders=2).get('avg') == 150.5, (
+    'При выручке 301 ₽ и двух заказах средний чек равен 150,5 ₽. Сохраните дробную часть.')
 ```
 
 ### hint

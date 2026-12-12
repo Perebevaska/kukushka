@@ -98,7 +98,7 @@ print(r)
   > Вызов пройдёт без ошибки. Ошибка появится позже, если попробовать с `x` что-то посчитать.
 :::
 
-{{practice: p-func, fix-return, report-line}}
+{{practice: fix-return}}
 
 ## Условия внутри функции
 
@@ -149,7 +149,7 @@ print(a, b)
 
 Что получилось: функция — это маленькая программа с входами (параметры) и выходом (`return`). Всё, что внутри, — её личное дело; наружу выходит только то, что вернули.
 
-{{practice: avg-zero, segment-fn}}
+{{practice: p-func, avg-zero, segment-fn}}
 
 ## Параметры по умолчанию
 
@@ -167,7 +167,7 @@ print(rub(1314000.456, decimals=1))
 
 Последний вызов передаёт аргумент **по имени**. Так понятнее, что значит число, особенно когда параметров много.
 
-{{practice: pct}}
+{{practice: pct, report-line}}
 
 ## Локальные переменные
 
@@ -327,6 +327,8 @@ print(total)
 assert need('total') == 190984, f'total = {need("total")!r}.'
 r = need('revenue_of')(10, 20)
 assert r == 200, f'revenue_of(10, 20) вернула {r!r}.'
+import re as _re
+assert _re.search(r'(?<![\d.,−-])190[ ,\u00a0\u202f_]?984(?:[.,]0+)?(?!\d|[.,]\d)', _out), 'Вы получили итог. Выведите его после сложения двух результатов через print(total).'
 ```
 
 ### hint
@@ -695,7 +697,9 @@ assert f([]) == {}, 'Для пустого списка — пустой сло�
 assert f(['a', 'b', 'a']) == {'a': 2, 'b': 1}, f'count_by(["a", "b", "a"]) = {f(["a", "b", "a"])}.'
 assert need('drinks') == {'Латте': 3, 'Раф': 1, 'Капучино': 1}, f'drinks = {need("drinks")}.'
 assert need('cities') == {'Пермь': 2, 'Казань': 1}, f'cities = {need("cities")}.'
-assert calls('count_by') >= 2, 'Используйте функцию для обоих подсчётов.'
+_other = rerun_with(orders=['Чай', 'Чай'], order_cities=['Уфа', 'Омск', 'Уфа'])
+assert _other.get('drinks') == {'Чай': 2} and _other.get('cities') == {'Уфа': 2, 'Омск': 1}, (
+    'Повторите оба подсчёта функцией count_by для списков orders и order_cities из заготовки.')
 ```
 
 ### hint

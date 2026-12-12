@@ -32,7 +32,7 @@ KEEP_BACKUPS = 14
 
 # ---------- слияние: те же правила, что в app.js (mergeState) ----------
 
-MAPS = ('notes', 'quiz', 'fb', 'exam', 'read')
+MAPS = ('notes', 'quiz', 'fb', 'exam', 'read', 'projects')
 
 
 def _ts(x) -> str:

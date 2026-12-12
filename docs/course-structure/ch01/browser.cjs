@@ -1,0 +1,125 @@
+// Из корня проекта с установленными Playwright и Chrome. Доступ только к статическим файлам site/.
+const {chromium} = require('playwright');
+const http = require('node:http'), fs = require('node:fs'), path = require('node:path');
+const assert = require('node:assert/strict');
+const base = path.resolve('site');
+const types = {'.html':'text/html; charset=utf-8','.js':'text/javascript','.mjs':'text/javascript',
+  '.css':'text/css','.json':'application/json','.wasm':'application/wasm','.svg':'image/svg+xml'};
+const server = http.createServer((req,res) => {
+  const f = path.resolve(base, '.' + new URL(req.url,'http://localhost').pathname);
+  if (!f.startsWith(base+'/') || !fs.existsSync(f) || !fs.statSync(f).isFile()) {
+    res.writeHead(404); res.end(); return;
+  }
+  res.setHeader('content-type',types[path.extname(f)] || 'application/octet-stream');
+  fs.createReadStream(f).pipe(res);
+});
+server.listen(0,'127.0.0.1',async () => {
+  let browser;
+  try {
+    browser = await chromium.launch({channel:'chrome',headless:true});
+    const page = await browser.newPage({viewport:{width:1200,height:840}});
+    page.setDefaultTimeout(12000);
+    const url = 'http://127.0.0.1:'+server.address().port+'/';
+    const errors = [];
+    page.on('pageerror',e=>errors.push(String(e)));
+    const go = file => page.goto(url+file);
+    const text = sel => page.locator(sel).innerText();
+    const profile = () => page.evaluate(()=>JSON.parse(localStorage.getItem('dsc.v2.state')));
+    const shot = async label => {
+      if (process.env.SHOTS) await page.screenshot({path:path.join(process.env.SHOTS,label+'.png')});
+    };
+    await go('index.html');
+    await page.locator('#resume-link').click();
+    assert.equal(page.url(), url+'ch01/index.html');
+    await page.locator('#diagnostic summary').click();
+    const form = page.locator('#python-entry-form');
+    for (const [k,v] of Object.entries({count:4,city:120,total:90})) await form.locator('[name='+k+']').fill(String(v));
+    await form.locator('select').selectOption({label:'290'});
+    await form.locator('button').click();
+    assert.equal(await form.locator('li a').count(),4);
+    for (const [k,v] of Object.entries({count:3,city:200,total:290})) await form.locator('[name='+k+']').fill(String(v));
+    await form.locator('select').selectOption({label:'None'});
+    await form.locator('button').click();
+    assert.match(await text('#python-entry-form [role=status]'),/Все четыре/);
+    assert.deepEqual((await profile()).tasks,{});
+    await page.locator('#python-entry-form button').scrollIntoViewIfNeeded();
+    await shot('entry');
+    await page.setViewportSize({width:390,height:844});
+    await page.waitForTimeout(400);
+    await form.locator('button').scrollIntoViewIfNeeded();
+    assert(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth));
+    await shot('mobile');
+    await page.setViewportSize({width:1200,height:840});
+    await page.locator('[data-core-only]').first().check();
+    const rows = page.locator('.ch-rows a');
+    assert.equal(await rows.count(),17);
+    assert.equal(await rows.nth(9).getAttribute('href'),'exam-1.html');
+    await rows.nth(9).click();
+    await page.locator('#task-parse .CodeMirror').waitFor({state:'attached'});
+    console.log('OK вход, подсказки, мобильный экран, диагностика без зачёта, 15 уроков + контрольная + тест');
+    const old = await profile(), key = 'ch01/14-project/file', t = '2026-01-01T10:00:00Z';
+    old.tasks[key]={t,solved:t,acceptedRevision:1,code:fs.readFileSync(path.join(__dirname,'student/before.py'),'utf8')};
+    old.tasks['ch01/01-start/hello']={t,solved:t,help:1,hints:1};
+    old.exam['ch01/exam-1']={t,n:2,done:false};
+    const quizKey = await page.evaluate(()=>window.DSC.testQuestionKey('ch01/test','c1',1));
+    old.quiz[quizKey]={t,ok:true,a:0};
+    old.notes['ch01/01-start']={text:'сверка',t};
+    old.last={lesson:'ch01/exam-1',anchor:'task-parse',t};
+    await go('index.html');
+    await page.evaluate(state=>localStorage.setItem('dsc.v2.state',JSON.stringify(state)),old);
+    await page.reload();
+    assert.equal(await page.locator('#resume-link').getAttribute('href'),'ch01/exam-1.html#task-parse');
+    await page.locator('#resume-link').click();
+    await page.locator('#task-parse .CodeMirror').waitFor();
+    assert.equal((await profile()).exam['ch01/exam-1'].n,2);
+    console.log('OK возврат к parse, вторая попытка контрольной');
+    await go('ch01/14-project.html#task-file');
+    await page.locator('.report-review').waitFor();
+    assert.match(await text('.report-review'),/Прежний зачёт/);
+    await page.locator('#task-file').getByRole('button',{name:'Проверить',exact:true}).click();
+    await page.locator('#task-file .verdict.ok').waitFor({timeout:45000});
+    assert.match(await text('.report-review'),/Автопроверка файла пройдена/);
+    const [download]=await Promise.all([page.waitForEvent('download'),page.locator('#task-file a[download="report.md"]').click()]);
+    assert.equal(fs.readFileSync(await download.path(),'utf8'),fs.readFileSync(path.join(__dirname,'student/before-report.md'),'utf8'));
+    for (const box of await page.locator('.report-review input').all()) await box.check();
+    await shot('report');
+    await go('ch01/test.html');
+    await page.locator('.report-review').waitFor();
+    await page.locator('.quiz-c[data-q="c1"] .picked').waitFor({state:'attached'});
+    assert.match(await text('.report-review'),/Самопроверка выполнена/);
+    assert.match(await text('.report-review'),/Нет данных о ревью/);
+    assert.equal((await profile()).notes['ch01/01-start'].text,'сверка');
+    assert.equal((await profile()).tasks['ch01/01-start/hello'].help,1);
+    console.log('OK прежний зачёт, проверка и скачивание report.md, самопроверка и переход к тесту');
+    await go('index.html');
+    const [save]=await Promise.all([page.waitForEvent('download'),page.locator('#export-btn').click()]);
+    const backup=await save.path();
+    await page.evaluate(()=>localStorage.clear());
+    await page.reload();
+    page.on('dialog',d=>d.accept());
+    await page.locator('#import-file').setInputFiles(backup);
+    await page.waitForFunction(()=>window.DSC.Progress.state.projects['ch01/14-project/file']?.decision);
+    assert.equal((await profile()).tasks[key].solved,t);
+    assert.deepEqual((await profile()).quiz[quizKey],old.quiz[quizKey]);
+    console.log('OK экспорт и восстановление учебного профиля');
+    await go('ch01/01-start.html#task-fix-quote');
+    await page.locator('#task-fix-quote').getByRole('button',{name:'Проверить',exact:true}).click();
+    await page.locator('#task-fix-quote').getByText(/SyntaxError/).first().waitFor({timeout:30000});
+    console.log('OK SyntaxError видна в карточке fix-quote');
+    const others = await page.evaluate(()=>window.DSC.COURSE.slice(1).map(ch=>ch.lessons[0].url));
+    assert.equal(others.length,14);
+    for (const file of others) {
+      assert.equal((await go(file+'#recap')).status(),200);
+      assert.equal(await page.locator('.report-review').count(),0);
+      await page.locator('#notes-text').fill(file);
+      await page.waitForFunction(()=>document.querySelector('#notes-state').textContent==='Сохранено');
+      await go('index.html');
+      assert.equal((await page.locator('#resume-link').getAttribute('href')).split('#')[0], file);
+    }
+    const saved = await profile();
+    for (const file of others) assert.equal(saved.notes[file.replace(/\.html$/,'')].text,file);
+    assert.equal(saved.projects[key].decision,true);
+    console.log('OK первые страницы 14 глав, сохранение заметок, возврат к уроку, сохранность самопроверки');
+    assert.deepEqual(errors,[]);
+  } finally { await browser?.close(); server.close(); }
+});

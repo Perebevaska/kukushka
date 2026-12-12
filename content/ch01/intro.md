@@ -11,3 +11,27 @@ learn:
 Начните с трёх коротких упражнений. [Запустите первый `print`](01-start.html#task-hello), [найдите строку с ошибкой](01-start.html#task-fix-name), затем [посчитайте сумму двух покупок](01-start.html#task-receipt). В следующем уроке вы [рассчитаете средний чек](02-numbers.html#task-avg-check) по выручке и числу заказов. Что означает это число для управляющего кофейней?
 
 Дальше на примерах сети «Зерно» вы научитесь отбирать строки и считать показатели по группам, как в SQL. После уроков о функциях пройдёте контрольную, а к концу главы сможете [записать отчёт для руководителя](14-project.html#task-file). Код запускается прямо на странице.
+
+<details class="python-entry" id="diagnostic">
+<summary>Уже работали с Python? Проверьте себя за 5 минут</summary>
+<p>Можно сразу <a href="01-start.html">начать с первого урока</a>. Эта проба поможет выбрать темы для повторения. Она не меняет прогресс и не заменяет контрольную.</p>
+<p>Выгрузка за смену содержит заголовок и четыре заказа. Сумма указана в рублях. Пробелы по краям названия города случайны, а прочерк означает, что сумма неизвестна.</p>
+<pre class="static"><code>city,amount
+Пермь,120
+Уфа,90
+ Пермь ,80
+Уфа,—</code></pre>
+<p>Прикиньте, как обработать эти строки в Python. Ответьте по памяти или проверьте себя в блокноте. Сможете ли вы назвать полную выручку смены?</p>
+<form id="python-entry-form">
+<label>Сколько строк с числовой суммой останется? <input name="count" type="number" step="1" required></label>
+<label>Сколько рублей учтём по Перми? <input name="city" type="number" step="1" required></label>
+<label>Сколько рублей учтём по всей смене? <input name="total" type="number" step="1" required></label>
+<pre class="static"><code>def revenue(values):
+    print(sum(values))
+
+result = revenue([120, 90, 80])</code></pre>
+<label>Что окажется в <code>result</code>? <select name="result" required><option value="">Выберите ответ</option><option>290</option><option>None</option><option>Ошибка</option></select></label>
+<button type="submit" class="btn primary">Что мне повторить?</button>
+<div role="status" hidden></div>
+</form>
+</details>

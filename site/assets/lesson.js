@@ -10,7 +10,7 @@
   var ICON_PLAY = '<svg viewBox="0 0 16 16"><path d="M4 2.5v11l9-5.5z"/></svg>';
   var EXAM = LESSON.mode === 'exam';
   var orderReportKey = 'ch01/14-project/file';
-  var taskRevisions = { 'ch01/09-functions/report-line': 1, 'ch01/14-project/file': 1 };
+  var taskRevisions = { 'ch01/09-functions/report-line': 1, 'ch01/14-project/file': 2 };
   // у контрольной каждая попытка — свои ключи задач (отметку «решено» нельзя снять, поэтому новая попытка = новые ключи)
   function examState() { return (P.state && P.state.exam[LESSON.lesson]) || { n: 1 }; }
   function prefix() { return EXAM ? LESSON.lesson + '@' + (examState().n || 1) : LESSON.lesson; }
@@ -400,15 +400,81 @@
     return api;
   }
 
+  // Самопроверка файла независима от зачёта кода и от итогового теста.
+  function initOrderReport() {
+    var test = LESSON.lesson === 'ch01/test';
+    if (!test && LESSON.lesson !== 'ch01/14-project') return;
+    var box = el('section', 'report-review');
+    var status = el('p'), summary = el('p', 'muted small');
+    box.append(el('h3', '', 'Отчёт для управляющего'), status);
+    var checks = [
+      ['file', 'Открыл свой report.md и сверил месяц, число принятых заказов, выручку и средний чек.'],
+      ['quality', 'Сверил число строк с журналом. Понятно, какие чеки нужно запросить и почему.'],
+      ['decision', 'Проверил, можно ли подтвердить полную выручку и что изменится при другом выборе спорной записи.']
+    ];
+    var fields = {};
+    if (test) {
+      var link = el('a', '', 'Перейти к шагу 8 и самопроверке');
+      link.href = '14-project.html#task-file';
+      $('#test-result').before(box);
+      box.appendChild(link);
+    } else {
+      box.appendChild(el('p', '', 'Скачайте файл после успешной проверки или откройте его в Jupyter. Для повторной загрузки снова нажмите «Проверить». Отметьте то, что сверили сами.'));
+      checks.forEach(function (item) {
+        var label = el('label'), input = el('input');
+        input.type = 'checkbox';
+        fields[item[0]] = input;
+        input.onchange = function () {
+          var state = { t: u.now() };
+          checks.forEach(function (pair) { state[pair[0]] = fields[pair[0]].checked; });
+          P.state.projects[orderReportKey] = state;
+          P.save();
+          render();
+        };
+        label.append(input, item[1]);
+        box.appendChild(label);
+      });
+      $('#task-file').appendChild(box);
+    }
+    box.appendChild(summary);
+    function render() {
+      var task = P.task(orderReportKey), state = P.state.projects[orderReportKey] || {};
+      status.textContent = task && task.acceptedRevision >= taskRevisions[orderReportKey] ? 'Автопроверка файла пройдена.' :
+        task && task.solved ? 'Прежний зачёт сохранён. Можно повторить проверку с новым примером округления.' :
+        'Файл ещё не прошёл автопроверку.';
+      var done = 0;
+      checks.forEach(function (pair) {
+        var key = pair[0];
+        if (fields[key]) fields[key].checked = !!state[key];
+        if (state[key]) done++;
+      });
+      summary.textContent = (done === checks.length ? 'Самопроверка выполнена.' : 'Самопроверка · ' + done + ' из ' + checks.length + '.') +
+        ' Нет данных о ревью. Отзыв коллеги по желанию.';
+    }
+    render();
+    P.onChange(render);
+  }
+
+  function initAutumnProject() {
+    var review = $('#project-review');
+    if (!review) return;
+    $$('[data-autumn-check]', review).forEach(function (field) {
+      field.onchange = function () { D.setAutumnCheck(field.dataset.autumnCheck, field.checked); };
+    });
+    D.markAutumnProject(review);
+    P.onChange(function () { D.markAutumnProject(review); });
+  }
+
   // ---------- «Проверьте себя»: вопрос на понимание, у каждого варианта своё объяснение ----------
   function initQuizzes() {
     var TEST = LESSON.mode === 'test';
     var ordersTest = LESSON.lesson === 'ch01/test';
+    var chapter2Test = LESSON.lesson === 'ch02/test';
     var chapter = TEST && D.COURSE.find(function (c) { return c.id + '/test' === LESSON.lesson; });
     var coreQuestions = chapter && chapter.test.coreQuestions;
     var attempt = TEST ? ((P.state.exam[LESSON.lesson] || {}).n || 1) : 1;
     $$('.quiz-c').forEach(function (q) {
-      if (coreQuestions) $('.predict-title', q).append(coreQuestions.includes(q.dataset.q) ? ' · основной путь' : ' · углубление по желанию');
+      if (coreQuestions && !chapter2Test) $('.predict-title', q).append(coreQuestions.includes(q.dataset.q) ? ' · основной путь' : ' · углубление по желанию');
       var key = TEST ? D.testQuestionKey(LESSON.lesson, q.dataset.q, attempt) : LESSON.lesson + '#' + q.dataset.q;
       var list = $('ul', q); if (!list) return;
       var opts = el('div', 'quiz-opts'), correct = -1, whys = [];
@@ -437,8 +503,12 @@
         whys.forEach(function (w, j) { w.hidden = false; w.classList.toggle('is-right', j === correct); });
         res.className = 'predict-res ' + (i === correct ? 'ok' : 'fail');
         res.textContent = i === correct ? 'Верно! Ниже — почему остальные варианты не подходят.' : 'Не совсем. Правильный вариант подсвечен, под каждым — объяснение.';
-        if (fresh && !P.state.quiz[key]) { P.state.quiz[key] = { ok: i === correct, a: i, t: u.now() }; P.save(); }
         q.dataset.answered = i === correct ? 'ok' : 'fail';
+        if (fresh && !P.state.quiz[key]) {
+          P.state.quiz[key] = { ok: i === correct, a: i, t: u.now() };
+          if (chapter2Test) P.rememberPlace(LESSON.lesson, q.id);
+          else P.save();
+        }
         if (TEST) testResult();
       }
       var saved = P.state.quiz[key];
@@ -448,23 +518,10 @@
       var questions = $('.test-questions');
       if (questions && $('.quiz-c[data-answered]', questions)) questions.open = true;
       testResult();
+      if (chapter2Test) document.addEventListener('course-route-change', testResult);
       if (LESSON.lesson === 'ch15/test') {
         $$('[data-core-only]').forEach(function (cb) { cb.addEventListener('change', testResult); });
       }
-    }
-    if (ordersTest) {
-      var project = el('p'), projectLink = el('a', '', 'Открыть шаг «Отчёт в файл»');
-      projectLink.href = '14-project.html#task-file';
-      var status = el('span');
-      project.appendChild(status); project.appendChild(projectLink);
-      $('#test-result').before(project);
-      function showReportStatus() {
-        var task = P.task(orderReportKey);
-        status.textContent = task && task.acceptedRevision >= taskRevisions[orderReportKey] ? 'Проект: файл отчёта принят. ' :
-          task && task.solved ? 'Проект: прежняя версия зачтена. Обновлённый отчёт можно проверить отдельно. ' : 'Проект: файл отчёта ещё не сдан. ';
-      }
-      showReportStatus();
-      P.onChange(showReportStatus);
     }
 
     // итог теста главы: сколько верно, какие уроки повторить, новая попытка
@@ -473,6 +530,26 @@
       markChapter15TestRoute();
       var all = $$('.quiz-c'), qs = all;
       box.textContent = '';
+      if (chapter2Test) {
+        var coreOnly = D.coreOnly();
+        var visible = coreOnly ? all.filter(function (q) { return coreQuestions.includes(q.dataset.q); }) : all;
+        visible.forEach(function (q, i) {
+          $('.predict-title', q).textContent = 'Вопрос ' + (i + 1) +
+            (coreQuestions.includes(q.dataset.q) ? '' : ' · углубление');
+          q.dataset.questionNumber = String(i + 1);
+        });
+        var main = D.chapter2TestScore(true);
+        var full = D.chapter2TestScore(false);
+        renderRouteScore(box, main, 'core', 'Основной путь');
+        if (!coreOnly) renderRouteScore(box, full, 'full', 'Полный путь');
+        var selected = coreOnly ? main : full;
+        if (selected.answered === selected.total) {
+          appendTestReview(box, visible);
+          appendRetake(box, Math.round(100 * main.correct / main.total),
+            full.answered === full.total ? Math.round(100 * full.correct / full.total) : null);
+        }
+        return;
+      }
       if (coreQuestions) {
         qs = all.filter(function (q) { return coreQuestions.includes(q.dataset.q); });
         var extra = all.filter(function (q) { return !coreQuestions.includes(q.dataset.q); });
@@ -502,10 +579,29 @@
           box.appendChild(el('p', '', 'Всего верно ' + (ok + correct.length) + ' из ' + all.length + '.'));
         }
       }
+      appendTestReview(box, all);
+      appendRetake(box, pct);
+    }
+
+    function renderRouteScore(box, score, route, title) {
+      var done = score.answered === score.total, pct = 100 * score.correct / score.total;
+      var className = done ? 'exam-score ' + (pct >= 80 ? 'good' : pct >= 50 ? 'mid' : 'low') : 'muted';
+      var row = el('p', className);
+      row.dataset.routeScore = route;
+      if (done) {
+        row.appendChild(el('b', '', title + ' · верно ' + score.correct + ' из ' + score.total));
+        row.append(pct >= 80 ? ' — можно идти дальше.' : ' — повторите темы, в которых ошиблись.');
+      } else {
+        row.textContent = title + ' · отвечено ' + score.answered + ' из ' + score.total + '.';
+      }
+      box.appendChild(row);
+    }
+
+    function appendTestReview(box, qs) {
       var miss = {};
-      all.forEach(function (x) {
+      qs.forEach(function (x) {
         if (x.dataset.answered !== 'fail' || !x.dataset.lesson) return;
-        (miss[x.dataset.lesson] = miss[x.dataset.lesson] || []).push(x.dataset.q.replace('c', ''));
+        (miss[x.dataset.lesson] = miss[x.dataset.lesson] || []).push(x.dataset.questionNumber || x.dataset.q.replace('c', ''));
       });
       var ids = Object.keys(miss);
       if (ids.length) {
@@ -519,11 +615,19 @@
         });
         box.appendChild(ul);
       }
+    }
+
+    function appendRetake(box, pct, fullPct) {
       var again = btn('Пройти тест заново', 'ghost');
       again.onclick = function () {
         if (!again.dataset.armed) { again.dataset.armed = '1'; again.textContent = 'Начать новую попытку? Ответы скроются'; return; }
-        P.state.exam[LESSON.lesson] = { n: attempt + 1, t: u.now(), best: Math.max(pct, (P.state.exam[LESSON.lesson] || {}).best || 0) };
-        P.save(); if (P.push) P.push();
+        var state = P.state.exam[LESSON.lesson] || {};
+        state = Object.assign({}, state, { n: attempt + 1, t: u.now(), best: Math.max(pct, state.best || 0) });
+        if (fullPct != null) state.bestFull = Math.max(fullPct, state.bestFull || 0);
+        P.state.exam[LESSON.lesson] = state;
+        if (chapter2Test) P.rememberPlace(LESSON.lesson, '');
+        else P.save();
+        if (P.push) P.push();
         setTimeout(function () { location.hash = ''; location.reload(); }, 300);
       };
       box.appendChild(again);
@@ -860,20 +964,26 @@
     var map = {}; links.forEach(function (a) { map[a.getAttribute('href').slice(1)] = a; });
     var sections = Object.keys(map).map(function (id) { return document.getElementById(id); }).filter(Boolean);
     var spots = sections.concat($$('.task')).sort(function (a, b) { return a.compareDocumentPosition(b) & 2 ? 1 : -1; });
-    var lastSaved = '', saveT;
+    var lastSaved = '', saveT, chapter2 = LESSON.lesson.startsWith('ch02/');
+    function save() {
+      clearTimeout(saveT);
+      saveT = null;
+      P.rememberPlace(LESSON.lesson, lastSaved);
+    }
     function update() {
       var curSec = sections[0], spot = null;
       sections.forEach(function (s) { if (s.getBoundingClientRect().top < 140) curSec = s; });
       spots.forEach(function (s) { if (s.getBoundingClientRect().top < 160) spot = s; });
       links.forEach(function (a) { a.classList.toggle('active', curSec && map[curSec.id] === a); });
-      if (Pages) return;   // в режиме разделов место сохраняет переход по разделам
+      if (Pages && (!chapter2 || !Pages.allSections())) return;
       var anchor = spot && window.scrollY > 200 ? spot.id : '';
       if (anchor !== lastSaved) {
         lastSaved = anchor; clearTimeout(saveT);
-        saveT = setTimeout(function () { P.state.last = { lesson: LESSON.lesson, anchor: anchor, t: u.now() }; P.save(); }, 1200);
+        saveT = setTimeout(save, 1200);
       }
     }
     var raf; window.addEventListener('scroll', function () { cancelAnimationFrame(raf); raf = requestAnimationFrame(update); }, { passive: true });
+    if (chapter2 && LESSON.mode === 'lesson') P.flushers.push(function () { if (saveT) save(); });
     update();
   }
 
@@ -1007,7 +1117,7 @@
     function item(p, parent, numText) {
       var li = el('li'), a = el('a'); a.href = '#' + p.id; a.dataset.pg = p.id;
       a.appendChild(el('span', 'dot')); a.appendChild(el('span', 'num', numText)); a.appendChild(el('span', 't', p.title));
-      if (p.kind === 'task' && p.extra.level === 'star') { var tag = el('span', 'lnav-star', '★'); tag.title = 'со звёздочкой — по желанию'; a.appendChild(tag); }
+      if (p.kind === 'task' && p.extra.level === 'star') { var tag = el('span', 'lnav-star', '★'); tag.title = EXAM ? 'входит в результат контрольной' : 'со звёздочкой — по желанию'; a.appendChild(tag); }
       li.appendChild(a); parent.appendChild(li); links[p.id] = a;
     }
     var th = 0, taskBox = null;
@@ -1084,7 +1194,7 @@
       else if (onePage) { var e = document.getElementById(id); if (e) e.scrollIntoView(); }
       else window.scrollTo(0, 0);
       document.body.classList.remove('menu-open'); showCourse(false);
-      if (P.state) { P.state.last = { lesson: LESSON.lesson, anchor: id === pages[0].id ? '' : id, t: u.now() }; P.save(); }
+      if (P.state) P.rememberPlace(LESSON.lesson, LESSON.lesson.startsWith('ch02/') ? h.slice(1) : id === pages[0].id ? '' : id);
       return true;
     }
     document.addEventListener('click', function (e) {
@@ -1098,6 +1208,7 @@
     });
     window.addEventListener('popstate', function () {
       var id = decodeURIComponent(location.hash.slice(1));
+      if (P.state && LESSON.lesson.startsWith('ch02/')) P.rememberPlace(LESSON.lesson, id);
       if (!id) return show(pages[0].id);
       if (byId[id]) { show(id); window.scrollTo(0, 0); } else { var n = document.getElementById(id); var pid = pageOf(n); if (pid) { show(pid); n.scrollIntoView(); } }
     });
@@ -1159,7 +1270,7 @@
         if (e.solved) links[p.id].dataset.done = 'all'; else if (e.att) links[p.id].dataset.done = 'part'; else delete links[p.id].dataset.done;
       });
     }
-    Pages = { marks: marks, active: function () { return true; } };
+    Pages = { marks: marks, active: function () { return true; }, allSections: function () { return onePage; } };
   }
 
   // ---------- старт ----------
@@ -1171,11 +1282,14 @@
       .then(function () { toast('Шаблон вопроса скопирован.'); });
   };
   P.init().then(function () {
-    if (LESSON.mode !== 'test') {
-      P.state.last = { lesson: LESSON.lesson, anchor: (P.state.last && P.state.last.lesson === LESSON.lesson && P.state.last.anchor) || '', t: u.now() };
-      P.save();
+    if (LESSON.lesson.startsWith('ch02/')) {
+      P.rememberPlace(LESSON.lesson, decodeURIComponent(location.hash.slice(1)));
+    } else if (LESSON.mode !== 'test') {
+      P.rememberPlace(LESSON.lesson, (P.state.last && P.state.last.lesson === LESSON.lesson && P.state.last.anchor) || '');
     }
     initTasks(); initPredicts(); initQuizzes(); initNotes(); initFeedback(); updateProgress(); initToc(); renderExam();
+    initOrderReport();
+    initAutumnProject();
     P.onChange(function () { Object.keys(cards).forEach(function (id) { cards[id].render(); }); updateProgress(); if (Pages) Pages.marks(); });
     if (Pages) Pages.marks();
     // после монтирования редакторов высота страницы меняется — довести до якоря
