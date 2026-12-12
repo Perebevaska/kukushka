@@ -662,7 +662,7 @@ n_high = (df["amount"] > high).sum()
 
 ## task: flag-qty | Флаг подозрительных заказов | base
 
-Добавьте в кассовую выгрузку столбец-флаг `suspicious`: `True`, если количество 0 или больше 10. Строки не удаляйте. Сохраните в `avg_with` и `avg_without` среднее значение `price × qty` в рублях **на строку выгрузки** до скидки: сначала по всем строкам, затем по строкам без флага. Оба результата округлите до двух знаков. Для этого сравнения оставьте повторяющиеся ID как в файле.
+Добавьте в кассовую выгрузку столбец-флаг `suspicious`: `True`, если количество 0 или больше 10. Сохраните в `pos` все исходные поля и строки, включая повторы. В `avg_with` и `avg_without` сохраните среднее значение `price × qty` в рублях **на строку выгрузки** до скидки: сначала по всем строкам, затем по строкам без флага. Оба результата округлите до двух знаков.
 
 ### starter
 ```python
@@ -673,12 +673,18 @@ pos = pd.read_csv("pos_december.csv", sep=";", decimal=",")
 
 ### check
 ```python
+from collections import Counter as _Counter
 import pandas as _pd
 p = _pd.read_csv('pos_december.csv', sep=';', decimal=',')
 flag = (p['qty'] == 0) | (p['qty'] > 10)
 pp = need('pos', _pd.DataFrame)
 assert len(pp) == len(p), 'Строки удалять не нужно — только пометить.'
-assert 'suspicious' in pp.columns and (pp['suspicious'] == flag).all(), 'Флаг suspicious не совпадает с ожидаемым.'
+columns = [*p.columns, 'suspicious']
+assert pp.columns.is_unique and set(columns).issubset(pp.columns), 'В pos нужны все исходные столбцы и suspicious.'
+def _rows(frame):
+    rows = frame[columns].astype(object)
+    return _Counter(rows.where(rows.notna(), None).itertuples(index=False, name=None))
+assert _rows(pp) == _rows(p.assign(suspicious=flag)), 'Сохраните все исходные значения и сверьте флаг suspicious с количеством в каждой строке.'
 tot = p['price'] * p['qty']
 assert close(need('avg_with'), round(tot.mean(), 2)), f'avg_with = {need("avg_with")}. Умножьте цену на количество и возьмите среднее по всем исходным строкам.'
 assert close(need('avg_without'), round(tot[~flag].mean(), 2)), f'avg_without = {need("avg_without")}. Из расчёта среднего по строкам исключите только строки с флагом.'

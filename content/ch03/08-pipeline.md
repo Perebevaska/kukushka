@@ -240,7 +240,7 @@ for step, n in log:
 
 `assign(столбец=значение)` возвращает новую таблицу с добавленным или заменённым столбцом — удобная замена `df["col"] = …`, когда не хочется менять `df` на месте.
 
-Журнал стоит положить в отчёт: «из 307 строк выгрузки после очистки осталось 293 анкеты: 8 полных дублей, 6 повторных анкет».
+В журнале показаны остатки, а потери — это разности соседних чисел: 307 − 299 = 8 полных копий, 299 − 293 = 6 прежних версий. Сверка для отчёта: 307 − 8 − 6 = 293 карты.
 
 ::: figure clean-pipeline
 Очистка анкет как цепочка шагов. Под каждым шагом — сколько строк осталось.
@@ -325,7 +325,7 @@ print(back.dtypes)
 Два подвоха:
 
 1. **Индекс.** Без `index=False` pandas запишет номера строк отдельным столбцом, и при чтении появится лишний столбец «Unnamed: 0».
-2. **Типы.** CSV — просто текст. Даты при чтении снова станут строками, их нужно разобрать заново: `pd.read_csv(..., parse_dates=["signup_date"])`.
+2. **Типы.** CSV — просто текст. Для даты при чтении укажите `parse_dates=["signup_date"]`, для телефона — `dtype={"phone": str}`. Так pandas сохранит код как текст, даже если в нём остались одни цифры.
 
 ::: predict
 ```python static
@@ -384,7 +384,7 @@ def parse_birth(s):
     return born.where(age.between(14, 100))
 
 def clean_bonus(s):
-    b = pd.to_numeric(s.str.replace(" ", ""), errors="coerce")
+    b = pd.to_numeric(s.astype(str).str.replace(" ", ""), errors="coerce")
     return b.mask((b < 0) | (b > 10_000))
 
 def clean_clients(raw):
@@ -402,7 +402,13 @@ def clean_clients(raw):
               .drop_duplicates(subset=["client_id"], keep="last")
               .reset_index(drop=True))
 
-clients = clean_clients(pd.read_csv("clients_raw.csv"))
+CLIENTS_FILE = "clients_raw.csv"
+raw = pd.read_csv(CLIENTS_FILE, dtype={"phone": str})
+required = {"client_id", "name", "gender", "birth_date", "city",
+            "phone", "signup_date", "bonus", "source"}
+missing = required - set(raw.columns)
+assert not missing, f"В выгрузке нет столбцов: {sorted(missing)}"
+clients = clean_clients(raw)
 clients.info()
 clients.head()
 ```
@@ -410,6 +416,10 @@ clients.head()
 На 1 декабря 2026 года гостю с датой рождения 2 декабря 1925 года ещё 100 лет. Функция `parse_birth` сохраняет эту дату. Тому, кто родился на день раньше, уже исполнился 101 год, и его дату функция отправляет на сверку, оставляя в таблице пропуск.
 
 Сравните `info()` с уроком «Первый осмотр: что не так с данными»: даты стали датами, бонусы — числами, анкеты не повторяются. Пропусков стало больше — это заглушки и невозможные значения, честно превращённые в `NaN`.
+
+В новой выгрузке `read_csv` может сразу распознать бонусы как числа. Перед удалением пробелов `clean_bonus` приводит столбец к строкам, поэтому одна и та же функция работает с обеими выгрузками.
+
+Для нового файла той же структуры поменяйте `CLIENTS_FILE` и запустите расчёт заново от исходника. Сверьте число карт и журнал. Попробуйте убрать из копии файла `signup_date`: проверка должна назвать отсутствующее поле. Если разные версии имеют одну и ту же дату, согласуйте дополнительный признак порядка с владельцем CRM.
 
 {{practice: full, january}}
 
@@ -534,7 +544,7 @@ assert _lines == [str(want)], f'Должно вывестись {want}. Сейч
 
 ## task: fn-bonus | Функция для бонусов | base
 
-Напишите `clean_bonus(s)`: убирает пробелы, превращает в число (не-числа → `NaN`) и заменяет на `NaN` значения меньше 0 и больше 10 000.
+Напишите `clean_bonus(s)` для столбца бонусов, прочитанного как текст. Уберите пробелы, превратите значения в числа (не-числа → `NaN`) и замените на `NaN` значения меньше 0 и больше 10 000.
 
 ### starter
 ```python
@@ -584,7 +594,7 @@ clean_bonus(pd.Series(["1 250", "—", "-50", "99999", "320", None]))
 ```python
 import pandas as pd
 df = pd.read_csv("clients_raw.csv")
-df["bonus"] = pd.to_numeric(df["bonus"].str.replace(" ", ""), errors="coerce")
+df["bonus"] = pd.to_numeric(df["bonus"].astype(str).str.replace(" ", ""), errors="coerce")
 
 df[df["bonus"] < 0]["bonus"] = 0
 df[df["bonus"] > 10_000]["bonus"] = None
@@ -594,7 +604,7 @@ n_fixed = 0
 ### check
 ```python
 import pandas as _pd
-b = _pd.to_numeric(_pd.read_csv('clients_raw.csv')['bonus'].str.replace(' ', ''), errors='coerce')
+b = _pd.to_numeric(_pd.read_csv('clients_raw.csv')['bonus'].astype(str).str.replace(' ', ''), errors='coerce')
 want = b.copy()
 want[b < 0] = 0
 want[b > 10_000] = float('nan')
@@ -621,7 +631,7 @@ assert not has_literal(int(((b < 0) | (b > 10_000)).sum())), 'Посчитайт
 ```python
 import pandas as pd
 df = pd.read_csv("clients_raw.csv")
-df["bonus"] = pd.to_numeric(df["bonus"].str.replace(" ", ""), errors="coerce")
+df["bonus"] = pd.to_numeric(df["bonus"].astype(str).str.replace(" ", ""), errors="coerce")
 
 n_fixed = ((df["bonus"] < 0) | (df["bonus"] > 10_000)).sum()
 df.loc[df["bonus"] < 0, "bonus"] = 0
@@ -837,7 +847,7 @@ print("контракт выполнен")
 1. убрать полные дубли;
 2. нормализовать `client_id` (пробелы, регистр), `name` (пробелы, первая буква заглавная);
 3. почистить `gender`, `birth_date`, `city`, `phone`, `bonus` готовыми функциями; `signup_date` превратить в дату; `source` — `strip`, `lower` и словарь `SYNONYMS`;
-4. оставить по одной, самой свежей анкете на гостя; индекс — по порядку.
+4. оставить по одной анкете на карту с наибольшей `signup_date`; индекс — по порядку.
 
 Сохраните результат для `clients_raw.csv` в `clients`.
 
@@ -867,20 +877,20 @@ def parse_birth(s):
     return born.where((2026 - born.dt.year - (born.dt.strftime('%m%d') > '1201')).between(14, 100))
 
 def clean_bonus(s):
-    b = pd.to_numeric(s.str.replace(" ", ""), errors="coerce")
+    b = pd.to_numeric(s.astype(str).str.replace(" ", ""), errors="coerce")
     return b.mask((b < 0) | (b > 10_000))
 
 def clean_clients(raw):
     ...
 
-clients = clean_clients(pd.read_csv("clients_raw.csv"))
+clients = clean_clients(pd.read_csv("clients_raw.csv", dtype={"phone": str}))
 clients.head()
 ```
 
 ### check
 ```python
 import pandas as _pd
-_r = _pd.read_csv('clients_raw.csv')
+_r = _pd.read_csv('clients_raw.csv', dtype={'phone': str})
 _d = _r.drop_duplicates().copy()
 _d['client_id'] = _d['client_id'].str.strip().str.upper()
 _d['name'] = _d['name'].str.strip().str.capitalize()
@@ -890,7 +900,7 @@ _d['birth_date'] = _b.where((2026 - _b.dt.year - (_b.dt.strftime('%m%d') > '1201
 _d['city'] = _d['city'].str.strip().str.lower().str.removeprefix('г.').str.strip().replace({'екб': 'екатеринбург'}).str.capitalize()
 _d['phone'] = _d['phone'].str.replace(r'\D', '', regex=True).where(_d['phone'].str.replace(r'\D', '', regex=True).str.fullmatch(r'[78]?\d{10}')).str[-10:]
 _d['signup_date'] = _pd.to_datetime(_d['signup_date'])
-_n = _pd.to_numeric(_d['bonus'].str.replace(' ', ''), errors='coerce')
+_n = _pd.to_numeric(_d['bonus'].astype(str).str.replace(' ', ''), errors='coerce')
 _d['bonus'] = _n.mask((_n < 0) | (_n > 10_000))
 _d['source'] = _d['source'].str.strip().str.lower().replace({'соц. сети': 'соцсети', 'от друзей': 'друзья', 'проходил мимо': 'мимо', '2гис': 'карты', 'яндекс карты': 'карты'})
 want = _d.sort_values('signup_date').drop_duplicates('client_id', keep='last').set_index('client_id').sort_index()
@@ -898,7 +908,7 @@ c = need('clients', _pd.DataFrame)
 assert c['client_id'].is_unique, 'Номера карт в clients повторяются.'
 assert len(c) == len(want), f'В clients {len(c)} строк, а нужно {len(want)}.'
 assert list(c.index) == list(range(len(c))), 'Индекс — по порядку: reset_index(drop=True).'
-assert _r.equals(_pd.read_csv('clients_raw.csv')), 'Файл изменился?'
+assert _r.equals(_pd.read_csv('clients_raw.csv', dtype={'phone': str})), 'Файл изменился?'
 assert set(c['client_id']) == set(want.index), 'В clients должны сохраниться исходные нормализованные client_id.'
 g = c.set_index('client_id').sort_index()
 for col in ['name', 'gender', 'birth_date', 'city', 'phone', 'signup_date', 'bonus', 'source']:
@@ -906,16 +916,18 @@ for col in ['name', 'gender', 'birth_date', 'city', 'phone', 'signup_date', 'bon
     same = (a.isna() == w.isna()) & ((a == w) | w.isna())
     assert same.all(), f'Столбец {col} не совпадает, например у {g.index[~same][0]}: {a[~same].iloc[0]!r}, а нужно {w[~same].iloc[0]!r}.'
 _fn = need('clean_clients')
-_raw = _pd.read_csv('clients_raw.csv').iloc[:6].copy()
+_raw = _pd.read_csv('clients_raw.csv', dtype={'phone': str}).iloc[:6].copy()
 _raw['client_id'] = ['BOUND'+str(i) for i in range(6)]
 _raw['birth_date'] = ['2012-12-01', '1926-05-01', '1925-12-01', '2012-12-02', '1927-12-01', '1925-12-02']
 _raw['gender'] = ['море', 'желаю пропустить', 'муж', 'жен', 'М', 'Ж']
 _raw['phone'] = ['+7 912 345-67-89 доб.12', '9123456789', '29123456789', '89123456789', None, '12']
+_raw['bonus'] = _pd.array([0, 100.5, 10_000, -50, 20_000, None], dtype='Float64')
 _out = _fn(_raw.copy()).set_index('client_id').reindex(_raw['client_id'])
 assert _out.index.is_unique and len(_out) == 6, 'Очистка должна сохранять по одной анкете на карту.'
 assert _out['phone'].isna().tolist() == [True, False, True, False, True, True], 'Телефон с добавочным/неверным префиксом нельзя обрезать до похожего номера.'
 assert _out['gender'].isna().tolist() == [True, True, False, False, False, False], 'Пол: только значения из словаря, а не первая буква произвольного слова.'
 assert _out['birth_date'].notna().tolist() == [True, True, False, False, True, True], 'На 01.12.2026 сохраняем 14–100 полных лет включительно.'
+assert _out['bonus'].dropna().to_dict() == {'BOUND0': 0, 'BOUND1': 100.5, 'BOUND2': 10_000}, 'Числовые бонусы от 0 до 10 000 сохраняются, остальные становятся пропусками.'
 
 ```
 
@@ -951,7 +963,7 @@ def parse_birth(s):
     return born.where((2026 - born.dt.year - (born.dt.strftime('%m%d') > '1201')).between(14, 100))
 
 def clean_bonus(s):
-    b = pd.to_numeric(s.str.replace(" ", ""), errors="coerce")
+    b = pd.to_numeric(s.astype(str).str.replace(" ", ""), errors="coerce")
     return b.mask((b < 0) | (b > 10_000))
 
 def clean_clients(raw):
@@ -969,7 +981,7 @@ def clean_clients(raw):
               .drop_duplicates(subset=["client_id"], keep="last")
               .reset_index(drop=True))
 
-clients = clean_clients(pd.read_csv("clients_raw.csv"))
+clients = clean_clients(pd.read_csv("clients_raw.csv", dtype={"phone": str}))
 clients.head()
 ```
 
@@ -978,7 +990,7 @@ clients.head()
 
 ## task: january | Новая выгрузка | star
 
-Январская выгрузка `clients_raw_jan.csv` доступна в разделе «Данные урока». В ней появились новые написания города: «гор. Уфа» и «Пермь, Россия». Доработайте `clean_city`, чтобы она справлялась и с ними (и по-прежнему со старыми вариантами), и сохраните в `jan_cities` множество городов январской выгрузки после очистки (без пропусков). Функция возвращает Series с исходным индексом. В названиях вроде «Горно-Алтайск» сохраните все буквы названия и дефис.
+В январском файле `clients_raw_jan.csv` только столбец `city`. На нём проверим одно правило очистки. Добавьте в `clean_city` поддержку «гор. Уфа» и «Пермь, Россия», сохранив прежние правила. В `jan_cities` запишите множество городов после очистки (без пропусков). Функция возвращает Series с исходным индексом. В названиях вроде «Горно-Алтайск» сохраните все буквы и дефис.
 
 ### starter
 ```python

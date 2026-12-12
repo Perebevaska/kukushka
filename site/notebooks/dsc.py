@@ -648,13 +648,18 @@ def check_project(lesson: str, ns: dict | None = None, show: bool = True) -> lis
     plt = sys.modules.get('matplotlib.pyplot')
     figs_before = set(plt.get_fignums()) if plt else set()
     results = _ProjectResults()
+    optional_functions = {
+        'ch02/09-project/summary': 'summary',
+        'ch03/09-project/report': 'report',
+    }
     old_out = sys.stdout
     try:
         _sync_data()
         os.chdir(WORK)       # проверки читают данные курса из рабочей папки, как в %%task
         for i, key in enumerate(keys):
             t = _tasks[key]
-            if key == 'ch02/09-project/summary' and 'summary' not in ns:
+            optional_function = optional_functions.get(key)
+            if optional_function is not None and optional_function not in ns:
                 results.append({'key': key, 'id': t['id'], 'title': t['title'], 'status': 'optional',
                                 'msg': 'Необязательная функция, шаг пропущен.', 'skipped': []})
                 continue

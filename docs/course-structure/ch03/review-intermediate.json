@@ -1,0 +1,34 @@
+[
+  {
+    "lesson": "ch03/05-strings",
+    "kind": "task",
+    "id": "drinks",
+    "starter": "import pandas as pd\npos = pd.read_csv(\"pos_december.csv\", sep=\";\", decimal=\",\")\nmenu = pd.read_csv(\"menu.csv\")",
+    "setup": "",
+    "check": "import pandas as _pd\np0 = _pd.read_csv('pos_december.csv', sep=';', decimal=',')\nm = set(_pd.read_csv('menu.csv')['drink'])\np = need('pos', _pd.DataFrame)\nwant = p0['drink'].str.strip().str.capitalize().replace({'Каппучино': 'Капучино', 'Флет уайт': 'Флэт уайт', 'Амерекано': 'Американо'})\ncolumns = list(p0.columns)\nassert p.columns.is_unique and set(columns).issubset(p.columns), 'В pos нужны все исходные столбцы продажи.'\nexpected = p0.assign(drink=want).value_counts(columns, dropna=False).sort_index()\nactual = p.value_counts(columns, dropna=False).sort_index()\nassert actual.equals(expected), 'Меняйте только название напитка в каждой продаже. Сохраните остальные значения и все строки, включая повторы.'\nleft = set(want.dropna()) - m\nassert need('unknown') == left, f'unknown = {need(\"unknown\")}, а нужно {left}. Сверьте очищенные названия с меню.'",
+    "solution": "import pandas as pd\npos = pd.read_csv(\"pos_december.csv\", sep=\";\", decimal=\",\")\nmenu = pd.read_csv(\"menu.csv\")\ntypos = {\"Каппучино\": \"Капучино\", \"Флет уайт\": \"Флэт уайт\", \"Амерекано\": \"Американо\"}\npos[\"drink\"] = pos[\"drink\"].str.strip().str.capitalize().replace(typos)\nunknown = set(pos[\"drink\"].dropna()) - set(menu[\"drink\"])",
+    "files": [
+      "clients_raw.csv",
+      "reviews.csv",
+      "pos_december.csv",
+      "menu.csv"
+    ],
+    "display": true
+  },
+  {
+    "lesson": "ch03/07-anomalies",
+    "kind": "task",
+    "id": "flag-qty",
+    "starter": "import pandas as pd\npos = pd.read_csv(\"pos_december.csv\", sep=\";\", decimal=\",\")",
+    "setup": "",
+    "check": "import pandas as _pd\np = _pd.read_csv('pos_december.csv', sep=';', decimal=',')\nflag = (p['qty'] == 0) | (p['qty'] > 10)\npp = need('pos', _pd.DataFrame)\nassert len(pp) == len(p), 'Строки удалять не нужно — только пометить.'\ncolumns = [*p.columns, 'suspicious']\nassert pp.columns.is_unique and set(columns).issubset(pp.columns), 'В pos нужны все исходные столбцы и suspicious.'\nexpected = p.assign(suspicious=flag).value_counts(columns, dropna=False).sort_index()\nactual = pp.value_counts(columns, dropna=False).sort_index()\nassert actual.equals(expected), 'Сохраните все исходные значения и сверьте флаг suspicious с количеством в каждой строке.'\ntot = p['price'] * p['qty']\nassert close(need('avg_with'), round(tot.mean(), 2)), f'avg_with = {need(\"avg_with\")}. Умножьте цену на количество и возьмите среднее по всем исходным строкам.'\nassert close(need('avg_without'), round(tot[~flag].mean(), 2)), f'avg_without = {need(\"avg_without\")}. Из расчёта среднего по строкам исключите только строки с флагом.'",
+    "solution": "import pandas as pd\npos = pd.read_csv(\"pos_december.csv\", sep=\";\", decimal=\",\")\npos[\"suspicious\"] = (pos[\"qty\"] == 0) | (pos[\"qty\"] > 10)\ntotal = pos[\"price\"] * pos[\"qty\"]\navg_with = round(total.mean(), 2)\navg_without = round(total[~pos[\"suspicious\"]].mean(), 2)",
+    "files": [
+      "clients_raw.csv",
+      "pos_december.csv",
+      "orders_3m.csv",
+      "shops.csv"
+    ],
+    "display": true
+  }
+]

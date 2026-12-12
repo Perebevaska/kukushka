@@ -208,6 +208,8 @@ df["city"].value_counts().index.tolist()
 
 Теперь видно: `'Пермь '` — с пробелом в конце, `' Пермь '` — с пробелами с обеих сторон. Всего у Перми шесть написаний. Убирать такие пробелы будем в уроке «Строки: чистим и ищем по тексту».
 
+При чтении CSV пустая ячейка обычно становится пропуском. Строка из пробелов может остаться текстом: после `strip()` она станет пустой, и её можно будет отметить как пропуск.
+
 Похожая картина у пола и источника:
 
 ```python
@@ -688,20 +690,20 @@ overview(df)
 
 ## task: spaces | Лишние пробелы | star
 
-В каких столбцах есть значения с пробелами в начале или в конце? Сохраните в `with_spaces` список названий таких столбцов в порядке, как они идут в таблице.
+В каких столбцах есть значения с пробелами в начале или в конце? Прочитайте поля как текст, чтобы pandas сохранил пробелы и в строках из цифр. Сохраните в `with_spaces` список названий таких столбцов в порядке, как они идут в таблице.
 
 ### starter
 ```python
 import pandas as pd
-df = pd.read_csv("clients_raw.csv")
+df = pd.read_csv("clients_raw.csv", dtype=str)
 
 ```
 
 ### check
 ```python
 import pandas as _pd
-d = _pd.read_csv('clients_raw.csv')
-want = [c for c in d.columns if (d[c].dropna().str.strip() != d[c].dropna()).any()]
+d = _pd.read_csv('clients_raw.csv', dtype=str)
+want = [c for c in d.columns if any(s != s.strip() for s in d[c].dropna())]
 got = need('with_spaces')
 assert got == want, f'with_spaces = {got}, а нужно {want}.'
 ```
@@ -715,7 +717,7 @@ assert got == want, f'with_spaces = {got}, а нужно {want}.'
 ### solution
 ```python
 import pandas as pd
-df = pd.read_csv("clients_raw.csv")
+df = pd.read_csv("clients_raw.csv", dtype=str)
 with_spaces = []
 for c in df.columns:
     s = df[c].dropna()

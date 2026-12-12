@@ -594,26 +594,40 @@ def chapter2_route_note(next_core=None) -> str:
     return '<p class="route-note" id="ch02-deep-bookmark" hidden><a id="ch02-return-deep"></a></p>'
 
 
+def project_review(checks, description, colleague, prefix='project', review_status='') -> str:
+    fields = ''.join(f'<label><input type="checkbox" data-{prefix}-check="{id_}"> {text}</label>'
+                     for id_, text in checks)
+    return f'''<section class="report-review" id="project-review" aria-label="Готовность отчёта">
+  <h3>Готовность отчёта</h3>
+  <p>{description}</p>
+  {fields}
+  <p data-{prefix}-status="selfcheck" class="muted small"></p>
+  <details>
+    <summary>Отзыв коллеги по желанию</summary>
+    <label><input type="checkbox" data-{prefix}-check="review"> {colleague}</label>
+  </details>
+  <p data-{prefix}-status="review" class="muted small">{review_status}</p>
+</section>'''
+
+
 def autumn_project_review() -> str:
-    checks = [
+    return project_review([
         ('prepared', 'Подготовил блокнот с отчётом и README.'),
         ('report', 'Перезапустил ядро, выполнил блокнот целиком из чистой папки и проверил отчёт.'),
         ('conclusions', 'Сверил шесть выводов с пересчитанными метриками и правилами решения.'),
         ('readme', 'Проверил по README, какие данные нужны и как повторить запуск.'),
-    ]
-    fields = ''.join(f'<label><input type="checkbox" data-autumn-check="{id_}"> {text}</label>'
-                     for id_, text in checks)
-    return f'''<section class="report-review" id="project-review" aria-label="Готовность отчёта">
-  <h3>Готовность отчёта</h3>
-  <p>Отметьте свои проверки. Инструкция для README есть в <a href="10b-git-github.html">уроке о Git и GitHub</a>.</p>
-  {fields}
-  <p data-autumn-status="selfcheck" class="muted small"></p>
-  <details>
-    <summary>Отзыв коллеги по желанию</summary>
-    <label><input type="checkbox" data-autumn-check="review"> Получил подтверждение коллеги, что он воспроизвёл отчёт и сверил шесть выводов.</label>
-  </details>
-  <p data-autumn-status="review" class="muted small"></p>
-</section>'''
+    ], 'Отметьте свои проверки. Инструкция для README есть в <a href="10b-git-github.html">уроке о Git и GitHub</a>.',
+        'Получил подтверждение коллеги, что он воспроизвёл отчёт и сверил шесть выводов.', prefix='autumn')
+
+
+def crm_project_review() -> str:
+    return project_review([
+        ('prepared', 'Подготовил блокнот с расчётами и выводами по шагам 1–7.'),
+        ('run', 'Перезапустил ядро, выполнил все ячейки из чистой папки и сохранил результат.'),
+        ('coverage', 'Сверил число анкет, баланс заказов и выручки, охват сравнения городов.'),
+    ], 'Отметьте подготовку проекта и проверки, которые вы выполнили.',
+        'Получил подтверждение коллеги, что он запустил блокнот и сверил расчёты.',
+        review_status='Нет данных о ревью.')
 
 
 def chapter2_intro_facts(chapter: dict) -> tuple[str, str]:
@@ -1023,6 +1037,7 @@ EXAM_INTRO = ('<h2>Задачи</h2>\n      <p class="legend">Решайте в 
 def write_lesson(course, ch, ls, L, avail, index_data):
     root = '../'
     is_exam = bool(ls.get('exam'))
+    is_crm_project = ch['id'] == 'ch03' and ls['id'] == '09-project'
     theory_html, toc = with_toc(L['theory'])
     n_sections = len(toc)
     theory_html = add_feedback(theory_html, toc)
@@ -1041,14 +1056,22 @@ def write_lesson(course, ch, ls, L, avail, index_data):
             return f'<div class="practice-link"><span>Потренироваться — {word}:</span>{links}</div>'
         sec_parts[k] = re.sub(r'<div class="practice-link" data-tasks="([^"]+)"></div>', fill, part)
     theory_html = ''.join(sec_parts)
+    after_practice_html = ''
+    practice_position = len(toc)
     if ch['id'] == 'ch02' and ls['id'] == '09-project':
         theory_html += autumn_project_review()
-    toc.append(('practice', 'Задачи' if is_exam else 'Практика'))
+    if is_crm_project:
+        transfer_id = 'после-проекта'
+        theory_html, heading, transfer = theory_html.partition(f'<h2 id="{transfer_id}">')
+        theory_html += crm_project_review() + '\n'
+        after_practice_html = heading + transfer
+        practice_position = next(i for i, (sid, _) in enumerate(toc) if sid == transfer_id)
+    toc.insert(practice_position, ('practice', 'Задачи' if is_exam else 'Практика'))
     if L['meta'].get('recap'):
         toc.append(('recap', 'Что запомнить'))
     if not is_exam:
         toc.append(('notes', 'Мои заметки'))
-        collect_lesson(ch, ls, L, theory_html)
+        collect_lesson(ch, ls, L, theory_html + after_practice_html)
     toc_html = ('<nav class="toc" aria-label="На этой странице"><div class="toc-title">На странице</div><ol>' +
                 ''.join(f'<li><a href="#{i}">{html.escape(t)}</a></li>' for i, t in toc) + '</ol></nav>')
     meta = L['meta']
@@ -1074,6 +1097,10 @@ def write_lesson(course, ch, ls, L, avail, index_data):
 
     tasks_html = []
     for i, t in enumerate(L['tasks'], 1):
+        after_task = ''
+        if is_crm_project and t['id'] == 'home':
+            after_task = ('\n  <p class="task-text">После самопроверки блокнота можно '
+                          '<a href="#после-проекта">перейти к пробе</a>, пропустив дополнительный шаг 8.</p>')
         tasks_html.append(f'''<section class="task" id="task-{t["id"]}" data-task="{t["id"]}" data-level="{t["level"]}" data-kind="{'parsons' if t['parsons'] else 'code'}">
   <header class="task-head">
     <span class="task-num">{i}</span>
@@ -1083,7 +1110,7 @@ def write_lesson(course, ch, ls, L, avail, index_data):
   </header>
   {('<a class="task-ref" href="#' + task_sec[t["id"]][0] + '">↑ К теории: ' + html.escape(task_sec[t["id"]][1]) + '</a>') if t["id"] in task_sec else ''}
   <div class="task-text prose">{render(t["text"])}</div>
-  <div class="task-ui"></div>
+  <div class="task-ui"></div>{after_task}
 </section>''')
 
     data = {
@@ -1154,6 +1181,8 @@ def write_lesson(course, ch, ls, L, avail, index_data):
         meter_label = '<span class="meter-details">' + ' · '.join(counts) + '<span data-meter="status"></span></span>'
     data_html = data_files_block(root, meta.get('files', []))
     theory_html = link_data(root, theory_html)
+    after_practice = (f'\n    <article class="prose theory">{link_data(root, after_practice_html)}</article>'
+                      if after_practice_html else '')
     tasks_html = [link_data(root, t) for t in tasks_html]
     body = f'''<a class="skip" href="#main">К уроку</a>
 {topbar(root, f'<a href="{root}index.html#{ch["id"]}">Глава {ch["n"]}. {html.escape(ch["title"])}</a>', True, True)}
@@ -1172,7 +1201,7 @@ def write_lesson(course, ch, ls, L, avail, index_data):
     <section class="practice" id="practice">
       {EXAM_INTRO if is_exam else PRACTICE_INTRO}
       {''.join(tasks_html)}
-    </section>
+    </section>{after_practice}
     {recap_html}
     {'<section class="exam-finish" id="exam-finish"></section>' if is_exam else ''}
     <section class="notes" id="notes"{' hidden' if is_exam else ''}>

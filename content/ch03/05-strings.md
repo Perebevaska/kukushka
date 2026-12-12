@@ -487,7 +487,7 @@ n_bad = (df["phone10"].dropna().str.len() != 10).sum()
 
 Очистите столбец `pos["drink"]` в кассовой выгрузке. Уберите лишние пробелы, приведите регистр к принятому в меню и исправьте три опечатки («Каппучино», «Флет уайт», «Амерекано»). Правильные написания возьмите из столбца `menu["drink"]` в заготовке.
 
-Сохраните все продажи в `pos`. В `unknown` соберите множество названий, которые после очистки всё ещё отсутствуют в меню. Если все названия нашлись, множество будет пустым.
+Сохраните в `pos` все исходные строки и столбцы, включая повторы. Меняйте только название напитка. В `unknown` соберите множество названий, которые после очистки всё ещё отсутствуют в меню. Если все названия нашлись, множество будет пустым.
 
 ### starter
 ```python
@@ -499,17 +499,20 @@ menu = pd.read_csv("menu.csv")
 
 ### check
 ```python
+from collections import Counter as _Counter
 import pandas as _pd
-p0 = _pd.read_csv('pos_december.csv', sep=';')
+p0 = _pd.read_csv('pos_december.csv', sep=';', decimal=',')
 m = set(_pd.read_csv('menu.csv')['drink'])
 p = need('pos', _pd.DataFrame)
-left = set(p['drink']) - m
-assert not left, f'Не нашлись в меню: {sorted(left)}.'
-assert need('unknown') == set(), f'unknown = {need("unknown")} — должно быть пустое множество.'
 want = p0['drink'].str.strip().str.capitalize().replace({'Каппучино': 'Капучино', 'Флет уайт': 'Флэт уайт', 'Амерекано': 'Американо'})
-expected = p0.assign(drink=want).value_counts(['id', 'drink']).sort_index()
-actual = p.value_counts(['id', 'drink']).sort_index()
-assert actual.equals(expected), 'Проверьте название напитка для каждой продажи. Сохраните все строки выгрузки, включая повторяющиеся.'
+columns = list(p0.columns)
+assert p.columns.is_unique and set(columns).issubset(p.columns), 'В pos нужны все исходные столбцы продажи.'
+def _rows(frame):
+    rows = frame[columns].astype(object)
+    return _Counter(rows.where(rows.notna(), None).itertuples(index=False, name=None))
+assert _rows(p) == _rows(p0.assign(drink=want)), 'Меняйте только название напитка в каждой продаже. Сохраните остальные значения и все строки, включая повторы.'
+left = set(want.dropna()) - m
+assert need('unknown') == left, f'unknown = {need("unknown")}, а нужно {left}. Сверьте очищенные названия с меню.'
 ```
 
 ### hint
@@ -525,7 +528,7 @@ pos = pd.read_csv("pos_december.csv", sep=";", decimal=",")
 menu = pd.read_csv("menu.csv")
 typos = {"Каппучино": "Капучино", "Флет уайт": "Флэт уайт", "Амерекано": "Американо"}
 pos["drink"] = pos["drink"].str.strip().str.capitalize().replace(typos)
-unknown = set(pos["drink"]) - set(menu["drink"])
+unknown = set(pos["drink"].dropna()) - set(menu["drink"])
 ```
 
 ### explain
@@ -622,7 +625,7 @@ for theme, pattern in patterns.items():
 
 ## task: shared-phone | Один телефон — разные карты | star
 
-Один телефон иногда указан у нескольких карт. Это может быть вторая карта гостя или общий семейный номер. Найдите телефоны (в виде 10 цифр), на которые записано **больше одной** разной карты. Номер карты предварительно нормализуйте (пробелы, регистр). Сохраните в `shared` отсортированный список таких телефонов.
+Один телефон иногда указан у нескольких карт. Это может быть вторая карта гостя или общий семейный номер. Найдите телефоны (в виде 10 цифр), на которые записано **больше одной** разной карты. Номер карты предварительно нормализуйте (пробелы, регистр), как в уроке о дублях. Сохраните в `shared` отсортированный список таких телефонов.
 
 ### starter
 ```python

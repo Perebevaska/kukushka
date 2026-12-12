@@ -210,11 +210,13 @@ df = pd.read_csv("clients_raw.csv")
 iso = pd.to_datetime(df["birth_date"], format="%Y-%m-%d", errors="coerce")
 ru = pd.to_datetime(df["birth_date"], format="%d.%m.%Y", errors="coerce")
 born = iso.fillna(ru)
-print("разобрано:", born.notna().sum(), "из", df["birth_date"].notna().sum())
-df["birth_date"][born.isna() & df["birth_date"].notna()].value_counts()
+bad = born.isna() & df["birth_date"].notna()
+print("пусто на входе:", df["birth_date"].isna().sum())
+print("не разобрано из заполненных:", bad.sum())
+df.loc[bad, "birth_date"].value_counts()
 ```
 
-Не разобралось только «не указано» — так и должно быть. Проверка потерь работает и для дат.
+Не разобралось только «не указано». Пустые и неразобранные даты остались `NaT`, а число анкет сохранилось. Проверка на правдоподобный возраст будет отдельным шагом.
 
 ::: figure date-two-pass
 Два прохода `to_datetime`: каждый понимает только свой формат, `fillna` собирает результат, а то, что не стало датой ни в одном проходе, проверяют глазами.

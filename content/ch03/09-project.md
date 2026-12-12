@@ -7,7 +7,7 @@ recap:
   - "После очистки — отчёт о качестве: по каким полям выводы строятся не по всем гостям."
   - "Соединяя таблицы, проверяйте обе стороны: карты из анкет без заказов за период и указанные в заказах номера, которых нет в CRM. Заказы с пустым номером учитывайте отдельно."
   - "Средние по группам показывайте вместе с размером группы."
-  - "Отчёт — функция от сырых данных: новая выгрузка пересчитывается одной строкой."
+  - "Повторный запуск блокнота пересчитывает отчёт от сырых данных."
   - "Проект сдают блокнотом по шаблону: очистка функцией с журналом и контрактом, раздел «Качество данных» с тикетами для владельца CRM, вывод после каждого раздела, Restart & Run All и `check_notebook.py`."
 ---
 
@@ -22,13 +22,13 @@ recap:
 1. Очистить анкеты и записать журнал потерь.
 2. Оценить качество: где после очистки пропуски.
 3. Портрет: возраст и города.
-4. Соединить анкеты с заказами: кто активен, нет ли заказов без анкет.
+4. Соединить анкеты с заказами: кто активен, сколько заказов и выручки приходится на каждый тип сопоставления.
 5. Источники: сколько гостей и денег приносит каждый.
 6. Возраст и деньги: кто из активных гостей тратит больше.
 7. Проверка между таблицами: в своём ли городе заказывают гости.
 8. Отчёт одной функцией (углубление).
 
-Минимальная сдача основного маршрута — блокнот с очисткой, журналом, проверками ключей и диапазонов, качеством данных, таблицами шагов 3–7 и содержательными выводами. Функция `report(raw, orders)` из шага 8 дополнительно упаковывает эти же расчёты для повторного использования.
+Для сдачи подготовьте блокнот с очисткой, журналом, проверками ключей и диапазонов, качеством данных, таблицами шагов 3–7 и выводами. В шаге 8 можно дополнительно собрать основные показатели в функцию `report(raw, orders)`.
 
 ::: figure project-guests
 Поток данных проекта: из каких файлов какие таблицы получаются и какой шаг на какой таблице строится.
@@ -66,7 +66,7 @@ recap:
 Три анкеты и четыре заказа. Анкеты без заказов — нормально, заказ с несуществующей картой — повод искать ошибку, заказ без карты — не ошибка, но и не про гостей.
 :::
 
-Сверьте сумму по трём случаям: 550 ₽ по картам с анкетой + 400 ₽ по неизвестной карте + 200 ₽ без номера карты = 1 150 ₽. На зарегистрированную карту приходится 550 / 3 ≈ 183,33 ₽ за период. Если взять только зарегистрированные карты с заказами, получится 550 / 1 = 550 ₽.
+Сверьте число заказов и выручку по трём случаям: 2 + 1 + 1 = 4 заказа и 550 + 400 + 200 = 1 150 ₽. На зарегистрированную карту приходится 550 / 3 ≈ 183,33 ₽ за период. Если взять только зарегистрированные карты с заказами, получится 550 / 1 = 550 ₽.
 
 У совпавшего ключа проверьте ещё и даты. У карты может быть несколько версий анкеты. Сначала возьмите самую раннюю `signup_date` из сырых строк по нормализованному номеру карты, затем сравните с календарной датой покупки. В осенней выгрузке 30 заказов на 11 168 ₽ у 10 карт сделаны раньше этой даты. Оставьте их в отчёте о продажах и запишите наблюдение в журнал качества. Прежде чем считать время «от регистрации до покупки», уточните у владельца CRM, означает ли поле первую регистрацию, дату записи очередной версии или дату переноса. Для проверки нужна история регистрации карт.
 
@@ -74,7 +74,7 @@ recap:
 - **Средние по маленьким группам.** «Гости из Москвы тратят больше всех» по 8 анкетам — не вывод; рядом со средним — размер группы.
 - **Внутреннее соединение без проверки.** `merge` по умолчанию `how="inner"` молча выбрасывает обе «сироты».
 - **Разный формат ключа.** В осеннем файле номера карт уже приведены к одному виду. Перед расчётом на новой кассовой выгрузке проверьте регистр и внешние пробелы. Иначе « c1012» пропустит анкету «C1012».
-- **Отчёт без журнала.** Директор спросит, почему гостей 293, а не 307, — ответ должен быть в отчёте.
+- **Отчёт без журнала.** Директор спросит, как из 307 строк получилось 293 карты. Журнал покажет, какие строки исключили на каждом шаге.
 :::
 
 ## Сдайте проект блокнотом
@@ -82,11 +82,11 @@ recap:
 В браузере каждый шаг начинается с подготовленных таблиц. В Jupyter их создаёте вы: загрузите три файла и передайте результаты очистки в расчёты. Получатель должен суметь перезапустить блокнот на следующей выгрузке.
 
 1. **Скачайте шаблон** [ch03-project-template.ipynb](../notebooks/ch03-project-template.ipynb) в папку проекта из урока про uv и положите рядом папку `data/` с тремя файлами: `clients_raw.csv`, `orders_3m.csv`, `shops.csv`. Переименуйте шаблон, например, в `guests.ipynb`.
-2. **Выполните первую ячейку без изменений.** Сверьте напечатанный путь `DATA`. В разделе «Данные» строка `pd.read_csv(DATA / CLIENTS_FILE)` читает выбранную выгрузку анкет. Загрузите три файла и сравните названия полей со словарём данных. Чтобы передать блокнот маркетингу, выведите названия столбцов, размеры таблиц и сводные числа. Сохранённые в выводах строки анкет также становятся частью файла.
+2. **Выполните первую ячейку.** Сверьте напечатанный путь `DATA`. В разделе «Данные» загрузите три файла и сравните названия полей со словарём данных. Сохранённые выводы ячеек становятся частью файла. Для передачи достаточно названий столбцов, размеров таблиц и сводных чисел.
 3. **Раздел «2. Данные»** — загрузка трёх файлов и осмотр по чек-листу из урока «Первый осмотр: что не так с данными»: размер и типы, пропуски, варианты написания, дубли. Сырые файлы не меняйте.
-4. **Раздел «3. Предобработка»** — функция очистки анкет из шага 1, журнал потерь и контракт из урока «Очистка целиком: функция и проверки». Очищенные анкеты сохраните в закрытой папке `private/clients_clean.csv`. Путь к файлу не должен попадать в список публичных артефактов; в портфолио достаточно агрегатов без имён, телефонов и номеров карт. В выводе — журнал с числами из текущего запуска: сколько строк поступило, сколько удалено на каждом шаге и сколько осталось. Проверьте равенство «вход − полные дубли − повторные анкеты = выход».
+4. **Раздел «3. Предобработка»** — перенесите функцию очистки из предыдущего урока и добавьте журнал и контракт. Очищенные анкеты сохраните в `private/clients_clean.csv`. Выведите числа из текущего запуска: сколько строк поступило, сколько осталось после каждого шага и чему равны разности. Проверьте равенство «вход − полные копии − прежние версии = выход».
 5. **Раздел «3.1. Качество данных»** — отдельный `## 3.1. Качество данных` сразу после предобработки: что после очистки осталось неизвестным (шаг 2) и какие проблемы надо исправлять в самой CRM. Для каждой проблемы запишите поле, правило, число строк и способ повторить поиск. Владельцу CRM передайте отдельный внутренний тикет с примерами ключей, чтобы он нашёл записи. В публичном блокноте оставьте только сводку и правило поиска.
-6. **Раздел «4. Анализ»** — шаги 3–7, по своему `##` на каждый, например `## 4.3. Откуда приходят гости`: скрипт самопроверки ищет вывод после каждого `##`, а подзаголовки `###` он не проверяет. После каждого раздела — markdown-вывод с цифрами и размером групп.
+6. **Раздел «4. Анализ»** — шаги 3–7, по своему `##` на каждый. После каждого — вывод с цифрами и размером групп. В шаге 4 покажите число заказов и сумму выручки по трём группам (с анкетой, с неизвестным номером карты, без номера) и сверьте их с исходной кассой. В шаге 7 запишите, у скольких заказов города совпали, сколько заказов удалось сравнить и сколько осталось без сравнения.
 7. **Раздел «5. Выводы и рекомендации»** — краткая сводка результатов шагов 1–7 и три части: что сделали, что нашли, что предлагаем маркетингу и владельцу CRM. Все пометки ✎ замените своим текстом.
 8. **Самопроверка.** **Kernel → Restart Kernel and Run All Cells**, затем сохраните блокнот вместе с выводами. Скрипт выполняет проверку в новом ядре, а результаты этого запуска в ваш файл не записывает. Скачайте [check_notebook.py](../notebooks/check_notebook.py) рядом с блокнотом:
 
@@ -95,7 +95,14 @@ recap:
    ```
 
    Исправьте всё, что скрипт нашёл, и запустите снова — до чистого результата. Сверка чисел с эталонами шагов — по желанию, команда в блоке «Для любопытных» ниже.
-9. **В портфолио.** Выложите блокнот в отдельный репозиторий, как в уроке про git в главе 2. Папки `data/` и `private/` добавьте в `.gitignore`: в анкетах имена и телефоны гостей, им не место в открытом репозитории. В README опишите, откуда взять данные.
+
+При проверке качества на новой CRM столбец `bonus` может сразу прочитаться как числовой. Для поиска неверных исходных бонусов приведите столбец к строкам через `astype(str)` перед `.str.replace`, затем примените `pd.to_numeric` и проверьте границы.
+
+Если добавите расчёт за другой период (например, за ноябрь), допишите вывод под результатами. Сравните доли активных карт, укажите знаменатель и объясните, почему при той же CRM число карт остаётся прежним.
+
+Для сдачи достаточно локальной папки с данными и блокнотом с сохранёнными выводами. Если захотите опубликовать работу, включите в репозиторий блокнот со сводными числами, добавьте `data/` и `private/` в `.gitignore` и опишите в README, откуда взять учебные файлы.
+
+Для самостоятельной сдачи поставьте три флажка в панели [«Готовность отчёта»](#project-review). Отметьте готовность блокнота, чистый запуск и сверку чисел. Отзыв коллеги по желанию.
 
 ::: deep Сверка чисел с эталонами шагов
 Если переменные в блокноте названы как в шагах ниже (`clients`, `guests`, `home_pct`…), скрипт может сверить ваши числа с эталонами курса:
@@ -104,16 +111,17 @@ recap:
 uv run python check_notebook.py guests.ipynb --project ch03/09-project --course ПАПКА_КУРСА
 ```
 
-`ПАПКА_КУРСА` — путь к распакованному архиву курса. Если блокнот лежит внутри папки курса, `--course` можно не писать.
+`ПАПКА_КУРСА` — путь к распакованному архиву курса. Если блокнот лежит внутри папки курса, `--course` можно не писать. Скрипт проверит шаг 8, если вы добавили функцию `report`.
 
 Для шага 1 скрипт может подтвердить значения и попросить проверить печать. Откройте сохранённый блокнот и найдите журнал очистки. Читатель должен видеть, сколько строк пришло, сколько полных копий и прежних версий вы убрали и сколько карт осталось. Сверьте эти четыре числа: вход − полные копии − прежние версии = выход.
 :::
 
 ::: note Сделайте в своём блокноте
-1. Пройдите обязательные шаги 1–7 в браузере. Шаг 8 со звёздочкой — по желанию: упаковка отчёта в одну функцию.
+1. [Начните с шага 1](#task-clean) и пройдите обязательные шаги 1–7 в браузере. Шаг 8 со звёздочкой — по желанию: упаковка отчёта в одну функцию.
 2. Перенесите решения в шаблон: очистка — функцией, журнал и контракт — в предобработку, тикеты — в «3.1. Качество данных».
 3. Restart & Run All, затем `check_notebook.py` — до чистого результата.
 4. Для проверки повторяемости замените только `CLIENTS_FILE` в первой ячейке. Подайте новую выгрузку и перезапустите блокнот. Если в ней появилась карта без заказов, число карт и доля активных изменятся. Прочитайте рядом с таблицей и текст вывода. Числа в обычном Markdown сами не пересчитываются. Вставляйте текущие числа из переменных (например, через `display(Markdown(f"..."))`) или подписывайте, к какой выгрузке относится написанный вручную вывод. Перед передачей нового отчёта сверьте все текстовые выводы с текущими таблицами.
+5. Оставьте [пробу с заказом маркетплейса](#после-проекта) до окончания проекта и самопроверки блокнота.
 :::
 
 Начиная со второго шага, перед задачей курс сам готовит очищенные анкеты `clients` и заказы `orders` (с датой в `datetime`), а с пятого — и таблицу `guests` с заказами и выручкой гостя. Ошибка на одном шаге не мешает следующим.
@@ -122,15 +130,41 @@ uv run python check_notebook.py guests.ipynb --project ch03/09-project --course 
 Это повторение всей главы. В подсказках указано, на какой урок опирается шаг. Если что-то забылось — шпаргалка в шапке и поиск (<kbd class="mod">Ctrl</kbd>+<kbd>K</kbd>).
 :::
 
+## После проекта
+
+Если вы ещё собираете отчёт, [начните с шага 1](#task-clean). Вернитесь сюда после самопроверки блокнота.
+
+Магазин прислал [выгрузку маркетплейса](../data/marketplace_events.csv). В ней один заказ `M-051` с двумя позициями и частичным возвратом. `event_id` — ключ события. В `amount_rub` покупки записаны со знаком плюс (300 и 500 ₽), возврат — со знаком минус (−100 ₽).
+
+Для исходного файла и двух следующих вариантов запишите число заказов, сумму возвратов как положительную величину и выручку после возвратов. Объясните, почему при каждом изменении итог изменился или сохранился.
+
+1. Повторите в выгрузке строку возврата `E-003` без изменений.
+2. Оставьте повтор в файле и добавьте второй частичный возврат той же позиции на 100 ₽ с новым `event_id` `E-004`.
+
+<details>
+<summary>Проверить после своей попытки</summary>
+
+| Выгрузка | Заказы | Сумма возвратов | Выручка после возвратов |
+|---|---:|---:|---:|
+| Исходная | 1 | 100 ₽ | 700 ₽ |
+| С копией возврата | 1 | 100 ₽ | 700 ₽ |
+| Со вторым возвратом | 1 | 200 ₽ | 600 ₽ |
+
+Проверьте своё объяснение. Две позиции относятся к одному `order_id`. Повтор `E-003` представляет то же событие. `E-004` — другое событие, даже при совпадении позиции и суммы. Оно увеличивает сумму возвратов и уменьшает выручку на 100 ₽.
+
+</details>
+
 ## Практика
 
 ## task: clean | Шаг 1. Очистка анкет | base
 
-Очистите анкеты так же, как в уроке «Очистка целиком: функция и проверки»: функции для столбцов уже в заготовке, допишите `clean_clients(raw)` (или перенесите свою из урока «Очистка целиком: функция и проверки»). Результат — `clients`. Заодно соберите `log` — словарь с тремя числами:
+Перенесите свою `clean_clients(raw)` из урока «Очистка целиком: функция и проверки». Если нужен повтор, допишите её с помощью заготовки. Результат — `clients`. Соберите `log` — словарь с тремя числами:
 
 - `"выгрузка"` — строк в сыром файле;
 - `"без полных дублей"` — после удаления полных копий;
 - `"анкет"` — строк в `clients`.
+
+Сверьте потери по разностям: первая разность — полные копии, вторая — прежние версии. Проверьте, что в `clients` одна строка на карту.
 
 ### setup
 ```python
@@ -148,12 +182,12 @@ def _ref_clean(raw):
                  .replace({'екб': 'екатеринбург'}).str.capitalize())
     d['phone'] = d['phone'].str.replace(r'\D', '', regex=True).where(d['phone'].str.replace(r'\D', '', regex=True).str.fullmatch(r'[78]?\d{10}')).str[-10:]
     d['signup_date'] = _pd0.to_datetime(d['signup_date'])
-    n = _pd0.to_numeric(d['bonus'].str.replace(' ', ''), errors='coerce')
+    n = _pd0.to_numeric(d['bonus'].astype(str).str.replace(' ', ''), errors='coerce')
     d['bonus'] = n.mask((n < 0) | (n > 10_000))
     d['source'] = d['source'].str.strip().str.lower().replace(syn)
     return d.sort_values('signup_date').drop_duplicates('client_id', keep='last').reset_index(drop=True)
 def _ref_clients():
-    return _ref_clean(_pd0.read_csv('clients_raw.csv'))
+    return _ref_clean(_pd0.read_csv('clients_raw.csv', dtype={'phone': str}))
 def _ref_orders():
     o = _pd0.read_csv('orders_3m.csv')
     o['datetime'] = _pd0.to_datetime(o['datetime'])
@@ -203,13 +237,13 @@ def parse_birth(s):
     return born.where((2026 - born.dt.year - (born.dt.strftime('%m%d') > '1201')).between(14, 100))
 
 def clean_bonus(s):
-    b = pd.to_numeric(s.str.replace(" ", ""), errors="coerce")
+    b = pd.to_numeric(s.astype(str).str.replace(" ", ""), errors="coerce")
     return b.mask((b < 0) | (b > 10_000))
 
 def clean_clients(raw):
     ...
 
-raw = pd.read_csv("clients_raw.csv")
+raw = pd.read_csv("clients_raw.csv", dtype={"phone": str})
 clients = clean_clients(raw)
 log = {}
 log
@@ -227,21 +261,23 @@ for col in ['name', 'gender', 'birth_date', 'city', 'phone', 'signup_date', 'bon
     a, w = g[col], want[col]
     same = (a.isna() == w.isna()) & ((a == w) | w.isna())
     assert same.all(), f'Столбец {col} не совпадает, например у {g.index[~same][0]}: {a[~same].iloc[0]!r}, а нужно {w[~same].iloc[0]!r}.'
-r = _pd.read_csv('clients_raw.csv')
+r = _pd.read_csv('clients_raw.csv', dtype={'phone': str})
 wl = {'выгрузка': len(r), 'без полных дублей': len(r.drop_duplicates()), 'анкет': len(want)}
 got = {k: int(v) for k, v in dict(need('log')).items()}
 assert got == wl, f'log = {got}, а нужно {wl}.'
 _fn = need('clean_clients')
-_raw = _pd.read_csv('clients_raw.csv').iloc[:6].copy()
+_raw = _pd.read_csv('clients_raw.csv', dtype={'phone': str}).iloc[:6].copy()
 _raw['client_id'] = ['BOUND'+str(i) for i in range(6)]
 _raw['birth_date'] = ['2012-12-01', '1926-05-01', '1925-12-01', '2012-12-02', '1927-12-01', '1925-12-02']
 _raw['gender'] = ['море', 'желаю пропустить', 'муж', 'жен', 'М', 'Ж']
 _raw['phone'] = ['+7 912 345-67-89 доб.12', '9123456789', '29123456789', '89123456789', None, '12']
+_raw['bonus'] = _pd.array([0, 100.5, 10_000, -50, 20_000, None], dtype='Float64')
 _out = _fn(_raw.copy()).set_index('client_id').reindex(_raw['client_id'])
 assert _out.index.is_unique and len(_out) == 6, 'Очистка должна сохранять по одной анкете на карту.'
 assert _out['phone'].isna().tolist() == [True, False, True, False, True, True], 'Телефон с добавочным/неверным префиксом нельзя обрезать до похожего номера.'
 assert _out['gender'].isna().tolist() == [True, True, False, False, False, False], 'Пол: только значения из словаря, а не первая буква произвольного слова.'
 assert _out['birth_date'].notna().tolist() == [True, True, False, False, True, True], 'На 01.12.2026 сохраняем 14–100 полных лет включительно.'
+assert _out['bonus'].dropna().to_dict() == {'BOUND0': 0, 'BOUND1': 100.5, 'BOUND2': 10_000}, 'Числовые бонусы от 0 до 10 000 сохраняются, остальные становятся пропусками.'
 
 ```
 
@@ -277,7 +313,7 @@ def parse_birth(s):
     return born.where((2026 - born.dt.year - (born.dt.strftime('%m%d') > '1201')).between(14, 100))
 
 def clean_bonus(s):
-    b = pd.to_numeric(s.str.replace(" ", ""), errors="coerce")
+    b = pd.to_numeric(s.astype(str).str.replace(" ", ""), errors="coerce")
     return b.mask((b < 0) | (b > 10_000))
 
 def clean_clients(raw):
@@ -295,14 +331,14 @@ def clean_clients(raw):
               .drop_duplicates(subset=["client_id"], keep="last")
               .reset_index(drop=True))
 
-raw = pd.read_csv("clients_raw.csv")
+raw = pd.read_csv("clients_raw.csv", dtype={"phone": str})
 clients = clean_clients(raw)
 log = {"выгрузка": len(raw), "без полных дублей": len(raw.drop_duplicates()), "анкет": len(clients)}
 log
 ```
 
 ### explain
-Журнал показывает путь данных: 307 строк в выгрузке → 299 после удаления полных копий → 293 анкеты, когда у каждого гостя осталась одна самая свежая версия. Такие три числа стоит класть в отчёт: заказчик сразу видит, что 14 строк убраны не случайно и по какой причине. Если в следующем месяце числа резко изменятся (например, полных дублей станет сотня), это сигнал проверить саму выгрузку.
+Журнал показывает остатки: 307 строк → 299 без полных копий → 293 карты. Разности дают причины потерь: 307 − 299 = 8 полных копий, 299 − 293 = 6 прежних версий. Сопоставьте итог с числом уникальных карт после нормализации ключа.
 
 ## task: quality | Шаг 2. Качество после очистки | base
 
@@ -324,12 +360,12 @@ def _ref_clean(raw):
                  .replace({'екб': 'екатеринбург'}).str.capitalize())
     d['phone'] = d['phone'].str.replace(r'\D', '', regex=True).where(d['phone'].str.replace(r'\D', '', regex=True).str.fullmatch(r'[78]?\d{10}')).str[-10:]
     d['signup_date'] = _pd0.to_datetime(d['signup_date'])
-    n = _pd0.to_numeric(d['bonus'].str.replace(' ', ''), errors='coerce')
+    n = _pd0.to_numeric(d['bonus'].astype(str).str.replace(' ', ''), errors='coerce')
     d['bonus'] = n.mask((n < 0) | (n > 10_000))
     d['source'] = d['source'].str.strip().str.lower().replace(syn)
     return d.sort_values('signup_date').drop_duplicates('client_id', keep='last').reset_index(drop=True)
 def _ref_clients():
-    return _ref_clean(_pd0.read_csv('clients_raw.csv'))
+    return _ref_clean(_pd0.read_csv('clients_raw.csv', dtype={'phone': str}))
 def _ref_orders():
     o = _pd0.read_csv('orders_3m.csv')
     o['datetime'] = _pd0.to_datetime(o['datetime'])
@@ -414,12 +450,12 @@ def _ref_clean(raw):
                  .replace({'екб': 'екатеринбург'}).str.capitalize())
     d['phone'] = d['phone'].str.replace(r'\D', '', regex=True).where(d['phone'].str.replace(r'\D', '', regex=True).str.fullmatch(r'[78]?\d{10}')).str[-10:]
     d['signup_date'] = _pd0.to_datetime(d['signup_date'])
-    n = _pd0.to_numeric(d['bonus'].str.replace(' ', ''), errors='coerce')
+    n = _pd0.to_numeric(d['bonus'].astype(str).str.replace(' ', ''), errors='coerce')
     d['bonus'] = n.mask((n < 0) | (n > 10_000))
     d['source'] = d['source'].str.strip().str.lower().replace(syn)
     return d.sort_values('signup_date').drop_duplicates('client_id', keep='last').reset_index(drop=True)
 def _ref_clients():
-    return _ref_clean(_pd0.read_csv('clients_raw.csv'))
+    return _ref_clean(_pd0.read_csv('clients_raw.csv', dtype={'phone': str}))
 def _ref_orders():
     o = _pd0.read_csv('orders_3m.csv')
     o['datetime'] = _pd0.to_datetime(o['datetime'])
@@ -499,6 +535,8 @@ age_counts
 - `active_pct` — долю гостей хотя бы с одним заказом, %, 1 знак;
 - `n_orphans` — сколько разных номеров карт есть в заказах, но нет в анкетах (проверка между таблицами). Ноль — тоже возможный ответ: значит, проверка ничего не нашла.
 
+В блокноте рядом с `guests` покажите сверку всех заказов. В исходной кассе по каждой из трёх групп посчитайте число заказов и сумму `amount`: номер найден в анкетах, номер есть только в кассе, номера нет. Суммы групп должны сойтись с итогом кассы, а группа с анкетой — с итогом `guests`.
+
 ### setup
 ```python
 import pandas as _pd0
@@ -515,12 +553,12 @@ def _ref_clean(raw):
                  .replace({'екб': 'екатеринбург'}).str.capitalize())
     d['phone'] = d['phone'].str.replace(r'\D', '', regex=True).where(d['phone'].str.replace(r'\D', '', regex=True).str.fullmatch(r'[78]?\d{10}')).str[-10:]
     d['signup_date'] = _pd0.to_datetime(d['signup_date'])
-    n = _pd0.to_numeric(d['bonus'].str.replace(' ', ''), errors='coerce')
+    n = _pd0.to_numeric(d['bonus'].astype(str).str.replace(' ', ''), errors='coerce')
     d['bonus'] = n.mask((n < 0) | (n > 10_000))
     d['source'] = d['source'].str.strip().str.lower().replace(syn)
     return d.sort_values('signup_date').drop_duplicates('client_id', keep='last').reset_index(drop=True)
 def _ref_clients():
-    return _ref_clean(_pd0.read_csv('clients_raw.csv'))
+    return _ref_clean(_pd0.read_csv('clients_raw.csv', dtype={'phone': str}))
 def _ref_orders():
     o = _pd0.read_csv('orders_3m.csv')
     o['datetime'] = _pd0.to_datetime(o['datetime'])
@@ -591,7 +629,7 @@ guests.head()
 ```
 
 ### explain
-`n_orphans = 0` — хороший знак: у каждой карты из заказов есть анкета. Проверку всё равно оставляют в блокноте: в следующей выгрузке «сироты» могут появиться, и она их сразу поймает. Если бы такие номера нашлись, это была бы либо ошибка нормализации (« c1012» не совпал с «C1012»), либо потерянные анкеты. А вот обратное — анкеты без заказов — нормально: осенью к этим картам не привязали заказов.
+Осенью покупали по 260 из 293 карт CRM (88,7 %). С анкетой совпали 1 247 заказов на 427 950 ₽. Неизвестных номеров в кассе нет (`n_orphans = 0`), а без номера — 842 заказа на 282 245 ₽. Вместе это 2 089 заказов на 710 195 ₽. При новой выгрузке неизвестные номера могут появиться: проверьте формат ключа и полноту анкет. У 33 карт CRM в кассе нет покупок с картой.
 
 ## task: sources | Шаг 5. Откуда приходят гости | base
 
@@ -619,12 +657,12 @@ def _ref_clean(raw):
                  .replace({'екб': 'екатеринбург'}).str.capitalize())
     d['phone'] = d['phone'].str.replace(r'\D', '', regex=True).where(d['phone'].str.replace(r'\D', '', regex=True).str.fullmatch(r'[78]?\d{10}')).str[-10:]
     d['signup_date'] = _pd0.to_datetime(d['signup_date'])
-    n = _pd0.to_numeric(d['bonus'].str.replace(' ', ''), errors='coerce')
+    n = _pd0.to_numeric(d['bonus'].astype(str).str.replace(' ', ''), errors='coerce')
     d['bonus'] = n.mask((n < 0) | (n > 10_000))
     d['source'] = d['source'].str.strip().str.lower().replace(syn)
     return d.sort_values('signup_date').drop_duplicates('client_id', keep='last').reset_index(drop=True)
 def _ref_clients():
-    return _ref_clean(_pd0.read_csv('clients_raw.csv'))
+    return _ref_clean(_pd0.read_csv('clients_raw.csv', dtype={'phone': str}))
 def _ref_orders():
     o = _pd0.read_csv('orders_3m.csv')
     o['datetime'] = _pd0.to_datetime(o['datetime'])
@@ -733,12 +771,12 @@ def _ref_clean(raw):
                  .replace({'екб': 'екатеринбург'}).str.capitalize())
     d['phone'] = d['phone'].str.replace(r'\D', '', regex=True).where(d['phone'].str.replace(r'\D', '', regex=True).str.fullmatch(r'[78]?\d{10}')).str[-10:]
     d['signup_date'] = _pd0.to_datetime(d['signup_date'])
-    n = _pd0.to_numeric(d['bonus'].str.replace(' ', ''), errors='coerce')
+    n = _pd0.to_numeric(d['bonus'].astype(str).str.replace(' ', ''), errors='coerce')
     d['bonus'] = n.mask((n < 0) | (n > 10_000))
     d['source'] = d['source'].str.strip().str.lower().replace(syn)
     return d.sort_values('signup_date').drop_duplicates('client_id', keep='last').reset_index(drop=True)
 def _ref_clients():
-    return _ref_clean(_pd0.read_csv('clients_raw.csv'))
+    return _ref_clean(_pd0.read_csv('clients_raw.csv', dtype={'phone': str}))
 def _ref_orders():
     o = _pd0.read_csv('orders_3m.csv')
     o['datetime'] = _pd0.to_datetime(o['datetime'])
@@ -817,7 +855,12 @@ by_age
 
 ## task: home | Шаг 7. Свой город или в гостях | plus
 
-Гость из Перми может заказать кофе и в Казани. Для заказов с картой определите город кофейни (из `shops.csv`) и город гостя (из анкеты). Среди заказов, где известны оба города, посчитайте `home_pct` — долю заказов в городе гостя (%, 1 знак). В `travelers` сохраните число гостей, которые заказывали в двух и более городах.
+Гость из Перми может заказать кофе и в Казани. Сопоставьте город кофейни (из `shops.csv`) и город анкеты. Сохраните:
+
+- `home_comparable` — сколько заказов имеют оба города, `home_matches` — сколько из них совпали;
+- `home_excluded` — сколько из всех заказов в кассе нельзя сравнить, в том числе заказы без карты;
+- `home_pct` — процент совпадений среди сравнимых заказов, 1 знак. Если сравнимых заказов нет, запишите пропуск;
+- `travelers` — число карт, по которым были покупки как минимум в двух известных городах кофеен. Город анкеты для этого показателя не нужен.
 
 ### setup
 ```python
@@ -835,12 +878,12 @@ def _ref_clean(raw):
                  .replace({'екб': 'екатеринбург'}).str.capitalize())
     d['phone'] = d['phone'].str.replace(r'\D', '', regex=True).where(d['phone'].str.replace(r'\D', '', regex=True).str.fullmatch(r'[78]?\d{10}')).str[-10:]
     d['signup_date'] = _pd0.to_datetime(d['signup_date'])
-    n = _pd0.to_numeric(d['bonus'].str.replace(' ', ''), errors='coerce')
+    n = _pd0.to_numeric(d['bonus'].astype(str).str.replace(' ', ''), errors='coerce')
     d['bonus'] = n.mask((n < 0) | (n > 10_000))
     d['source'] = d['source'].str.strip().str.lower().replace(syn)
     return d.sort_values('signup_date').drop_duplicates('client_id', keep='last').reset_index(drop=True)
 def _ref_clients():
-    return _ref_clean(_pd0.read_csv('clients_raw.csv'))
+    return _ref_clean(_pd0.read_csv('clients_raw.csv', dtype={'phone': str}))
 def _ref_orders():
     o = _pd0.read_csv('orders_3m.csv')
     o['datetime'] = _pd0.to_datetime(o['datetime'])
@@ -880,7 +923,16 @@ s = _pd.read_csv('shops.csv')[['shop_id', 'city']].rename(columns={'city': 'shop
 c = _ref_clients()[['client_id', 'city']].rename(columns={'city': 'home_city'})
 t = o.dropna(subset=['client_id']).merge(s, on='shop_id', how='left').merge(c, on='client_id', how='left')
 k = t.dropna(subset=['shop_city', 'home_city'])
-assert close(need('home_pct'), round((k['shop_city'] == k['home_city']).mean() * 100, 1)), f'home_pct = {need("home_pct")}, а нужно {round((k["shop_city"] == k["home_city"]).mean() * 100, 1)}.'
+matches = (k['shop_city'] == k['home_city']).sum()
+assert need('home_comparable') == len(k), 'В знаменатель home_comparable входят заказы с двумя известными городами.'
+assert need('home_matches') == matches, 'В home_matches нужны заказы, у которых оба города известны и совпадают.'
+assert need('home_excluded') == len(o) - len(k), 'Вычтите число сравнимых заказов из всех заказов кассы, включая заказы без карты.'
+home_pct = need('home_pct')
+if len(k):
+    want_pct = round(matches / len(k) * 100, 1)
+    assert close(home_pct, want_pct), f'home_pct = {home_pct}, а нужно {want_pct}.'
+else:
+    assert _pd.isna(home_pct), 'При нуле сравнимых заказов доля home_pct не определена. Запишите пропуск.'
 n = t.groupby('client_id')['shop_city'].nunique()
 assert need('travelers') == int((n >= 2).sum()), f'travelers = {need("travelers")}, а нужно {int((n >= 2).sum())}.'
 ```
@@ -889,7 +941,7 @@ assert need('travelers') == int((n >= 2).sum()), f'travelers = {need("travelers"
 Два `merge`: заказы + кофейни (город кофейни) и + анкеты (город гостя). Чтобы столбцы `city` не перепутались, переименуйте их: `rename(columns={"city": "shop_city"})`.
 
 ### hint
-Странники: `groupby("client_id")["shop_city"].nunique()` и маска `>= 2`.
+Для `travelers` считайте разные города кофеен до отбора пар с двумя городами: `groupby("client_id")["shop_city"].nunique()` и маска `>= 2`.
 
 ### hint
 ```python
@@ -899,7 +951,10 @@ t = (orders.dropna(subset=["client_id"])
            .merge(shop_city, on="shop_id", how="left")
            .merge(home_city, on="client_id", how="left"))
 known = t.dropna(subset=[..., ...])          # оба города известны
-home_pct = round((known["shop_city"] == known[...]).mean() * 100, 1)
+home_comparable = len(known)
+home_matches = (known["shop_city"] == known[...]).sum()
+home_excluded = len(orders) - home_comparable
+home_pct = round(home_matches / home_comparable * 100, 1) if home_comparable else float("nan")
 travelers = (t.groupby("client_id")["shop_city"].nunique() >= 2).sum()
 ```
 
@@ -913,14 +968,17 @@ t = (orders.dropna(subset=["client_id"])
            .merge(shop_city, on="shop_id", how="left")
            .merge(home_city, on="client_id", how="left"))
 known = t.dropna(subset=["shop_city", "home_city"])
-home_pct = round((known["shop_city"] == known["home_city"]).mean() * 100, 1)
+home_comparable = len(known)
+home_matches = (known["shop_city"] == known["home_city"]).sum()
+home_excluded = len(orders) - home_comparable
+home_pct = round(home_matches / home_comparable * 100, 1) if home_comparable else float("nan")
 cities = t.groupby("client_id")["shop_city"].nunique()
 travelers = (cities >= 2).sum()
-home_pct
+home_matches, home_comparable, home_excluded, home_pct, travelers
 ```
 
 ### explain
-«Свой город» — 85.1 % заказов с известной парой городов (1007 из 1183). Всего в источнике 2089 заказов: у 906 сравнить города нельзя; 1007/2089 ≈ 48.2 % — доля подтверждённых совпадений среди всех заказов, а не оценка неизвестных. «Странников» — 73 из 260 гостей с заказами. Известные пары чаще совпадают, но распространить 85.1 % на заказы с неизвестным городом без допущений нельзя. Интереснее остальные 176 заказов «в гостях». У 117 из них город анкеты — Екатеринбург или Москва. Это 27 карт, по которым 99 заказов привязаны к кофейням Казани. По городу анкеты и кофейни нельзя установить, ездил ли человек в другой город. В учебных данных генератор чаще назначает заказ карте из города кофейни, поэтому совпадение ожидаемо. Перед предложением об открытии EKB-1 сверьте фактическую дату открытия и даты регистрации: отсутствие заказов в выгрузке не означает, что точка ещё не открыта. Использование анкет в маркетинге требует согласованного назначения выгрузки. Ещё одна деталь: среди 73 странников 14 гостей без города в анкете. В `home_pct` их заказы не вошли — сравнивать не с чем, а в `travelers` вошли: там город анкеты не нужен. Когда два показателя считаются по разным подмножествам, это стоит подписать в отчёте.
+Города совпали у 1 007 из 1 183 сравнимых заказов, то есть у 85,1 %. Для 906 из 2 089 заказов сравнение невозможно. Без сравнимых заказов доля не определена. По заказам 73 из 260 карт видны покупки в нескольких городах. У 14 из этих 73 карт город анкеты неизвестен, но для `travelers` достаточно городов кофеен. По этим полям нельзя установить, ездил ли человек сам в другой город. В учебной выборке генератор чаще назначает заказ карте из города кофейни, поэтому высокая доля совпадений ожидаема.
 
 ## task: report | Шаг 8. Отчёт одной функцией | star
 
@@ -931,7 +989,7 @@ home_pct
 - `"median_age"` — медианный возраст на 1 декабря 2026;
 - `"avg_revenue_active"` — средняя выручка активного гостя (1 знак).
 
-Функция должна работать на любом периоде заказов — например, только на ноябре — и использовать именно переданную `raw`, без чтения исходного файла внутри. Новая анкета без заказов увеличит `clients` и знаменатель `active_pct`, сохранив выручку активных. Перестановка дат рождения между ID должна менять возрастные показатели соответствующих карт, даже когда общая медиана остаётся прежней.
+Функция должна работать на любом периоде заказов — например, только на ноябре — и использовать переданную `raw`. Новая анкета без заказов увеличит `clients` и знаменатель `active_pct`, сохранив выручку активных. Привязку возраста к карте проверьте в таблице шага 3: при обмене двумя разными датами рождения изменятся значения у этих карт, а медиана по всем картам останется прежней.
 
 ### setup
 ```python
@@ -949,12 +1007,12 @@ def _ref_clean(raw):
                  .replace({'екб': 'екатеринбург'}).str.capitalize())
     d['phone'] = d['phone'].str.replace(r'\D', '', regex=True).where(d['phone'].str.replace(r'\D', '', regex=True).str.fullmatch(r'[78]?\d{10}')).str[-10:]
     d['signup_date'] = _pd0.to_datetime(d['signup_date'])
-    n = _pd0.to_numeric(d['bonus'].str.replace(' ', ''), errors='coerce')
+    n = _pd0.to_numeric(d['bonus'].astype(str).str.replace(' ', ''), errors='coerce')
     d['bonus'] = n.mask((n < 0) | (n > 10_000))
     d['source'] = d['source'].str.strip().str.lower().replace(syn)
     return d.sort_values('signup_date').drop_duplicates('client_id', keep='last').reset_index(drop=True)
 def _ref_clients():
-    return _ref_clean(_pd0.read_csv('clients_raw.csv'))
+    return _ref_clean(_pd0.read_csv('clients_raw.csv', dtype={'phone': str}))
 def _ref_orders():
     o = _pd0.read_csv('orders_3m.csv')
     o['datetime'] = _pd0.to_datetime(o['datetime'])
@@ -1004,7 +1062,7 @@ def parse_birth(s):
     return born.where((2026 - born.dt.year - (born.dt.strftime('%m%d') > '1201')).between(14, 100))
 
 def clean_bonus(s):
-    b = pd.to_numeric(s.str.replace(" ", ""), errors="coerce")
+    b = pd.to_numeric(s.astype(str).str.replace(" ", ""), errors="coerce")
     return b.mask((b < 0) | (b > 10_000))
 
 def clean_clients(raw):
@@ -1025,7 +1083,7 @@ def clean_clients(raw):
 def report(raw, orders):
     ...
 
-raw = pd.read_csv("clients_raw.csv")
+raw = pd.read_csv("clients_raw.csv", dtype={"phone": str})
 orders = pd.read_csv("orders_3m.csv", parse_dates=["datetime"])
 report(raw, orders)
 ```
@@ -1033,7 +1091,7 @@ report(raw, orders)
 ### check
 ```python
 import pandas as _pd
-raw = _pd.read_csv('clients_raw.csv')
+raw = _pd.read_csv('clients_raw.csv', dtype={'phone': str})
 o = _ref_orders()
 f = need('report')
 _extra = raw.iloc[[0]].copy()
@@ -1041,7 +1099,14 @@ _extra['client_id'] = 'C-NEW-ACCEPTANCE'
 _extra['birth_date'] = '1980-04-03'
 _extra['signup_date'] = '2026-11-30'
 _new = _pd.concat([raw, _extra, _extra], ignore_index=True)
-for _raw, part, name in ((raw, o, 'вся осень'), (raw, o[o['datetime'].dt.month == 11], 'только ноябрь'), (_new, o, 'новая CRM с гостем без заказов'), (raw, o.iloc[:0], 'период без заказов')):
+_numeric = raw.assign(bonus=100.5)
+for _raw, part, name in (
+    (raw, o, 'вся осень'),
+    (raw, o[o['datetime'].dt.month == 11], 'только ноябрь'),
+    (_new, o, 'новая CRM с гостем без заказов'),
+    (raw, o.iloc[:0], 'период без заказов'),
+    (_numeric, o, 'CRM с числовыми бонусами'),
+):
     g = _ref_guests(c=_ref_clean(_raw), o=part)
     act = g[g['orders'] > 0]
     want = {'clients': len(g), 'active_pct': round((g['orders'] > 0).mean() * 100, 1),
@@ -1089,7 +1154,7 @@ def parse_birth(s):
     return born.where((2026 - born.dt.year - (born.dt.strftime('%m%d') > '1201')).between(14, 100))
 
 def clean_bonus(s):
-    b = pd.to_numeric(s.str.replace(" ", ""), errors="coerce")
+    b = pd.to_numeric(s.astype(str).str.replace(" ", ""), errors="coerce")
     return b.mask((b < 0) | (b > 10_000))
 
 def clean_clients(raw):
@@ -1121,7 +1186,7 @@ def report(raw, orders):
         "avg_revenue_active": round(active["revenue"].mean(), 1),
     }
 
-raw = pd.read_csv("clients_raw.csv")
+raw = pd.read_csv("clients_raw.csv", dtype={"phone": str})
 orders = pd.read_csv("orders_3m.csv", parse_dates=["datetime"])
 report(raw, orders)
 ```

@@ -455,14 +455,36 @@
     P.onChange(render);
   }
 
-  function initAutumnProject() {
+  function initProjectReview() {
     var review = $('#project-review');
     if (!review) return;
-    $$('[data-autumn-check]', review).forEach(function (field) {
-      field.onchange = function () { D.setAutumnCheck(field.dataset.autumnCheck, field.checked); };
+    var fields = $$('[data-project-check]', review);
+    var autumn = !fields.length;
+    if (autumn) fields = $$('[data-autumn-check]', review);
+    var checks = fields.map(function (field) { return field.dataset.projectCheck; })
+      .filter(function (id) { return id && id !== 'prepared' && id !== 'review'; });
+    function checked(id) {
+      var state = P.state.projects[LESSON.lesson + '/' + id];
+      return !!(state && state.checked);
+    }
+    function render() {
+      if (autumn) return D.markAutumnProject(review);
+      fields.forEach(function (field) { field.checked = checked(field.dataset.projectCheck); });
+      var done = checks.filter(checked).length;
+      $('[data-project-status="selfcheck"]', review).textContent = done === checks.length ?
+        'Самопроверка выполнена.' : 'Самопроверка · ' + done + ' из ' + checks.length + '.';
+      $('[data-project-status="review"]', review).textContent = checked('review') ?
+        'Отмечено подтверждение коллеги.' : 'Нет данных о ревью.';
+    }
+    fields.forEach(function (field) {
+      field.onchange = function () {
+        if (autumn) return D.setAutumnCheck(field.dataset.autumnCheck, field.checked);
+        P.state.projects[LESSON.lesson + '/' + field.dataset.projectCheck] = { checked: field.checked, t: u.now() };
+        P.save();
+      };
     });
-    D.markAutumnProject(review);
-    P.onChange(function () { D.markAutumnProject(review); });
+    render();
+    P.onChange(render);
   }
 
   // ---------- «Проверьте себя»: вопрос на понимание, у каждого варианта своё объяснение ----------
@@ -1080,27 +1102,34 @@
   var Pages = null;
   function initPaged() {
     if (LESSON.mode !== 'lesson') return;
-    var main = $('#main'), theory = $('.theory', main), practice = $('#practice'), side = $('#sidebar');
-    if (!main || !theory || !side) return;
+    var main = $('#main'), practice = $('#practice'), side = $('#sidebar');
+    if (!main || !$('.theory', main) || !side) return;
     var pages = [], byId = {}, firstTask = null, cur = null;
     function add(id, title, kind, extra) { var pg = { id: id, title: title, kind: kind, extra: extra || {} }; pages.push(pg); byId[id] = pg; return pg; }
     function clean(t) { return (t || '').replace(/[¶#]\s*$/, '').trim(); }
-    // теория: страница = раздел h2; то, что до первого h2, — в первый раздел
-    var pg = null, pre = [];
-    Array.prototype.slice.call(theory.children).forEach(function (n) {
-      if (n.tagName === 'H2') { pg = add(n.id || ('sec' + pages.length), clean(n.textContent), 'theory'); if (!n.id) n.id = pg.id; pre.forEach(function (x) { x.dataset.pg = pg.id; }); pre = []; }
-      if (pg) n.dataset.pg = pg.id; else pre.push(n);
+    // Собираем страницы в том же порядке, в котором разделы стоят в полной версии урока.
+    Array.prototype.forEach.call(main.children, function (section) {
+      if (section.classList.contains('theory')) {
+        var pg = null, pre = [];
+        Array.prototype.forEach.call(section.children, function (n) {
+          if (n.tagName === 'H2') {
+            pg = add(n.id || ('sec' + pages.length), clean(n.textContent), 'theory');
+            if (!n.id) n.id = pg.id;
+            pre.forEach(function (x) { x.dataset.pg = pg.id; });
+            pre = [];
+          }
+          if (pg) n.dataset.pg = pg.id; else pre.push(n);
+        });
+        if (pre.length) { pg = add('theory', 'Теория', 'theory'); pre.forEach(function (x) { x.dataset.pg = pg.id; }); }
+      } else if (section === practice) {
+        practice.dataset.pg = '@practice';
+        $$('.task', practice).forEach(function (t, i) {
+          var title = $('.task-title', t), lvl = t.dataset.level;
+          var p = add(t.id, clean(title ? title.textContent : 'Задача ' + (i + 1)), 'task', { task: t.dataset.task, level: lvl, n: i + 1 });
+          t.dataset.pg = p.id; if (!firstTask) firstTask = p.id;
+        });
+      }
     });
-    if (pre.length) { pg = add('theory', 'Теория', 'theory'); pre.forEach(function (x) { x.dataset.pg = pg.id; }); }
-    // практика: страница = задача; заголовок и легенда — над каждой задачей
-    if (practice) {
-      practice.dataset.pg = '@practice';
-      $$('.task', practice).forEach(function (t, i) {
-        var title = $('.task-title', t), lvl = t.dataset.level;
-        var p = add(t.id, clean(title ? title.textContent : 'Задача ' + (i + 1)), 'task', { task: t.dataset.task, level: lvl, n: i + 1 });
-        t.dataset.pg = p.id; if (!firstTask) firstTask = p.id;
-      });
-    }
     var recap = $('#recap'), notes = $('#notes');
     if (recap || notes) { var r = add('recap', 'Итоги и заметки', 'recap'); [recap, notes].forEach(function (x) { if (x) x.dataset.pg = r.id; }); }
     if (pages.length < 2) return;
@@ -1289,7 +1318,7 @@
     }
     initTasks(); initPredicts(); initQuizzes(); initNotes(); initFeedback(); updateProgress(); initToc(); renderExam();
     initOrderReport();
-    initAutumnProject();
+    initProjectReview();
     P.onChange(function () { Object.keys(cards).forEach(function (id) { cards[id].render(); }); updateProgress(); if (Pages) Pages.marks(); });
     if (Pages) Pages.marks();
     // после монтирования редакторов высота страницы меняется — довести до якоря
