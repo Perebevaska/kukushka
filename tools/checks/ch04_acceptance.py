@@ -8,6 +8,16 @@ with Chapter('ch04') as chapter:
     chapter.probe('07-readable','title','ax.clear()\nax.bar(m.index[::-1], m.values[::-1])\nax.set_ylabel("минут")\nax.set_title(f"{m.index[0]} — самые медленные: медиана {int(m.iloc[0])} мин")')
     chapter.probe('09-project','clean','ok["delay"] = -ok["delay"]')
     chapter.probe('09-project','scale','ax.clear()\nax.hist(-ok["delay"],bins=16,range=(-40,40))\nax.axvline(0)')
+    factor_labels = '''
+counts = ok.groupby(top_factor)["late"].agg(["sum", "size"])
+for annotation, category in zip(ax.texts, t.index):
+    late, n = counts.loc[category]
+    annotation.set_text(f"{annotation.get_text()} % ({late} / {n})")
+'''
+    chapter.probe('09-project', 'factors', factor_labels, expected=True)
+    chapter.probe('09-project', 'factors', factor_labels.replace('{late}', '{late + 1}'))
+    chapter.probe('09-project', 'factors', factor_labels.replace('{n}', '{n + 1}'))
+    chapter.probe('09-project', 'factors', factor_labels.replace('{late} / {n}', '{2 * late} / {2 * n}'))
     chapter.probe('09-project','report', expected=True)
     def branch_with_late_cars():
         deliveries = pd.read_csv('deliveries.csv')
@@ -63,6 +73,16 @@ with Chapter('ch04') as chapter:
     chapter.probe('06-correlation','scatter','ax.clear()\nfor part in (ok.iloc[::2],ok.iloc[1::2]):\n    ax.scatter(part.distance_km,part.actual_min,s=8,alpha=.4)\nax.set_xlabel("км")\nax.set_ylabel("мин")',expected=True)
 
     chapter.probe('07-readable','percent-axis',expected=True)
+    source = chapter.tasks['07-readable', 'percent-axis']['solution']
+    exact_bars = source.replace('s = shares.sort_values()',
+                                's = (df["channel"].value_counts(normalize=True) * 100).sort_values()')
+    assert exact_bars != source
+    chapter.probe('07-readable', 'percent-axis', code=exact_bars, expected=True)
+    chapter.probe('07-readable', 'percent-axis', code=exact_bars.replace('s.index, s.values', 's.index[::-1], s.values'))
+    chapter.probe('07-readable', 'percent-axis', 'shares = df["channel"].value_counts(normalize=True) * 100')
+    chapter.probe('07-readable', 'percent-axis',
+                  'exact = df["channel"].value_counts(normalize=True) * 100\n'
+                  'ax.patches[0].set_width((s.iloc[0] + exact.loc[s.index[0]]) / 2)')
     chapter.probe('07-readable','percent-axis','ax.clear()\ns=shares.sort_values(ascending=False)\nax.barh(s.index,s.values)\nax.invert_yaxis()\nax.set_xlim(0,100)\nax.set_xlabel("доля заказов, %")',expected=True)
     chapter.probe('07-readable','percent-axis','ax.clear()\norder=[shares.idxmax()]+list(shares.drop(shares.idxmax()).sort_values().index)\ns=shares.reindex(order)\nax.barh(s.index,s.values)\nax.invert_yaxis()\nax.set_xlim(0,100)\nax.set_xlabel("доля заказов, %")',expected=True)
     chapter.probe('07-readable','percent-axis','for patch in ax.patches:\n    patch.set_width(patch.get_width()/100)')

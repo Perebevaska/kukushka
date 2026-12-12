@@ -118,7 +118,17 @@ print(pd.Series([1, 2, 3, 4]).rolling(3).mean().tolist())
 :::
 
 ::: sql
-`AVG(revenue) OVER (ORDER BY day ROWS BETWEEN 6 PRECEDING AND CURRENT ROW)` — скользящее среднее за 7 дней в SQL. Рамки окна `ROWS` и `RANGE` подробно — в уроке «Рамки окна SQL: накопительные итоги и скользящие средние» главы 2 (углубление).
+Подготовьте `daily` с одной строкой на календарный день. Если строки за день нет, проверьте полноту выгрузки. При подтверждённом отсутствии заказов выручка за день равна нулю.
+
+```sql
+SELECT day,
+       CASE WHEN COUNT(revenue) OVER w = 7 THEN AVG(revenue) OVER w END AS smooth
+FROM daily
+WINDOW w AS (ORDER BY day ROWS BETWEEN 6 PRECEDING AND CURRENT ROW)
+ORDER BY day
+```
+
+`COUNT(revenue)` требует семи заполненных значений, как `rolling(7).mean()`. Для восьми дней с выручкой от 1 до 8 первые шесть результатов пусты, следующие два — 4 и 5. Рамки `ROWS` и `RANGE` разобраны в углублении главы 2 «Рамки окна SQL».
 :::
 
 ### Разберём вместе: скользящее среднее руками
@@ -429,18 +439,13 @@ daily = df.set_index("datetime").resample("D")["amount"].sum()
 from matplotlib.colors import to_hex as _hex
 ax = ax_of()
 assert len(ax.lines) == 2, f'Линий {len(ax.lines)}, а нужно 2.'
-labels = [t.get_text() for t in ax.get_legend().get_texts()] if ax.get_legend() else []
-assert sorted(labels) == sorted(['по дням', '7 дней']), f'Легенда: {labels}.'
-gray = [l for l in ax.lines if _hex(l.get_color()) == _hex('lightgray')]
-assert gray and gray[0].get_label() == 'по дням', 'Дневная линия — светло-серая (color="lightgray").'
 # include-check: ch04_time_lines.py
 import pandas as _pd
 _orders = _pd.read_csv('orders_3m.csv', parse_dates=['datetime'])
 _daily = _orders.set_index('datetime').resample('D')['amount'].sum()
-_check_time_line(gray[0], _daily)
-other = next(line for line in ax.lines if line is not gray[0])
-assert other.get_label() == '7 дней', 'Подпишите сглаженную линию «7 дней».'
-_check_time_line(other, _daily.rolling(7).mean())
+want = _pd.DataFrame({'по дням': _daily, '7 дней': _daily.rolling(7).mean()})
+lines = _check_named_time_lines(ax, want, omit_nan_for=('7 дней',))
+assert _hex(lines['по дням'].get_color()) == _hex('lightgray'), 'Дневная линия — светло-серая (color="lightgray").'
 ```
 
 ### hint
@@ -602,14 +607,25 @@ day = ok.set_index("created").resample("D")["late"].agg(["size", "mean"])
 
 ### check
 ```python
+import pandas as _pd
+import numpy as _np
+from matplotlib.dates import date2num as _date2num
+# include-check: ch04_time_lines.py
+raw = _pd.read_csv('deliveries.csv', parse_dates=['created'])
+ok = raw[raw['actual_min'].between(1, 299)].copy()
+ok['late'] = ok['actual_min'] > ok['promised_min']
+want = ok.set_index('created').resample('D')['late'].agg(['size', 'mean'])
 assert len(figs) == 1 and len(figs[0].axes) == 2, 'Нужна вторая ось: ax2 = ax.twinx().'
 a, b = figs[0].axes
-assert len(a.patches) == 91, f'На основной оси должно быть 91 столбец (дни), сейчас {len(a.patches)}.'
+assert a.get_shared_x_axes().joined(a, b) and _np.allclose(a.get_position().bounds, b.get_position().bounds), 'Разместите столбцы и линию на одном графике с общей осью дат: ax2 = ax.twinx().'
+assert len(a.patches) == len(want), f'На основной оси должно быть {len(want)} столбцов, по одному на день.'
+bars = sorted((p.get_x() + p.get_width() / 2, p.get_height(), p.get_y()) for p in a.patches)
+x, y, bottoms = _np.array(bars).T
+assert _np.allclose(x, _date2num(want.index), rtol=0, atol=1e-6), 'Поставьте каждый столбец на дату, которую он описывает.'
+assert _np.allclose(y, want['size']) and _np.allclose(bottoms, 0), 'Высота от нуля — число доставок в каждый день.'
 assert a.get_ylabel() == 'доставок' and b.get_ylabel() == 'опозданий, %', f'Подписи осей: {a.get_ylabel()!r}, {b.get_ylabel()!r}.'
 assert b.lines, 'На второй оси нужна линия.'
-import math
-ys = list(b.lines[0].get_ydata())
-assert sum(1 for v in ys if isinstance(v, float) and math.isnan(v)) == 6 and max(v for v in ys if not math.isnan(v)) > 1, 'Линия — rolling(7).mean() доли опозданий × 100.'
+_check_time_line(b.lines[0], want['mean'].rolling(7).mean() * 100, allow_omitted_nan=True)
 ```
 
 ### hint
@@ -641,7 +657,7 @@ ax2.set_ylabel("опозданий, %")
 
 ## task: index100 | Рост городов: индекс | star
 
-Чтобы сравнить рост городов с разной выручкой, переведите недельную выручку каждого города в **индекс**: первая полная неделя = 100. Используйте только полные недели (без первой и последней). Сохраните таблицу индексов в `idx` (строки — недели, столбцы — города, первые три буквы `shop_id`), нарисуйте её линиями и сохраните в `leader` город с наибольшим индексом в последней полной неделе.
+Чтобы сравнить рост городов с разной выручкой, переведите недельную выручку каждого города в **индекс**: первая полная неделя = 100. Используйте только полные недели (без первой и последней). Сохраните в `idx` недели с датой воскресенья или с периодом `W` в индексе, города (первые три буквы `shop_id`) в столбцах. Нарисуйте линии с легендой по городам. В `leader` сохраните город с наибольшим индексом в последней полной неделе.
 
 ### starter
 ```python
@@ -655,18 +671,21 @@ df["city"] = df["shop_id"].str[:3]
 
 ### check
 ```python
+# include-check: ch04_time_lines.py
 import pandas as _pd
+import numpy as _np
 df = _pd.read_csv('orders_3m.csv', parse_dates=['datetime'])
 df['city'] = df['shop_id'].str[:3]
 pv = df.pivot_table(index=_pd.Grouper(key='datetime', freq='W'), columns='city', values='amount', aggfunc='sum').iloc[1:-1]
 want = pv / pv.iloc[0] * 100
-got = need('idx', _pd.DataFrame)
-assert got.shape == want.shape, f'Размер idx {got.shape}, а нужно {want.shape}: только полные недели.'
-assert all(close(v, 100) for v in got.iloc[0]), 'Первая строка индекса — 100 у всех городов.'
-assert all(close(a, b, 1e-6) for a, b in zip(got.values.ravel(), want[got.columns].values.ravel())), 'Значения индекса не совпадают.'
+got = need('idx', _pd.DataFrame).copy()
+if isinstance(got.index, _pd.PeriodIndex):
+    got.index = got.index.to_timestamp(how='end').normalize()
+assert got.shape == want.shape and set(got.columns) == set(want.columns), 'В idx нужна строка на полную неделю и столбец на город.'
+assert set(got.index) == set(want.index), 'Проверьте даты полных недель в idx. Индекс обозначает конец недели, воскресенье.'
+assert _np.allclose(got.loc[want.index, want.columns], want, rtol=0, atol=1e-6), 'Сверьте индекс каждого города по каждой дате. В первую полную неделю он равен 100.'
 assert need('leader') == want.iloc[-1].idxmax(), f'leader = {need("leader")!r}.'
-ax = ax_of()
-assert len([l for l in ax.lines if not l.get_label().startswith('_')]) == want.shape[1], 'Нарисуйте линию для каждого города (idx.plot(ax=ax)).'
+_check_named_time_lines(ax_of(), want)
 ```
 
 ### hint

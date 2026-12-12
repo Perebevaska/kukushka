@@ -51,6 +51,9 @@ server.listen(0,'127.0.0.1',async () => {
     };
     for(const mode of [true,false]){
       await toggle(mode);
+      if(chapter==='ch04' && !process.env.SAVE_PROFILE){
+        await page.waitForFunction(n=>document.querySelector('[data-chp="ch04"]').textContent===n,mode?'12':'14');
+      }
       await shot(mode?'core':'full');
     }
     await open(rows[0].lesson);
@@ -80,6 +83,9 @@ server.listen(0,'127.0.0.1',async () => {
     if(process.env.SAVE_PROFILE){
       fs.writeFileSync(process.env.SAVE_PROFILE,JSON.stringify(restored));
       return;
+    }
+    if(chapter==='ch04'){
+      await require('./ch04/routes.cjs')({page,rows,open,go,profile,toggle,shot});
     }
     if(chapter==='ch03'){
       await go(projectKey+'.html#project-review');

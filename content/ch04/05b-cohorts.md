@@ -7,6 +7,7 @@ recap:
   - "Первый заказ гостя на каждой строке: `o.groupby(\"guest_id\")[\"date\"].transform(\"min\")`; когорта — `.dt.to_period(\"M\")`."
   - "Месяц жизни: `(год заказа − год первого) × 12 + (месяц заказа − месяц первого)`. Не делите дни на 30 — это другое определение."
   - "Матрица гостей: `pivot_table(index=\"cohort\", columns=\"age\", values=\"guest_id\", aggfunc=\"nunique\")`; удержание — `active.div(active[0], axis=0)`."
+  - "Календарный месяц ячейки — месяц когорты плюс `age`. Если этот месяц наблюдали и никто из когорты не заказал, удержание равно 0 %. Будущий месяц остаётся пустым."
   - "Тепловая карта удержания — `ax.imshow` без столбца 0 (он всегда 100 %) и с подписями когорт."
   - "Читать матрицу: столбец — когорты одного возраста (кого лучше удерживаем), строка — жизнь одной когорты, диагональ — один календарный месяц (событие для всех)."
 ---
@@ -165,6 +166,11 @@ o["cohort"] = o["first"].dt.to_period("M")
 o["age"] = (o["date"].dt.year - o["first"].dt.year) * 12 + (o["date"].dt.month - o["first"].dt.month)
 
 active = o.pivot_table(index="cohort", columns="age", values="guest_id", aggfunc="nunique")
+last_month = pd.Period("2026-06", freq="M")  # последний полностью наблюдавшийся месяц
+months = pd.period_range(active.index.min(), last_month, freq="M")
+active = active.reindex(columns=pd.RangeIndex(len(months), name="age"))
+observed = pd.DataFrame({age: active.index + age <= last_month for age in active.columns}, index=active.index)
+active = active.fillna(0).where(observed)
 ret = (active.div(active[0], axis=0) * 100).round(1)
 print(active)
 ret
@@ -173,12 +179,13 @@ ret
 Что здесь происходит:
 
 - `active` — **гости**: строка — когорта, столбец — месяц жизни, в ячейке — сколько гостей этой когорты делали хотя бы один предзаказ в этом месяце жизни;
+- `observed` отмечает ячейки, чей календарный месяц входит в выгрузку. `fillna(0).where(observed)` ставит ноль в прошедшем без заказов месяце и оставляет `NaN` в будущем;
 - `active[0]` — первый столбец, размеры когорт; `div(..., axis=0)` делит **каждую строку** на своё число (`axis=0` — выравнивание по строкам). Без `axis=0` pandas попытался бы делить по столбцам и выдал бы почти сплошные `NaN`;
 - `ret` — **удержание в процентах**; столбец 0 всегда 100.
 
 Как читать результат:
 
-- **Треугольник.** Январская когорта прожила у нас 6 месяцев (0–5), июньская — только месяц 0. Выгрузка полна по 30 июня. Пустые ячейки справа внизу относятся к июлю и позже. Если бы в уже завершённом месяце не было ни одного возврата, удержание было бы 0 %. На другом периоде сверьте пустые клетки с календарём, прежде чем заполнять их нулями.
+- **Треугольник.** Январская когорта прожила у нас 6 месяцев (0–5), июньская — только месяц 0. Если в январской когорте никто не закажет в апреле, в ячейке «январь, месяц 3» будет 0 %. Ячейка «июнь, месяц 1» относится к июлю, за пределами выгрузки, и остаётся пустой.
 - **Строка** — жизнь одной когорты: январская 100 → 56.4 → 42.1 → 30.6 → 26.7 → 20.0 %. В месяце 1 заказали 56.4 % исходной когорты. Гость, пропустивший месяц, может заказать в следующем.
 - **Столбец** — когорты одного возраста: удержание месяца 1 у всех, кроме марта, — 56–61 %, у мартовской — **37.4 %**.
 
@@ -488,7 +495,9 @@ active
 
 ## task: retention | Удержание в процентах | base
 
-По таблице `active` (уже посчитана) постройте `ret` — удержание в процентах (каждая строка делится на размер своей когорты), с одним знаком. Сохраните `m1_march` — удержание мартовской когорты в месяце 1, и `best_m1` — когорту с наибольшим удержанием месяца 1. Подойдёт и то, что вернёт `idxmax()`, — значение вида `Period('2026-02', 'M')`, то есть «месяц» в pandas, — и строка вида `"2026-02"` (её даёт `str(...)`).
+По готовой таблице `active` постройте `ret` — удержание в процентах с одним знаком после запятой. Для каждой строки знаменатель — размер её когорты в столбце 0. Сохраните подписи когорт и месяцев жизни. Ноль гостей в наблюдавшемся календарном месяце даёт 0 %, а месяцы за пределами выгрузки остаются пустыми (`NaN`). В `active` это уже учтено.
+
+Сохраните `m1_march` — удержание мартовской когорты в месяце 1, и `best_m1` — когорту с наибольшим удержанием месяца 1. Для `best_m1` подходят месяц `Period`, который вернёт `idxmax()`, и строка вида `"2026-02"`.
 
 ### setup
 ```python
@@ -498,6 +507,11 @@ _f0 = _r0.groupby('guest_id')['date'].transform('min')
 _r0['cohort'] = _f0.dt.to_period('M')
 _r0['age'] = (_r0['date'].dt.year - _f0.dt.year) * 12 + (_r0['date'].dt.month - _f0.dt.month)
 active = _r0.pivot_table(index='cohort', columns='age', values='guest_id', aggfunc='nunique')
+_last0 = _pd0.Period('2026-06', freq='M')
+_ages0 = _pd0.RangeIndex(len(_pd0.period_range(active.index.min(), _last0, freq='M')), name='age')
+active = active.reindex(columns=_ages0)
+_observed0 = _pd0.DataFrame({age: active.index + age <= _last0 for age in _ages0}, index=active.index)
+active = active.fillna(0).where(_observed0)
 ```
 
 ### starter
@@ -510,23 +524,44 @@ active
 ### check
 ```python
 import pandas as _pd
-a = active
-w = (a.div(a[0], axis=0) * 100).round(1)
-r = need('ret', _pd.DataFrame)
-assert r.shape == w.shape, f'Размер ret {r.shape}, а нужно {w.shape}.'
-x, y = r.fillna(-1).values, w.fillna(-1).values
-if abs(x[0][1] - y[0][1] / 100) < 0.01:
-    raise AssertionError('ret в долях, а нужно в процентах: умножьте на 100.')
-assert all(close(p, q, 0.051) for p, q in zip(x.ravel(), y.ravel())), 'Значения ret не совпадают: active.div(active[0], axis=0) * 100, округление до 1 знака.'
-assert close(need('m1_march'), w.iloc[2][1], 0.051), f'm1_march = {need("m1_march")}.'
-assert str(need('best_m1'))[:7] == str(w[1].idxmax()), f'best_m1 = {need("best_m1")!r}: у какой когорты больше всего в столбце 1?'
+orders = _pd.read_csv('preorders.csv', parse_dates=['date'])
+cohorts = orders.groupby('guest_id')['date'].transform('min').dt.to_period('M')
+order_month = orders['date'].dt.to_period('M')
+counts = orders.groupby([cohorts, order_month])['guest_id'].nunique()
+sizes = orders.groupby(cohorts)['guest_id'].nunique()
+last = _pd.Period('2026-06', freq='M')
+ages = range(len(_pd.period_range(sizes.index.min(), last, freq='M')))
+w = _pd.DataFrame({
+    age: [counts.get((cohort, cohort + age), 0) / size * 100
+          if cohort + age <= last else float('nan') for cohort, size in sizes.items()]
+    for age in ages
+}, index=sizes.index).round(1)
+
+def _months(index):
+    return _pd.to_datetime(index.astype(str), format='ISO8601', errors='coerce').to_period('M')
+
+r = need('ret', _pd.DataFrame).copy()
+r.index = _months(r.index)
+assert r.index.is_unique and set(r.index) == set(w.index), 'В строках ret нужен каждый месяц когорты по одному разу, например 2026-01.'
+assert r.columns.is_unique and set(r.columns) == set(w.columns), 'В столбцах ret сохраните номера месяцев жизни из active, включая 0.'
+r = r.reindex(index=w.index, columns=w.columns)
+assert not (w.isna() & r.notna()).any().any(), 'Месяц за пределами выгрузки должен остаться NaN. Проверьте ячейку «июнь, месяц 1».'
+assert not (w.notna() & r.isna()).any().any(), 'В наблюдавшемся месяце без заказов запишите 0 %. Сверьте пустые ячейки с календарём: когорта + месяц жизни.'
+assert not all(close(v, 1) for v in r[0]), 'ret в долях. Умножьте на 100, чтобы столбец 0 давал 100 %.'
+for age in w.columns:
+    for cohort, expected in w[age].dropna().items():
+        value = r.at[cohort, age]
+        assert close(value, expected, 0.051), f'Когорта {cohort}, месяц жизни {age}: в ret {value}, ожидается {expected} %. Делите число гостей на размер этой когорты.'
+assert close(need('m1_march'), w.at[_pd.Period('2026-03', freq='M'), 1], 0.051), 'm1_march — значение ret для когорты 2026-03 и месяца жизни 1.'
+best = _months(_pd.Index([need('best_m1')]))[0]
+assert w[1].get(best) == w[1].max(), 'В best_m1 сохраните когорту с максимальным удержанием в столбце 1.'
 ```
 
 ### hint
 Делить строку на её первое число — `active.div(active[0], axis=0)`. Без `axis=0` выравнивание пойдёт по столбцам.
 
 ### hint
-`ret = (active.div(active[0], axis=0) * 100).round(1)`; мартовская строка — третья: `ret.iloc[2][1]`.
+`ret = (active.div(active[0], axis=0) * 100).round(1)`. Найдите март по подписи строки: `ret.loc["2026-03", 1]`.
 
 ### hint
 Когорта с максимумом в столбце — `ret[1].idxmax()`. Он вернёт `Period` — когорту как «месяц» pandas; если хотите строку — оберните в `str(...)`, проверка примет оба варианта.
@@ -535,7 +570,7 @@ assert str(need('best_m1'))[:7] == str(w[1].idxmax()), f'best_m1 = {need("best_m
 ```python
 import pandas as pd
 ret = (active.div(active[0], axis=0) * 100).round(1)
-m1_march = ret.iloc[2][1]
+m1_march = ret.loc["2026-03", 1]
 best_m1 = str(ret[1].idxmax())
 ret
 ```

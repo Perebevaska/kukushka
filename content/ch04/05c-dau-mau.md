@@ -3,7 +3,7 @@ title: "Когорты в SQL и DAU/MAU: проверка и частота"
 lead: "Матрицу удержания из прошлого урока проверяем вторым расчётом — SQL-запросом в DuckDB — и учимся находить, где два способа разошлись. Потом меряем, как часто гости с нами: DAU, WAU, MAU и sticky factor."
 files: [preorders.csv, preorder_guests.csv]
 recap:
-  - "В SQL: CTE с `MIN(date)` по гостю, `date_trunc('month', …)`, `date_diff('month', …)`, `COUNT(DISTINCT guest_id)`. Результат сверяйте с pandas: та же форма, нулевая разница, одинаковые контрольные суммы."
+  - "В SQL: CTE с `MIN(date)` по гостю, `date_trunc('month', …)`, `date_diff('month', …)`, `COUNT(DISTINCT guest_id)`. Сверяйте с pandas наборы ключей «когорта, месяц жизни», значения каждой ячейки и контрольные суммы."
   - "DAU, WAU, MAU — уникальные гости за день, неделю, месяц. Сумма DAU ≠ MAU. Sticky factor = средний DAU / MAU — какую долю месяца гость с нами."
 ---
 
@@ -82,28 +82,27 @@ sql = duckdb.sql("""
     FROM raw AS r JOIN f USING (guest_id)
     GROUP BY 1, 2
 """).df()
-b = sql.pivot_table(index="cohort", columns="age", values="guests",
-                    aggfunc="sum", fill_value=0)     # sum — чтобы числа остались целыми
+b = sql.pivot(index="cohort", columns="age", values="guests").fillna(0)
 b.index = b.index.strftime("%Y-%m")                 # дата → '2026-01'
 
 diff = a.sub(b, fill_value=0)
-print("форма:", a.shape, b.shape)
+print("одинаковые ключи:", set(a.index) == set(b.index) and set(a.columns) == set(b.columns))
 print("ячеек с разницей:", int((diff != 0).sum().sum()))
 print("гостей в месяце 0:", a[0].sum(), b[0].sum(), "| всего гостей:", raw["guest_id"].nunique())
 ```
 
 Что здесь происходит:
 
-- `fill_value=0` в обоих `pivot_table` — пустые ячейки становятся нулями, а не `NaN`;
-- `aggfunc="sum"` у `b`: по умолчанию `pivot_table` берёт среднее и отдаёт дробные `330.0`. На каждую пару (когорта, месяц) в SQL одна строка, так что `sum` даёт то же число, только целым;
+- Для сверки числа гостей пустые ячейки временно заполняем нулями. Правило из предыдущего урока сохраняется для удержания: будущий месяц остаётся `NaN`;
+- в SQL на пару «когорта, месяц жизни» приходится одна строка. `pivot` развернёт таблицу без повторной агрегации и сообщит об ошибке, если ключ повторится;
 - индексы приводим к строке `'2026-01'`: `astype(str)` для `Period`, `strftime("%Y-%m")` для дат;
-- `a.sub(b, fill_value=0)` — вычитание с выравниванием по когортам и месяцам; если у одной таблицы есть лишний столбец, разница в нём будет видна, а не спрячется в `NaN`;
+- `a.sub(b, fill_value=0)` вычитает значения с одинаковыми ключами, даже если строки или столбцы стоят в разном порядке. Ключи сверяем отдельно: лишний столбец с одними нулями дал бы нулевую разницу;
 - **контрольная сумма**: в месяце 0 каждый гость считается ровно один раз, поэтому сумма столбца 0 обязана равняться числу гостей — 2 210.
 
-Как читать: форма одинаковая (6 × 6), разница ноль во всех ячейках, контрольные суммы сошлись. Теперь матрице можно верить и показывать её с пометкой «посчитано двумя способами».
+Как читать: совпали все шесть когорт и все шесть месяцев жизни, разница ноль во всех ячейках, контрольные суммы сошлись.
 
 ::: figure cohort-reconcile
-Схема сверки: две независимые цепочки — pandas и SQL — приводятся к одному виду и вычитаются; форма, нулевая разница и контрольная сумма месяца 0 должны сойтись.
+Схема сверки: две независимые цепочки, pandas и SQL, приводятся к одному виду. Сверяем ключи, разницу по ячейкам и контрольную сумму месяца 0.
 :::
 
 ::: warn Типичные ошибки
@@ -236,7 +235,9 @@ print((dau / mau28 * 100).round(1).describe())
 
 ## task: duckdb-ret | Когорты в DuckDB | base
 
-Напишите SQL-запрос в DuckDB к таблице `raw` и сохраните результат в `sql` (DataFrame) — длинную таблицу со столбцами `cohort` (первое число месяца первого заказа), `age` (календарные месяцы от когорты) и `guests` (разные гости). Затем разверните её в `wide` — матрицу «когорта × месяц жизни» через `pivot_table`.
+Напишите SQL-запрос в DuckDB к таблице `raw` и сохраните результат в `sql` (DataFrame). В длинной таблице нужны `cohort` (первое число месяца первого заказа), `age` (номер календарного месяца жизни) и `guests` (число разных гостей). Оставьте по одной строке на каждую пару «когорта, месяц жизни» с заказами.
+
+Разверните `sql` в `wide`: индекс — когорта, столбцы — номера месяцев жизни, в ячейках — значения `guests` для этих ключей. Подойдут `pivot` и `pivot_table`. В матрице числа гостей ячейки без пары из `sql` можно оставить пустыми или заполнить нулями.
 
 ### starter
 ```python
@@ -257,16 +258,26 @@ f = r.groupby('guest_id')['date'].transform('min')
 r['cohort'] = f.dt.to_period('M').astype(str)
 r['age'] = (r['date'].dt.year - f.dt.year) * 12 + (r['date'].dt.month - f.dt.month)
 w = r.groupby(['cohort', 'age'])['guest_id'].nunique()
-assert 'duckdb' in _code and calls('sql') >= 1, 'Посчитайте через duckdb.sql(...), а не pandas.'
-s = need('sql', _pd.DataFrame)
+assert 'duckdb' in _code and any(calls(method) for method in ('sql', 'query', 'execute')), 'Выполните SQL-запрос через DuckDB и сохраните результат в sql.'
+s = need('sql', _pd.DataFrame).copy()
+assert s.columns.is_unique, 'У каждого столбца sql должно быть своё имя.'
 for c in ('cohort', 'age', 'guests'):
     assert c in s.columns, f'В sql нет столбца {c}: дайте ему имя через AS {c}.'
-got = {(str(a)[:7], int(b)): int(c) for a, b, c in zip(s['cohort'], s['age'], s['guests'])}
-if len(got) > len(w):
-    raise AssertionError(f'Пар (когорта, месяц) {len(got)}, а нужно {len(w)}: месяц жизни — date_diff("month") между обрезанными до месяца датами, не дни / 30.')
-assert got == {k: int(v) for k, v in w.items()}, 'Числа не совпадают: COUNT(DISTINCT r.guest_id) и date_diff(\'month\', date_trunc(\'month\', f.first), date_trunc(\'month\', r.date)).'
-wd = need('wide', _pd.DataFrame)
-assert wd.shape == (6, 6), f'wide {wd.shape}, а нужно 6 когорт × 6 месяцев: pivot_table(index="cohort", columns="age", values="guests").'
+cohort_dates = _pd.to_datetime(s['cohort'].astype(str), format='ISO8601', errors='coerce')
+assert cohort_dates.eq(cohort_dates.dt.to_period('M').dt.to_timestamp()).all(), 'В sql столбец cohort должен содержать первое число месяца первого заказа.'
+s['cohort'] = cohort_dates.dt.strftime('%Y-%m')
+guests = s.set_index(['cohort', 'age'])['guests']
+assert guests.index.is_unique, 'В sql повторяется пара (когорта, месяц жизни). Проверьте столбцы в GROUP BY.'
+assert set(guests.index) == set(w.index), 'Сверьте пары (когорта, месяц жизни) в sql. Возраст считайте через date_diff(\'month\', …).'
+assert guests.reindex(w.index).eq(w).fillna(False).all(), 'В sql для каждой пары нужно число разных гостей. Используйте COUNT(DISTINCT r.guest_id).'
+
+expected = w.unstack(fill_value=0)
+wd = need('wide', _pd.DataFrame).copy()
+wd.index = _pd.to_datetime(wd.index.astype(str), format='ISO8601', errors='coerce').strftime('%Y-%m')
+assert wd.index.is_unique and set(wd.index) == set(expected.index), 'В строках wide нужна каждая когорта из sql ровно один раз.'
+assert wd.columns.is_unique and set(wd.columns) == set(expected.columns), 'В столбцах wide нужны номера месяцев жизни из sql.'
+wd = wd.reindex(index=expected.index, columns=expected.columns).fillna(0)
+assert wd.eq(expected).all().all(), 'Значения wide должны совпадать с guests из sql для каждой пары (когорта, месяц жизни). Проверьте index, columns и values при развороте.'
 ```
 
 ### hint
@@ -276,7 +287,7 @@ assert wd.shape == (6, 6), f'wide {wd.shape}, а нужно 6 когорт × 6 
 `date_trunc('month', f.first) AS cohort`, `date_diff('month', date_trunc('month', f.first), date_trunc('month', r.date)) AS age`, `COUNT(DISTINCT r.guest_id) AS guests`, `GROUP BY 1, 2`.
 
 ### hint
-Матрица — `wide = sql.pivot_table(index="cohort", columns="age", values="guests")`.
+Матрица — `wide = sql.pivot(index="cohort", columns="age", values="guests")`. Этот способ сохранит значения каждой пары и проверит, что пары уникальны.
 
 ### solution
 ```python
@@ -295,7 +306,7 @@ sql = duckdb.sql("""
     GROUP BY 1, 2
     ORDER BY 1, 2
 """).df()
-wide = sql.pivot_table(index="cohort", columns="age", values="guests")
+wide = sql.pivot(index="cohort", columns="age", values="guests")
 wide
 ```
 
@@ -306,7 +317,7 @@ wide
 
 Коллега прислал свой запрос: месяц жизни у него — `date_diff('day', f.first, r.date) // 30`. Сверьте его результат с матрицей pandas `a` (уже посчитана, индекс — строки `'2026-01'`, пустые ячейки — 0):
 
-1. Разверните результат коллеги в `b` (тот же вид: индекс `'2026-01'`, `fill_value=0`).
+1. Разверните результат коллеги в `b`. В индексе нужны месяцы когорт вида `'2026-01'`, в столбцах — исходные номера месяцев жизни из запроса коллеги. Для сравнения заполните пустые ячейки нулями.
 2. Сохраните `n_diff` — число ячеек, где `a` и `b` расходятся (с выравниванием и `fill_value=0`).
 3. Сохраните `extra_cols` — список месяцев жизни, которые есть в `b`, но нет в `a`.
 
@@ -351,18 +362,21 @@ t = _dk.sql("""
 bw = t.pivot_table(index='cohort', columns='age', values='guests', fill_value=0)
 bw.index = bw.index.strftime('%Y-%m')
 dw = a.sub(bw, fill_value=0)
-bb = need('b', _pd.DataFrame)
-assert [str(i)[:7] for i in bb.index] == list(bw.index), f'Индекс b: {list(bb.index)[:2]}… — приведите к строкам "2026-01" через strftime("%Y-%m").'
-assert bb.shape == bw.shape and (bb.fillna(0).values == bw.values).all(), 'b — pivot_table(index="cohort", columns="age", values="guests", fill_value=0) по результату коллеги.'
+bb = need('b', _pd.DataFrame).copy()
+bb.index = _pd.to_datetime(bb.index.astype(str), format='ISO8601', errors='coerce').strftime('%Y-%m')
+assert bb.index.is_unique and set(bb.index) == set(bw.index), 'В индексе b нужен каждый месяц когорты из запроса коллеги ровно один раз. Используйте strftime("%Y-%m").'
+assert bb.columns.is_unique and set(bb.columns) == set(bw.columns), 'В столбцах b сохраните исходные номера месяцев жизни из результата коллеги.'
+bb = bb.reindex(index=bw.index, columns=bw.columns).fillna(0)
+assert bb.eq(bw).all().all(), 'Для каждой пары (когорта, месяц жизни) в b сохраните число гостей из запроса коллеги.'
 nd = int((dw != 0).sum().sum())
-got = int(need('n_diff'))
+got = need('n_diff')
 extra = ', '.join(str(int(c)) for c in bw.columns if c not in a.columns)
 if got == int((a - bw).fillna(0).ne(0).sum().sum()) and got != nd:
     raise AssertionError(f'n_diff = {got}, а ячеек с разницей {nd}: вы спрятали расхождения. Обычное a - b даёт NaN в столбце {extra}, которого нет у a, а fillna(0) превращает эти NaN в «нет разницы». Используйте a.sub(b, fill_value=0).')
 if got == int((a - bw).ne(0).sum().sum()) and got != nd:
     raise AssertionError(f'n_diff = {got}, а ячеек с разницей {nd}: вы посчитали NaN как разницу. В столбце {extra} у a нет значений, a - b даёт там NaN, а NaN != 0 — это True, поэтому засчиталась каждая ячейка столбца, даже где у b ноль. Используйте a.sub(b, fill_value=0).')
 assert got == nd, f'n_diff = {got}, а ячеек с разницей {nd}. Считайте по diff = a.sub(b, fill_value=0): (diff != 0).sum().sum().'
-assert sorted(int(x) for x in need('extra_cols')) == sorted(int(c) for c in bw.columns if c not in a.columns), f'extra_cols = {need("extra_cols")}.'
+assert sorted(need('extra_cols')) == sorted(c for c in bw.columns if c not in a.columns), 'В extra_cols сохраните исходные номера столбцов, которые есть только в b.'
 ```
 
 ### hint
@@ -411,7 +425,7 @@ print(diff)
 
 ## task: dau-max | Самый активный день | warmup
 
-Посчитайте `dau` — число разных гостей с предзаказом в каждый день (Series, индекс — дата). Сохраните в `best_day` дату с наибольшим DAU, а в `best_dau` — сам этот DAU.
+Посчитайте `dau` — число разных гостей с предзаказом в каждый день с 1 января по 30 июня 2026 года (Series, индекс — календарная дата). Если в наблюдавшийся день заказов нет, DAU этого дня равен 0. Сохраните в `best_day` дату с наибольшим DAU, а в `best_dau` — сам этот DAU.
 
 ### starter
 ```python
@@ -424,17 +438,24 @@ o = pd.read_csv("preorders.csv", parse_dates=["date"])
 ```python
 import pandas as _pd
 r = _pd.read_csv('preorders.csv', parse_dates=['date'])
-w = r.groupby('date')['guest_id'].nunique()
-s = need('dau', _pd.Series)
-if len(s) == len(w) and int(s.sum()) == int(r.groupby('date').size().sum()):
+calendar = _pd.date_range('2026-01-01', '2026-06-30')
+w = r.groupby('date')['guest_id'].nunique().reindex(calendar, fill_value=0)
+s = need('dau', _pd.Series).copy()
+s.index = _pd.to_datetime(s.index.astype(str), format='ISO8601', errors='coerce')
+assert s.index.is_unique and set(s.index) == set(w.index), 'В индексе dau нужна каждая дата календаря с 1 января по 30 июня ровно один раз. Включите дни без заказов.'
+s = s.reindex(w.index)
+if s.eq(r.groupby('date').size().reindex(calendar, fill_value=0)).fillna(False).all():
     raise AssertionError('В dau — число заказов в день, а нужно число разных гостей: nunique вместо size.')
-assert len(s) == len(w) and [int(v) for v in s.values] == [int(v) for v in w.values], 'dau — groupby("date")["guest_id"].nunique().'
-assert _pd.Timestamp(need('best_day')) == w.idxmax(), f'best_day = {need("best_day")}: возьмите idxmax() у dau.'
-assert int(need('best_dau')) == int(w.max()), f'best_dau = {need("best_dau")}.'
+for day, expected in w.items():
+    v = s.at[day]
+    assert close(v, expected), f'{day.date()}: в dau {v}, ожидается {expected}. Считайте разных гостей по этой дате.'
+best = _pd.to_datetime(str(need('best_day')), format='ISO8601', errors='coerce')
+assert w.get(best) == w.max(), 'В best_day сохраните дату с наибольшим DAU. Её даёт dau.idxmax().'
+assert close(need('best_dau'), w.max()), 'В best_dau сохраните наибольшее число разных гостей за день. Его даёт dau.max().'
 ```
 
 ### hint
-DAU — уникальные гости за день: `o.groupby("date")["guest_id"].nunique()`.
+DAU — уникальные гости за день: `o.groupby("date")["guest_id"].nunique()`. Восстановите календарь с `reindex(pd.date_range("2026-01-01", "2026-06-30"), fill_value=0)`.
 
 ### hint
 Дата максимума — `dau.idxmax()`, сам максимум — `dau.max()`.
@@ -443,7 +464,8 @@ DAU — уникальные гости за день: `o.groupby("date")["guest
 ```python
 import pandas as pd
 o = pd.read_csv("preorders.csv", parse_dates=["date"])
-dau = o.groupby("date")["guest_id"].nunique()
+calendar = pd.date_range("2026-01-01", "2026-06-30")
+dau = o.groupby("date")["guest_id"].nunique().reindex(calendar, fill_value=0)
 best_day = dau.idxmax()
 best_dau = dau.max()
 print(best_day.date(), best_dau)
@@ -451,7 +473,13 @@ print(best_day.date(), best_dau)
 
 ## task: sticky | Липкость по месяцам | base
 
-Соберите таблицу `monthly` по месяцам (индекс — месяц) со столбцами `dau` (средний DAU за дни месяца, 1 знак), `mau` (разные гости за месяц) и `sticky` (`dau / mau × 100`, 1 знак). Сохраните `best_month` — месяц с наибольшей липкостью строкой вида `"2026-01"` (подойдёт и `Period`, который вернёт `idxmax()`).
+Соберите таблицу `monthly` с месяцем в индексе и тремя столбцами:
+
+- `dau` — средний DAU по всем календарным дням месяца, включая нулевые дни, округлённый до одного знака;
+- `mau` — число разных гостей за месяц;
+- `sticky` — средний DAU / MAU × 100, округлённый до одного знака. Для деления подходит и точный средний DAU, и значение из столбца `dau`.
+
+Сохраните `best_month` — месяц с наибольшей липкостью строкой вида `"2026-01"` (подойдёт и `Period`, который вернёт `idxmax()`).
 
 ### starter
 ```python
@@ -465,20 +493,33 @@ o = pd.read_csv("preorders.csv", parse_dates=["date"])
 import pandas as _pd
 r = _pd.read_csv('preorders.csv', parse_dates=['date'])
 dau = r.groupby('date')['guest_id'].nunique().reindex(_pd.date_range('2026-01-01', '2026-06-30'), fill_value=0)
-da = dau.groupby(dau.index.to_period('M')).mean().round(1)
+dau_avg = dau.groupby(dau.index.to_period('M')).mean()
+da = dau_avg.round(1)
 mau = r.groupby(r['date'].dt.to_period('M'))['guest_id'].nunique()
 st = (da / mau * 100).round(1)
-m = need('monthly', _pd.DataFrame)
+st_precise = (dau_avg / mau * 100).round(1)
+
+def _months(index):
+    return _pd.to_datetime(index.astype(str), format='ISO8601', errors='coerce').to_period('M')
+
+m = need('monthly', _pd.DataFrame).copy()
+assert m.columns.is_unique, 'У каждого столбца monthly должно быть своё имя.'
 for c in ('dau', 'mau', 'sticky'):
     assert c in m.columns, f'В monthly нет столбца {c}.'
-assert len(m) == 6, f'Строк {len(m)}, а месяцев 6.'
+m.index = _months(m.index)
+assert m.index.is_unique and set(m.index) == set(da.index), 'В индексе monthly нужен каждый месяц с 2026-01 по 2026-06 ровно один раз.'
+m = m.reindex(da.index)
 sum_dau = dau.groupby(dau.index.to_period('M')).sum()
-if all(int(x) == int(y) for x, y in zip(m['mau'], sum_dau)):
-    raise AssertionError('mau — это сумма DAU. Нужны разные гости за месяц по исходным заказам: groupby(месяц)["guest_id"].nunique().')
-assert [int(x) for x in m['mau']] == [int(x) for x in mau], f'mau = {list(m["mau"])}, а нужно {list(mau)}.'
-assert all(close(x, y, 0.051) for x, y in zip(m['dau'], da)), f'dau = {list(m["dau"])}: средний DAU за дни месяца.'
-assert all(close(x, y, 0.15) for x, y in zip(m['sticky'], st)), f'sticky = {list(m["sticky"])}, а нужно {list(st)}.'
-assert str(need('best_month'))[:7] == str(st.idxmax()), f'best_month = {need("best_month")!r}.'
+if m['mau'].eq(sum_dau).fillna(False).all():
+    raise AssertionError('В mau получилась сумма DAU. Посчитайте разных гостей за месяц по исходным заказам.')
+for month in da.index:
+    row = m.loc[month]
+    assert close(row['mau'], mau[month]), f'{month}: в mau {row["mau"]}, ожидается {mau[month]} разных гостей за месяц.'
+    assert close(row['dau'], da[month], 0.051), f'{month}: в dau {row["dau"]}, ожидается {da[month]}. Возьмите среднее по всем календарным дням месяца.'
+    assert close(row['sticky'], st[month], 0.051) or close(row['sticky'], st_precise[month], 0.051), f'{month}: проверьте sticky — средний DAU делится на MAU того же месяца и умножается на 100.'
+best = _months(_pd.Index([need('best_month')]))[0]
+sticky_values = _pd.to_numeric(m['sticky']).round(1)
+assert sticky_values.get(best) == sticky_values.max(), 'В best_month сохраните месяц с наибольшей липкостью в monthly.'
 ```
 
 ### hint

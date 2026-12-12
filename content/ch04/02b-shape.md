@@ -361,7 +361,12 @@ table.round(3)
 
 ## task: weekday-sqrt | Ровно ли по дням недели | plus
 
-За осень (91 день) каждый день недели встретился ровно 13 раз. При одинаковой ожидаемой частоте на каждый день недели пришлось бы примерно поровну заказов. Сравните числа с ориентиром $\sqrt{n}$: посчитайте `counts` — число доставок по `created.dt.dayofweek` (0 — понедельник, 6 — воскресенье; `dt.dayofweek` — то же, что `dt.weekday` из главы 2), `expected` — точное число доставок, делённое на семь; при показе округлите до одного знака, и `steps` — отклонение каждого дня в «шагах»: `(counts − expected) / √expected`, 1 знак, в `expected` — неокруглённое значение. Отбор `loud` делайте по округлённым `steps`, как указано для результата. В `loud` сохраните список дней (номеров), где отклонение по модулю 2 шага и больше.
+За осень (91 день) каждый день недели встретился ровно 13 раз. При одинаковой ожидаемой частоте на каждый день недели пришлось бы примерно поровну доставок. Сравните числа с ориентиром $\sqrt{n}$.
+
+- `counts` — Series с количеством доставок по `created.dt.dayofweek` (0 — понедельник, 6 — воскресенье).
+- `expected` — общее число доставок, делённое на семь. Храните его без округления.
+- `steps` — Series с теми же номерами дней в индексе. Посчитайте `(counts − expected) / √expected` и округлите до одного знака.
+- `loud` — список номеров дней, у которых модуль округлённого `steps` не меньше 2.
 
 ### starter
 ```python
@@ -380,11 +385,13 @@ d = _pd.read_csv('deliveries.csv', parse_dates=['created'])
 c = d['created'].dt.dayofweek.value_counts().sort_index()
 e = len(d) / 7
 st = ((c - e) / _m.sqrt(e)).round(1)
-cc = need('counts', _pd.Series)
-assert [int(i) for i in cc.sort_index().index] == list(range(7)) and [int(x) for x in cc.sort_index().values] == [int(x) for x in c.values], 'counts — d["created"].dt.dayofweek.value_counts().sort_index().'
+cc = need('counts', _pd.Series).sort_index()
+assert cc.index.equals(c.index), 'Индекс counts — номера дней недели от 0 (понедельник) до 6 (воскресенье).'
+assert all(close(cc.loc[k], c.loc[k]) for k in c.index), 'В counts сверьте число доставок каждого дня недели.'
 assert close(need('expected'), e, 1e-9), f'expected = {need("expected")}: все доставки / 7.'
 s = need('steps', _pd.Series).sort_index()
-assert len(s) == 7 and all(close(a, b, 0.051) for a, b in zip(s.values, st.values)), f'steps = {[float(x) for x in s.values]}, а нужно {[float(x) for x in st.values]}: (counts − expected) / √expected.'
+assert s.index.equals(st.index), 'В steps сохраните тот же индекс, что в counts: 0 — понедельник, 6 — воскресенье.'
+assert all(close(s.loc[k], st.loc[k], 0.051) for k in st.index), 'В steps для каждого дня нужно (counts − expected) / √expected, с одним знаком после запятой.'
 want = sorted(int(i) for i in st.index[st.abs() >= 2])
 assert sorted(int(x) for x in need('loud')) == want, f'loud = {need("loud")}, а нужно {want}: дни, где |steps| ≥ 2.'
 ```

@@ -27,8 +27,10 @@ for(const a of attempts){
   await py.loadPackagesFromImports([a.answer,task.check,task.setup||''].join('\n'),callbacks);
   const result=run(a.answer,task.check,task.setup||null,!!task.display);
   const r=result.toJs({dict_converter:Object.fromEntries});result.destroy();
-  assert.equal(!!r.check?.passed,a.passed,key+' '+(r.error?.text||r.check?.msg));
-  if(a.passed)ids.add(key);
+  // В журнале сохраняется первоначальный отказ, даже если проверку исправили.
+  const expected = process.argv.includes('--original') ? a.passed : (a.rechecked ?? a.passed);
+  assert.equal(!!r.check?.passed,expected,key+' '+(r.error?.text||r.check?.msg));
+  if(expected)ids.add(key);
   else console.log(key, r.error?.text||r.check?.msg);
 }
 console.log('Совпало вердиктов:',count,'зачтено карточек:',ids.size,'из',tasks.size);

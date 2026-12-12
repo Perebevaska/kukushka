@@ -60,7 +60,17 @@ by_shop.sort_values("late_pct", ascending=False)
 ```
 
 ::: sql
-`SELECT shop_id, COUNT(*), AVG(CASE WHEN actual_min > promised_min THEN 1.0 ELSE 0 END) FROM deliveries GROUP BY shop_id` — тот же срез.
+```sql
+SELECT shop_id,
+       COUNT(*) AS deliveries,
+       ROUND(100 * AVG(CASE WHEN actual_min > promised_min THEN 1.0 ELSE 0 END), 1) AS late_pct,
+       PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY actual_min) AS median_min
+FROM deliveries
+WHERE actual_min BETWEEN 1 AND 299
+GROUP BY shop_id
+ORDER BY late_pct DESC
+```
+В PostgreSQL и pandas отбор даёт для KZN-2 одни и те же 272 доставки. Из них 87 опоздали (32.0 %).
 :::
 
 ::: quiz
@@ -156,7 +166,7 @@ ax.set_ylabel("опозданий, %")
 ax.set_title("Опоздания: обещание × курьер")
 ```
 
-Пустая ячейка (`NaN`) — значит, такой комбинации нет: пешие не возят на дальние расстояния.
+Пустая ячейка (`NaN`) означает, что в выгрузке нет доставок с таким сочетанием условий.
 
 ### Разберём вместе: снег опаснее, чем кажется
 
@@ -264,7 +274,7 @@ ax.set_title("Погода по месяцам")
 
 `bbox_to_anchor` выносит легенду справа от графика, чтобы она не закрывала столбцы.
 
-Снег появился только в ноябре. Если в ноябре опозданий больше, это может быть из-за снега — а может, из-за чего-то ещё, что тоже изменилось в ноябре. Срезы находят связи, но не доказывают причины. Об этом — в уроке «Связи: рассеяние и корреляция».
+Снег записан только у ноябрьских доставок. Единица здесь — доставка: в один день у заказов встречаются разные значения погоды. Если в ноябре опозданий больше, проверьте, как вместе с погодой изменились состав маршрутов и нагрузка. В уроке «Связи: рассеяние и корреляция» разберём, что можно заключить из такого сравнения.
 
 {{practice: stacked}}
 
@@ -274,7 +284,8 @@ ax.set_title("Погода по месяцам")
 
 ::: sql
 ```sql
-SELECT courier, COUNT(*) AS n, AVG(CASE WHEN actual_min > promised_min THEN 1.0 ELSE 0 END) AS late_pct
+SELECT courier, COUNT(*) AS n,
+       ROUND(100 * AVG(CASE WHEN actual_min > promised_min THEN 1.0 ELSE 0 END), 1) AS late_pct
 FROM deliveries
 WHERE actual_min BETWEEN 1 AND 299 AND weather IN ('дождь', 'снег')
 GROUP BY courier
@@ -625,7 +636,7 @@ by_shop
 ```
 
 ### explain
-Хуже всех KZN-2: 32 % опозданий при медиане 37 минут — у остальных медиана 32. Это не одна неудачная неделя: 272 доставки — уже не маленькая группа. UFA-1 лучше всех (18.9 %), но по 180 доставкам её преимущество перед PRM-2 (20.4 %) — в пределах шума.
+У KZN-2 самая высокая доля за период: 87 опозданий из 272 (32.0 %), медиана — 37 минут, у остальных кофеен — 32. Проверьте долю по неделям и при сопоставимом составе курьеров. У UFA-1 доля 18.9 % по 180 доставкам, у PRM-2 — 20.4 % по 265. Для вывода об устойчивости разницы нужна оценка её неопределённости.
 
 ## task: share-snow | Кто возит в снег | base
 
@@ -678,7 +689,7 @@ velo_clear_pct = round(ct.loc["вело", "ясно"] * 100, 1)
 ```
 
 ### explain
-В снег вело-курьеры везут 33.7 % доставок (56 из 166 — те же числа, что в «Разберём вместе»), в ясную погоду — 51.0 %: часть заказов передали авто. Поэтому сравнивать опоздания «в снег» и «в ясную погоду» нужно аккуратно: изменилась не только погода, но и состав курьеров.
+В снег вело-курьеры везут 33.7 % доставок (56 из 166 — те же числа, что в «Разберём вместе»), в ясную погоду — 51.0 %. При сравнении опозданий в снег и в ясную погоду учитывайте разный состав курьеров.
 
 ## task: chain | Две кофейни одной цепочкой | base
 
@@ -767,14 +778,13 @@ ok["late"] = ok["actual_min"] > ok["promised_min"]
 
 ### check
 ```python
+# include-check: ch04_bars.py
 import pandas as _pd
 d = _pd.read_csv('deliveries.csv')
 o = d[d['actual_min'].between(1, 299)].copy()
 o['late'] = o['actual_min'] > o['promised_min']
 pv = o.pivot_table(index='promised_min', columns='courier', values='late', aggfunc='mean') * 100
-ax = ax_of()
-assert ax.get_legend() is not None and sorted(t.get_text() for t in ax.get_legend().get_texts()) == sorted(pv.columns), 'Нужна легенда с типами курьеров.'
-assert len(ax.patches) == pv.size, f'Столбцов {len(ax.patches)}, а нужно {pv.size} (3 обещания × 3 типа курьера).'
+_check_table_bars(ax_of(), pv.fillna(0))
 assert close(need('walk_30'), round(pv.loc[30, 'пеший'], 1)), f'walk_30 = {need("walk_30")}.'
 ```
 
@@ -804,7 +814,7 @@ walk_30 = round(pv.loc[30, "пеший"], 1)
 
 ## task: stacked | Погода по месяцам | plus
 
-Нарисуйте составные столбцы: для каждого месяца (`dt.month`) — доли доставок по погоде в процентах (каждый столбец — 100 %). Сохраните таблицу долей в `ct`, а в `snow_nov` — долю снежных доставок в ноябре (%, 1 знак).
+Нарисуйте составные столбцы с легендой по погоде. Для каждого месяца (`dt.month`) посчитайте доли доставок по погоде в процентах (каждый столбец — 100 %). В таблице `ct` строки — номера месяцев, столбцы — погода. В `snow_nov` сохраните долю ноябрьских доставок в снег (%, 1 знак).
 
 ### starter
 ```python
@@ -817,15 +827,15 @@ d = pd.read_csv("deliveries.csv", parse_dates=["created"])
 
 ### check
 ```python
+# include-check: ch04_bars.py
 import pandas as _pd
+import numpy as _np
 d = _pd.read_csv('deliveries.csv', parse_dates=['created'])
 want = _pd.crosstab(d['created'].dt.month, d['weather'], normalize='index') * 100
 c = need('ct', _pd.DataFrame)
-assert c.shape == want.shape and all(close(v, 100) for v in c.sum(axis=1)), 'Каждая строка-месяц в сумме — 100 %: normalize="index" и × 100.'
-ax = ax_of()
-assert len(ax.patches) == want.size, f'Прямоугольников {len(ax.patches)}, а нужно {want.size}.'
-bottoms = {round(p.get_y(), 6) for p in ax.patches}
-assert len(bottoms) > 1, 'Столбцы должны стоять друг на друге: stacked=True.'
+assert c.shape == want.shape and set(c.index) == set(want.index) and set(c.columns) == set(want.columns), 'В ct подпишите строки номерами месяцев, столбцы — погодой.'
+assert _np.allclose(c.loc[want.index, want.columns], want), 'Сверьте долю доставок для каждой пары «месяц, погода». Каждая строка в сумме — 100 %.'
+_check_table_bars(ax_of(), want, stacked=True)
 assert close(need('snow_nov'), round(want.loc[11, 'снег'], 1)), f'snow_nov = {need("snow_nov")}.'
 ```
 
@@ -849,11 +859,11 @@ snow_nov = round(ct.loc[11, "снег"], 1)
 ```
 
 ### explain
-Снег появляется только в ноябре — 27.5 % доставок. В сентябре больше всего ясных дней (52 %), в октябре — облачных. Составные столбцы хорошо показывают, как меняется состав целого; поэтому сравнение «опоздания в ноябре против сентября» надо делать с оглядкой на погоду.
+В ноябре снег записан у 27.6 % доставок. В сентябре больше всего доставок в ясную погоду (52.3 %), в октябре — в облачную (40.1 %). В каждом столбце знаменатель — все доставки этого месяца.
 
 ## task: heatmap | Тепловая карта | star
 
-Постройте тепловую карту доли опозданий: строки — день недели (`dt.dayofweek`, 0 — понедельник), столбцы — час. Нарисуйте её через `ax.imshow(pv.values, aspect="auto", cmap="Reds")`, добавьте шкалу цветов `fig.colorbar(...)`, подпишите столбцы часами (`ax.set_xticks`, `ax.set_xticklabels`). Сохраните таблицу долей в `pv` и таблицу размеров ячеек в `n` (та же сводная с `aggfunc="size"`). По правилу урока доля без размера группы — не вывод, поэтому в `worst_cell` сохраните пару `(день, час)` с наибольшей долей опозданий **среди ячеек, где 30 доставок и больше**, а в `worst_n` — сколько доставок в этой ячейке.
+Постройте тепловую карту доли опозданий: строки — день недели (`dt.dayofweek`, 0 — понедельник), столбцы — час. Сохраните таблицу долей `pv` и таблицу размеров ячеек `n` (та же сводная с `aggfunc="size"`). Можно использовать доли от 0 до 1 или проценты. Передайте значения в `ax.imshow(pv.values, aspect="auto", cmap="Reds")` и добавьте шкалу цветов `fig.colorbar(...)`. Подпишите столбцы часами. На оси Y подойдут номера 0–6 или названия дней. В `worst_cell` сохраните пару `(день, час)` с наибольшей долей опозданий **среди ячеек, где 30 доставок и больше**, а в `worst_n` — сколько доставок в этой ячейке.
 
 ### starter
 ```python
@@ -871,21 +881,39 @@ ok["hour"] = ok["created"].dt.hour
 ### check
 ```python
 import pandas as _pd
+import numpy as _np
 d = _pd.read_csv('deliveries.csv', parse_dates=['created'])
 o = d[d['actual_min'].between(1, 299)].copy()
 o['late'] = o['actual_min'] > o['promised_min']
 want = o.pivot_table(index=o['created'].dt.dayofweek, columns=o['created'].dt.hour, values='late', aggfunc='mean')
+nw = o.pivot_table(index=o['created'].dt.dayofweek, columns=o['created'].dt.hour, values='late', aggfunc='size')
 p = need('pv', _pd.DataFrame)
-assert p.shape == want.shape, f'Размер pv {p.shape}, а нужно {want.shape} (7 дней × 13 часов).'
+nn = need('n', _pd.DataFrame)
+for table, expected, name in [(p, want, 'pv'), (nn, nw, 'n')]:
+    assert table.shape == expected.shape and set(table.index) == set(expected.index) and set(table.columns) == set(expected.columns), f'В {name} строки — номера дней недели, столбцы — часы.'
+assert _np.allclose(nn.loc[nw.index, nw.columns], nw, equal_nan=True), 'Сверьте число доставок для каждой пары «день, час» в n.'
+aligned = p.loc[want.index, want.columns]
+scale = 100 if _np.allclose(aligned, want * 100, equal_nan=True) else 1
+assert _np.allclose(aligned, want * scale, equal_nan=True), 'Сверьте долю опозданий для каждой пары «день, час» в pv. Подойдут доли от 0 до 1 или проценты.'
 ax = ax_of()
 assert ax.images, 'Нужна картинка-матрица: ax.imshow(pv.values, ...).'
-assert ax.images[0].get_array().shape == want.shape
+image = _np.ma.asarray(ax.images[0].get_array(), dtype=float).filled(_np.nan)
+assert image.shape == want.shape, 'На рисунке нужны все строки и столбцы сводной.'
 assert len(figs[0].axes) == 2, 'Добавьте шкалу цветов: fig.colorbar(im, ax=ax).'
-labels = [t.get_text() for t in ax.get_xticklabels()]
-assert labels == [str(h) for h in want.columns], f'Подписи по X: {labels[:4]}… — часы по порядку.'
-nw = o.pivot_table(index=o['created'].dt.dayofweek, columns=o['created'].dt.hour, values='late', aggfunc='size')
-nn = need('n', _pd.DataFrame)
-assert nn.shape == nw.shape and int(nn.fillna(0).values.sum()) == int(nw.fillna(0).values.sum()), 'n — та же сводная, но aggfunc="size": сколько доставок в каждой ячейке.'
+days = {str(day): day for day in want.index}
+days.update({name: day for day, name in enumerate(('пн', 'вт', 'ср', 'чт', 'пт', 'сб', 'вс'))})
+days.update({name: day for day, name in enumerate(('понедельник', 'вторник', 'среда', 'четверг', 'пятница', 'суббота', 'воскресенье'))})
+hours = {label: hour for hour in want.columns
+         for label in (str(hour), f'{hour:02d}', f'{hour}:00', f'{hour:02d}:00')}
+xlabels = [hours.get(t.get_text().strip()) for t in ax.get_xticklabels()]
+yticks = [(tick, days.get(text.get_text().strip().lower()))
+          for tick, text in zip(ax.get_yticks(), ax.get_yticklabels())
+          if -0.5 <= tick <= len(want) - 0.5 and text.get_visible()]
+ytick_positions = [tick for tick, _ in yticks]
+ylabels = [label for _, label in yticks]
+assert set(xlabels) == set(want.columns) and _np.array_equal(ax.get_xticks(), _np.arange(len(want.columns))), 'Поставьте подпись часа напротив каждого столбца.'
+assert set(ylabels) == set(want.index) and _np.array_equal(ytick_positions, _np.arange(len(want))), 'Поставьте подпись дня недели напротив каждой строки.'
+assert _np.allclose(image, want.loc[ylabels, xlabels] * scale, equal_nan=True), 'Цвет ячейки должен показывать долю для подписанных дня и часа в тех же единицах, что pv.'
 k0 = want.stack().idxmax()
 k = want.where(nw >= 30).stack().idxmax()
 wc = tuple(int(x) for x in need('worst_cell'))
@@ -899,7 +927,7 @@ assert int(need('worst_n')) == int(nw.loc[k]), f'worst_n = {need("worst_n")}: n 
 `pv = ok.pivot_table(index="dow", columns="hour", values="late", aggfunc="mean")`; `im = ax.imshow(pv.values, aspect="auto", cmap="Reds")`; `fig.colorbar(im, ax=ax)`.
 
 ### hint
-Подписи: `ax.set_xticks(range(len(pv.columns)))` и `ax.set_xticklabels(pv.columns)`. Маленькие ячейки уберите: `pv.where(n >= 30)` оставляет долю там, где условие верно, а в остальных ставит `NaN`. Затем `.stack().idxmax()` — вернёт пару (день, час), `NaN` пропускаются.
+Подписи: `ax.set_xticks(range(len(pv.columns)), pv.columns)` и `ax.set_yticks(range(len(pv.index)), pv.index)`. Для поиска худшей ячейки примените `pv.where(n >= 30)`. Затем `.stack().idxmax()` вернёт пару (день, час), пропустив `NaN`.
 
 ### solution
 ```python
@@ -928,4 +956,4 @@ print(worst_cell, worst_n)
 ```
 
 ### explain
-В ячейках тепловой карты от 4 до 40 доставок, в половине — 20 и меньше. Самая яркая клетка карты — воскресенье, 20 часов: 53 % опозданий, но это 8 из 15 доставок, одна-две доставки сдвинут долю на 7–13 пунктов. Среди 15 ячеек, где 30 доставок и больше, лидер — пятница, 13 часов: 16 из 31, 51.6 %. Это обеденный пик, и он совпадает с тёмным столбцом обеда через всю неделю — такой картине верить можно. Смотрите на полосы и пятна, а не на одиночные клетки.
+В ячейках тепловой карты от 4 до 40 доставок. Самая яркая ячейка — воскресенье, 20 часов: 8 опозданий из 15 (53 %). Одна доставка меняет эту долю примерно на 7 процентных пунктов. Среди 15 ячеек с 30 доставками и больше самая высокая доля у пятницы в 13 часов: 16 из 31 (51.6 %). Порог помогает выбрать срез для проверки. Устойчивость обеденного пика можно проверить по отдельным неделям.

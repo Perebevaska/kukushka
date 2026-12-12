@@ -59,21 +59,22 @@
       var last = P.state.last;
       var e = last && (D.lessonEntry(last.lesson) || D.examEntry(last.lesson));
       var step = e && (e.ls || e.ex);
-      var isIntro = last && last.lesson === 'ch02/_intro';
-      var isTest = last && last.lesson === 'ch02/test';
-      var resumeCore = D.coreOnly() && e && e.ls && D.isChapter2Deep(e);
+      var routeChapter = last && D.routeChapter(last.lesson);
+      var isIntro = routeChapter && last.lesson === routeChapter.id + '/_intro';
+      var isTest = routeChapter && last.lesson === routeChapter.id + '/test';
+      var resumeCore = D.coreOnly() && routeChapter && e && e.ls && !e.ls.core;
       var anchor = last && last.anchor;
-      if (isIntro) step = { title: D.chapter2.title, url: D.chapter2.intro };
+      if (isIntro) step = { title: routeChapter.title, url: routeChapter.intro };
       if (isTest) {
-        step = D.chapter2Test();
-        if (D.coreOnly() && !D.chapter2.test.coreQuestions.includes(anchor)) anchor = '';
+        step = D.chapterTestStep(routeChapter);
+        if (D.coreOnly() && !routeChapter.test.coreQuestions.includes(anchor)) anchor = '';
       }
       if (resumeCore) {
-        step = D.chapter2NextCore(e.ls);
+        step = D.nextCoreStep(routeChapter, e.ls);
         anchor = '';
       }
       var task = step && (step.tasks || []).find(function (t) { return 'task-' + t.id === anchor; });
-      var chapter = e ? e.ch : D.chapter2;
+      var chapter = e ? e.ch : routeChapter;
       $('#resume').hidden = false;
       $('#resume-label').textContent = step ? 'Продолжить' : 'С чего начать';
       $('#resume-title').textContent = step ? 'Глава ' + chapter.n + (step.n ? ' · Урок ' + step.n : '') + '. ' + step.title : 'Глава 1. Python для аналитика';
@@ -137,6 +138,18 @@
   }
 
   // ---------- статистика ----------
+  function projectForecast(host, lesson, title, preparation, checks) {
+    var status = D.projectProgress(lesson, checks);
+    host.hidden = status.prepared && status.remaining === 0;
+    if (host.hidden) return;
+    var link = el('a', '', title);
+    link.href = lesson + '.html#project-review';
+    var pending = [];
+    if (!status.prepared) pending.push(preparation);
+    if (status.remaining) pending.push('самопроверка (' + status.remaining + ' из ' + checks.length + ' пунктов ещё открыты)');
+    host.replaceChildren(link, ' — ' + pending.join(' и ') + '.');
+  }
+
   function stats() {
     function render() {
       var s = summary();
@@ -193,26 +206,19 @@
           remaining + ' При этом темпе потребуется примерно <b>' + daysLeft + ' ' + u.plural(daysLeft, 'день', 'дня', 'дней') +
           '</b>, до ' + end.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' }) + '.';
       }
-      var autumn = D.autumnProjectProgress(), project = $('#project-forecast');
-      project.hidden = autumn.prepared && autumn.remaining === 0;
-      if (!project.hidden) {
-        var link = el('a', '', 'Отчёт по продажам');
-        link.href = 'ch02/09-project.html#project-review';
-        var pending = [];
-        if (!autumn.prepared) pending.push('подготовка блокнота и README');
-        if (autumn.remaining) pending.push('самопроверка (' + autumn.remaining + ' из 3 пунктов ещё открыты)');
-        project.replaceChildren(link, ' — ' + pending.join(' и ') + '.');
-      }
+      projectForecast($('#project-forecast'), 'ch02/09-project', 'Отчёт по продажам', 'подготовка блокнота и README', D.autumnChecks);
+      projectForecast($('#delivery-project-forecast'), 'ch04/09-project', 'Отчёт по доставкам', 'подготовка блокнота по шагам 1–8', ['run', 'conclusions']);
 
       // главы
       var chHost = $('#chapters'); chHost.innerHTML = '';
       D.COURSE.forEach(function (ch) {
-        if (ch.id === 'ch02') {
+        if (ch.routeAware) {
           var row = el('div', 'ch-row ch-row-route');
           var link = el('a', 'ch-name', ch.n + '. ' + ch.title);
           link.href = ch.intro;
           var progress = el('div', 'chapter-route-progress');
-          progress.dataset.ch02Progress = '';
+          progress.setAttribute('data-' + ch.id + '-progress', '');
+          progress.dataset.routeProgress = ch.id;
           progress.innerHTML = '<div data-progress-route></div><progress value="0" max="1" aria-label="Прочитанные разделы и решённые задачи на выбранном пути"></progress><div data-progress-total></div>';
           row.append(link, progress);
           chHost.appendChild(row);

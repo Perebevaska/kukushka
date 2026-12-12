@@ -463,24 +463,17 @@
     if (autumn) fields = $$('[data-autumn-check]', review);
     var checks = fields.map(function (field) { return field.dataset.projectCheck; })
       .filter(function (id) { return id && id !== 'prepared' && id !== 'review'; });
-    function checked(id) {
-      var state = P.state.projects[LESSON.lesson + '/' + id];
-      return !!(state && state.checked);
-    }
     function render() {
       if (autumn) return D.markAutumnProject(review);
-      fields.forEach(function (field) { field.checked = checked(field.dataset.projectCheck); });
-      var done = checks.filter(checked).length;
-      $('[data-project-status="selfcheck"]', review).textContent = done === checks.length ?
-        'Самопроверка выполнена.' : 'Самопроверка · ' + done + ' из ' + checks.length + '.';
-      $('[data-project-status="review"]', review).textContent = checked('review') ?
-        'Отмечено подтверждение коллеги.' : 'Нет данных о ревью.';
+      fields.forEach(function (field) { field.checked = D.projectChecked(LESSON.lesson, field.dataset.projectCheck); });
+      var progress = D.projectProgress(LESSON.lesson, checks);
+      $$('[data-project-status]', review).forEach(function (status) {
+        status.textContent = progress[status.dataset.projectStatus];
+      });
     }
     fields.forEach(function (field) {
       field.onchange = function () {
-        if (autumn) return D.setAutumnCheck(field.dataset.autumnCheck, field.checked);
-        P.state.projects[LESSON.lesson + '/' + field.dataset.projectCheck] = { checked: field.checked, t: u.now() };
-        P.save();
+        D.setProjectCheck(LESSON.lesson, autumn ? field.dataset.autumnCheck : field.dataset.projectCheck, field.checked);
       };
     });
     render();
@@ -491,12 +484,12 @@
   function initQuizzes() {
     var TEST = LESSON.mode === 'test';
     var ordersTest = LESSON.lesson === 'ch01/test';
-    var chapter2Test = LESSON.lesson === 'ch02/test';
     var chapter = TEST && D.COURSE.find(function (c) { return c.id + '/test' === LESSON.lesson; });
+    var routeTest = chapter && chapter.routeAware;
     var coreQuestions = chapter && chapter.test.coreQuestions;
     var attempt = TEST ? ((P.state.exam[LESSON.lesson] || {}).n || 1) : 1;
     $$('.quiz-c').forEach(function (q) {
-      if (coreQuestions && !chapter2Test) $('.predict-title', q).append(coreQuestions.includes(q.dataset.q) ? ' · основной путь' : ' · углубление по желанию');
+      if (coreQuestions && !routeTest) $('.predict-title', q).append(coreQuestions.includes(q.dataset.q) ? ' · основной путь' : ' · углубление по желанию');
       var key = TEST ? D.testQuestionKey(LESSON.lesson, q.dataset.q, attempt) : LESSON.lesson + '#' + q.dataset.q;
       var list = $('ul', q); if (!list) return;
       var opts = el('div', 'quiz-opts'), correct = -1, whys = [];
@@ -528,7 +521,7 @@
         q.dataset.answered = i === correct ? 'ok' : 'fail';
         if (fresh && !P.state.quiz[key]) {
           P.state.quiz[key] = { ok: i === correct, a: i, t: u.now() };
-          if (chapter2Test) P.rememberPlace(LESSON.lesson, q.id);
+          if (routeTest) P.rememberPlace(LESSON.lesson, q.id);
           else P.save();
         }
         if (TEST) testResult();
@@ -540,7 +533,7 @@
       var questions = $('.test-questions');
       if (questions && $('.quiz-c[data-answered]', questions)) questions.open = true;
       testResult();
-      if (chapter2Test) document.addEventListener('course-route-change', testResult);
+      if (routeTest) document.addEventListener('course-route-change', testResult);
       if (LESSON.lesson === 'ch15/test') {
         $$('[data-core-only]').forEach(function (cb) { cb.addEventListener('change', testResult); });
       }
@@ -552,7 +545,7 @@
       markChapter15TestRoute();
       var all = $$('.quiz-c'), qs = all;
       box.textContent = '';
-      if (chapter2Test) {
+      if (routeTest) {
         var coreOnly = D.coreOnly();
         var visible = coreOnly ? all.filter(function (q) { return coreQuestions.includes(q.dataset.q); }) : all;
         visible.forEach(function (q, i) {
@@ -560,8 +553,8 @@
             (coreQuestions.includes(q.dataset.q) ? '' : ' · углубление');
           q.dataset.questionNumber = String(i + 1);
         });
-        var main = D.chapter2TestScore(true);
-        var full = D.chapter2TestScore(false);
+        var main = D.chapterTestScore(chapter, true);
+        var full = D.chapterTestScore(chapter, false);
         renderRouteScore(box, main, 'core', 'Основной путь');
         if (!coreOnly) renderRouteScore(box, full, 'full', 'Полный путь');
         var selected = coreOnly ? main : full;
@@ -647,7 +640,7 @@
         state = Object.assign({}, state, { n: attempt + 1, t: u.now(), best: Math.max(pct, state.best || 0) });
         if (fullPct != null) state.bestFull = Math.max(fullPct, state.bestFull || 0);
         P.state.exam[LESSON.lesson] = state;
-        if (chapter2Test) P.rememberPlace(LESSON.lesson, '');
+        if (routeTest) P.rememberPlace(LESSON.lesson, '');
         else P.save();
         if (P.push) P.push();
         setTimeout(function () { location.hash = ''; location.reload(); }, 300);
@@ -986,7 +979,7 @@
     var map = {}; links.forEach(function (a) { map[a.getAttribute('href').slice(1)] = a; });
     var sections = Object.keys(map).map(function (id) { return document.getElementById(id); }).filter(Boolean);
     var spots = sections.concat($$('.task')).sort(function (a, b) { return a.compareDocumentPosition(b) & 2 ? 1 : -1; });
-    var lastSaved = '', saveT, chapter2 = LESSON.lesson.startsWith('ch02/');
+    var lastSaved = '', saveT, routeAware = D.routeChapter(LESSON.lesson);
     function save() {
       clearTimeout(saveT);
       saveT = null;
@@ -997,7 +990,7 @@
       sections.forEach(function (s) { if (s.getBoundingClientRect().top < 140) curSec = s; });
       spots.forEach(function (s) { if (s.getBoundingClientRect().top < 160) spot = s; });
       links.forEach(function (a) { a.classList.toggle('active', curSec && map[curSec.id] === a); });
-      if (Pages && (!chapter2 || !Pages.allSections())) return;
+      if (Pages && (!routeAware || !Pages.allSections())) return;
       var anchor = spot && window.scrollY > 200 ? spot.id : '';
       if (anchor !== lastSaved) {
         lastSaved = anchor; clearTimeout(saveT);
@@ -1005,7 +998,7 @@
       }
     }
     var raf; window.addEventListener('scroll', function () { cancelAnimationFrame(raf); raf = requestAnimationFrame(update); }, { passive: true });
-    if (chapter2 && LESSON.mode === 'lesson') P.flushers.push(function () { if (saveT) save(); });
+    if (routeAware && LESSON.mode === 'lesson') P.flushers.push(function () { if (saveT) save(); });
     update();
   }
 
@@ -1104,6 +1097,7 @@
     if (LESSON.mode !== 'lesson') return;
     var main = $('#main'), practice = $('#practice'), side = $('#sidebar');
     if (!main || !$('.theory', main) || !side) return;
+    var routeAware = D.routeChapter(LESSON.lesson);
     var pages = [], byId = {}, firstTask = null, cur = null;
     function add(id, title, kind, extra) { var pg = { id: id, title: title, kind: kind, extra: extra || {} }; pages.push(pg); byId[id] = pg; return pg; }
     function clean(t) { return (t || '').replace(/[¶#]\s*$/, '').trim(); }
@@ -1223,7 +1217,7 @@
       else if (onePage) { var e = document.getElementById(id); if (e) e.scrollIntoView(); }
       else window.scrollTo(0, 0);
       document.body.classList.remove('menu-open'); showCourse(false);
-      if (P.state) P.rememberPlace(LESSON.lesson, LESSON.lesson.startsWith('ch02/') ? h.slice(1) : id === pages[0].id ? '' : id);
+      if (P.state) P.rememberPlace(LESSON.lesson, routeAware ? h.slice(1) : id === pages[0].id ? '' : id);
       return true;
     }
     document.addEventListener('click', function (e) {
@@ -1237,7 +1231,7 @@
     });
     window.addEventListener('popstate', function () {
       var id = decodeURIComponent(location.hash.slice(1));
-      if (P.state && LESSON.lesson.startsWith('ch02/')) P.rememberPlace(LESSON.lesson, id);
+      if (P.state && routeAware) P.rememberPlace(LESSON.lesson, id);
       if (!id) return show(pages[0].id);
       if (byId[id]) { show(id); window.scrollTo(0, 0); } else { var n = document.getElementById(id); var pid = pageOf(n); if (pid) { show(pid); n.scrollIntoView(); } }
     });
@@ -1311,7 +1305,7 @@
       .then(function () { toast('Шаблон вопроса скопирован.'); });
   };
   P.init().then(function () {
-    if (LESSON.lesson.startsWith('ch02/')) {
+    if (D.routeChapter(LESSON.lesson)) {
       P.rememberPlace(LESSON.lesson, decodeURIComponent(location.hash.slice(1)));
     } else if (LESSON.mode !== 'test') {
       P.rememberPlace(LESSON.lesson, (P.state.last && P.state.last.lesson === LESSON.lesson && P.state.last.anchor) || '');

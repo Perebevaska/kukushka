@@ -55,8 +55,17 @@ for row in baseline:
     name = row['lesson']
     html = (root/f'site/{chapter_id}/{name}.html').read_text()
     page = json.loads(re.search('id="lesson-data">(.*?)</script>',html,re.S)[1])
-    pager = re.findall('href="([^"]+)"', re.search('<nav class="pager">(.*?)</nav>',html,re.S)[1])
+    nav = re.search('<nav class="pager">(.*?)</nav>', html, re.S)[1]
+    # Исходные ссылки задают полный порядок. Соседей основного пути проверяем отдельно.
+    links = re.findall('<a class="([^"]+)" href="([^"]+)"', nav)
+    pager = [href for cls, href in links if '-core' not in cls]
     assert pager == row['pager'],(name,pager,row['pager'])
+    if chapter_id == 'ch04' and name != 'test':
+        pos = order.index(name)
+        prev_core = next((x for x in reversed(order[:pos]) if x in core), 'index')
+        next_core = next((x for x in order[pos+1:] if x in core), 'test')
+        assert [href for cls, href in links if '-full' not in cls] == [
+            prev_core + '.html', next_core + '.html'], name
     ids = [t['id'] for t in page['tasks']]
     assert ids == row['tasks'], (name,ids)
     assert Counter(re.findall('data-q="([^"]+)"',html)) == Counter(row['questions']) == Counter(x for n,x in keys if n==name),name

@@ -618,17 +618,15 @@ df["city"] = df["shop_id"].str[:3]
 
 ### check
 ```python
+# include-check: ch04_time_lines.py
 import pandas as _pd
 d = _pd.read_csv('orders_3m.csv', parse_dates=['datetime'])
 d['city'] = d['shop_id'].str[:3]
 w = d.pivot_table(index=_pd.Grouper(key='datetime', freq='W'), columns='city', values='amount', aggfunc='sum')
 ax = ax_of()
 assert len(ax.lines) == w.shape[1], f'Линий {len(ax.lines)}, а городов {w.shape[1]}.'
-got = sorted(sum(float(v) for v in l.get_ydata()) for l in ax.lines)
-assert all(abs(a - b) < 1e-6 for a, b in zip(got, sorted(w.sum().values))), 'Сумма значений линий не совпадает с выручкой городов.'
-assert all(len(l.get_ydata()) == len(w) for l in ax.lines), f'В каждой линии должно быть {len(w)} недель.'
-assert ax.get_title() == 'Выручка по неделям', f'Заголовок: {ax.get_title()!r}.'
-assert ax.get_legend() is not None, 'Нужна легенда — какой город какой линией.'
+_check_named_time_lines(ax, w)
+assert any(ax.get_title(loc=loc) == 'Выручка по неделям' for loc in ('left', 'center', 'right')), 'Укажите заголовок «Выручка по неделям».'
 ```
 
 ### hint

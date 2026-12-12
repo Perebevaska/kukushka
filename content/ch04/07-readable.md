@@ -713,7 +713,7 @@ print(w.mean().round(1).sort_values())
 
 ## task: percent-axis | Доли с нуля | base
 
-Нарисуйте горизонтальные столбцы: доля заказов по каналам продаж в процентах, самый большой канал — наверху. Ось X — от 0 до 100, подпись оси X — «доля заказов, %». Сохраните в `shares` Series долей (в процентах, 1 знак).
+Нарисуйте горизонтальные столбцы: доля заказов по каналам продаж в процентах, самый большой канал — наверху. Ось X — от 0 до 100, подпись оси X — «доля заказов, %». Сохраните в `shares` Series долей в процентах, округлённых до одного знака. Для длин полос можно использовать точные проценты или округлённые значения из `shares`.
 
 ### starter
 ```python
@@ -727,13 +727,17 @@ df = pd.read_csv("orders_3m.csv")
 ```python
 # include-check: ch04_bars.py
 import pandas as _pd
-want = (_pd.read_csv('orders_3m.csv')['channel'].value_counts(normalize=True)*100).round(1)
-shares = need('shares',_pd.Series)
-assert shares.index.is_unique and set(shares.index)==set(want.index), 'shares должна содержать каждый канал ровно один раз.'
-assert all(close(shares[name],value) for name,value in want.items()), f'shares = {shares.to_dict()}, а нужно {want.to_dict()}.'
+exact = _pd.read_csv('orders_3m.csv')['channel'].value_counts(normalize=True) * 100
+want = exact.round(1)
+shares = need('shares', _pd.Series)
+assert shares.index.is_unique and set(shares.index) == set(want.index), 'shares должна содержать каждый канал ровно один раз.'
+assert all(close(shares[name], value) for name, value in want.items()), f'shares = {shares.to_dict()}, а нужно {want.to_dict()}.'
 ax = ax_of(0)
-visible = _check_category_bars(ax,want.to_dict(),horizontal=True)
-assert close(visible[0][1],float(want.max())), 'Наверху должен быть канал с максимальной долей. Допустим и обратный порядок данных с invert_yaxis().'
+try:
+    visible = _check_category_bars(ax, exact.to_dict(), horizontal=True)
+except AssertionError:
+    visible = _check_category_bars(ax, want.to_dict(), horizontal=True)
+assert exact.loc[visible[0][0]] == exact.max(), 'Наверху должен быть канал с максимальной долей. Допустим и обратный порядок данных с invert_yaxis().'
 assert close(ax.get_xlim()[0],0) and close(ax.get_xlim()[1],100), f'Ось X: {ax.get_xlim()}, нужна от 0 до 100.'
 assert ax.get_xlabel() == 'доля заказов, %', 'Подпись оси X должна быть «доля заказов, %».'
 ```

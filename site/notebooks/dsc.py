@@ -651,6 +651,7 @@ def check_project(lesson: str, ns: dict | None = None, show: bool = True) -> lis
     optional_functions = {
         'ch02/09-project/summary': 'summary',
         'ch03/09-project/report': 'report',
+        'ch04/09-project/report': 'delivery_report',
     }
     old_out = sys.stdout
     try:
