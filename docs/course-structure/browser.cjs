@@ -84,6 +84,9 @@ server.listen(0,'127.0.0.1',async () => {
       fs.writeFileSync(process.env.SAVE_PROFILE,JSON.stringify(restored));
       return;
     }
+    if(chapter==='ch11'){
+      await require('./ch11/routes.cjs')({page,rows,open,go,profile,toggle,shot});
+    }
     if(chapter==='ch10'){
       await require('./ch10/routes.cjs')({page,rows,open,go,profile,toggle,shot});
     }
@@ -157,7 +160,7 @@ server.listen(0,'127.0.0.1',async () => {
     }
     console.log('Переходы',rows.length);
     const summary=page.locator('.test-questions summary');
-    if(['ch06','ch07','ch08','ch09','ch10'].includes(chapter)) {
+    if(['ch06','ch07','ch08','ch09','ch10','ch11'].includes(chapter)) {
       assert.equal(await page.locator('.test-questions').evaluate(node=>node.open),false);
       assert.equal(await page.locator('.quiz-c .qopt:visible').count(),0);
     }
