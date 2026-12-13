@@ -20,15 +20,91 @@ recap:
 >
 > *Управляющая сетью*
 
-## Итог проекта — письмо управляющей
+Для проекта пригодится первая сводка из [урока о разметке](03b-labels.html#первая-записка-управляющей). В ней вы сравнивали доли по отзывам и возвращались к тексту по ID. Здесь вы сами получите прогнозы для новой партии, выберете точку и неделю и подготовите письмо.
 
-Для работы вне браузера скачайте [шаблон анализа отзывов](../notebooks/ch13-project-template.ipynb). Положите исходные CSV главы в папку `data/` рядом с блокнотом.
+Для локальной работы скачайте [шаблон анализа отзывов](../notebooks/ch13-project-template.ipynb). В начале положите в папку `data/` только `reviews_text.csv` и `reviews_new.csv`. В браузере пройдите пять карточек от «Двух моделей» до «Тем и цитат». Для сохранения файлов перенесите свои расчёты в блокнот или локальный скрипт.
 
-Подготовьте письмо по собственной сводной. Его можно написать по базовому маршруту; в карточках `weekly` и `why` те же расчёты разбираются подробнее. Укажите точку и понедельник, с которого начинается «после». Для каждого периода приведите **число сигналов / все отзывы точки**. Затем для выбранной темы дайте другую пару чисел — **сигналы этой темы / все сигналы точки в периоде**. Отметьте малые группы, если они меняют вашу интерпретацию.
+## Оцените две модели на истории
 
-Приведите дословную цитату и исходный `review_id`. Что сообщает гость и к какой неделе относится отзыв? Какую деталь не передаёт основная тема модели? Назовите факт, который можно установить только по журналу самого заказа. Назовите действие управляющей для проверки гипотезы. Например, по журналу доставок можно отдельно узнать число опозданий среди всех доставок. Если считать нужно обоснованные жалобы в реальном потоке, укажите, как получить независимую человеческую разметку **обоих периодов** по общей инструкции и оценить неопределённость. Сохраните письмо рядом со сводной.
+Обучите по одному конвейеру для низкого рейтинга (`rating <= 3`) и основной темы. Оба используют TF-IDF слов и биграмм и логистическую регрессию. Сначала разделите строки для каждой цели и оцените обе модели на отложенной четверти. Сохраните прогнозы на тесте, чтобы на них же сравнить знакомые и новые формулировки.
 
-## Перенос в службу поддержки
+### Проверьте разбиение по тексту
+
+Отзывы 41 и 73 могут иметь одинаковый текст. При разбиении по тексту они должны оказаться по одну сторону границы обучения. На общем групповом разбиении заново обучите обе модели и сравните оценки с первым тестом. Сохраните таблицу качества и ID группового теста. Это первая пауза. При возвращении к проекту по записи должно быть понятно, на каких отзывах получена каждая метрика.
+
+{{practice: models}}
+
+Карточку о редкой теме можно выполнить по желанию. Доля правильных ответов усредняет результат по отзывам, а macro-F1 даёт всем темам одинаковый вес.
+
+{{practice: rare}}
+
+## Выпустите прогнозы для новых отзывов
+
+После оценки обучите оба финальных конвейера на всей истории. Примените их к `reviews_new.csv` и зафиксируйте порог сигнала 0,5. Если прогнозы вернулись в порядке 73, 41, первый принадлежит отзыву 73. Сохраните ID рядом с массивом прогнозов в порядке подачи текстов. При соединении используйте исходный `review_id` (`JOIN … USING (review_id)`).
+
+Сохраните `predictions.csv` в UTF-8. В файле должно быть 4 800 строк данных и ровно одна строка на каждый исходный `review_id`. Одинаковые тексты с разными ID остаются отдельными публикациями. Ниже пример формата с условными значениями.
+
+```csv
+review_id,p_neg,neg,topic
+N-50001,0.73152,1,доставка
+N-50002,0.11234,0,кофе
+```
+
+`p_neg` — оценка вероятности низкого рейтинга, `neg` — целый флаг по порогу, `topic` — основная тема. Сохраните вероятность с исходной точностью. Проверьте число строк, уникальность и множество ID, а также соответствие флага вероятности. Например, для готовой таблицы `n` можно взять четыре указанные колонки и вызвать `.to_csv("predictions.csv", index=False)`. В браузерной карточке проверяется таблица `n`; CSV сохраните локально.
+
+{{practice: score}}
+
+## Выберите точку и понедельник
+
+Возьмите сохранённые прогнозы. Сравните доли сентября и октября для всех точек. Запишите лидера по октябрьской доле и лидера по приросту. Затем выберите точку для проверки и объясните критерий. Для выбранной точки найдите понедельник скачка и сравните соседние недели по числу сигналов и общему числу отзывов. Проверьте, полная ли неделя и удерживается ли доля дальше. Если выбор меняется из-за малого объёма или неполной недели, запишите обе границы и обоснуйте ту, которую используете в письме.
+
+{{practice: shops, weekly}}
+
+## Сохраните сводную и письмо
+
+Для поиска скачка вы сравнивали две соседние недели. В карточке «Темы и цитаты» возьмите весь поток. В «до» войдут все даты раньше выбранного понедельника, в «после» — сам понедельник и все даты до конца наблюдений. Чтобы понять, сохранилось ли изменение, посмотрите ещё и на каждую полную неделю после скачка. Если для письма вы выбрали только две недели, подпишите обе даты начала и конца и посчитайте обе доли заново для этих недель.
+
+Выберите границу до чтения контрольных меток. В сводной для каждого периода у выбранной точки запишите две дроби:
+
+- Число сигналов / все отзывы точки.
+- Число сигналов выбранной темы / все сигналы точки.
+
+Сохраните сводную как `summary.csv`. Например, столбцы могут называться `shop_id,change_date,period,reviews,signals,topic,topic_signals`. Для каждой дроби сохраните оба счётчика; долю можно добавить отдельной колонкой. Строка с условными значениями для периода «до» может выглядеть так: `A,2026-09-14,до,40,12,доставка,5`. Она даёт долю сигналов 12/40 и долю доставки среди сигналов 5/12. Единица подсчёта — опубликованный отзыв. Для доли недовольных гостей потребовались бы ID гостей и сведения о числе посетителей.
+
+{{practice: why}}
+
+Сохраните `letter.md` для управляющей. Укажите точку, понедельник начала периода «после» и обе дроби для каждого периода. Отметьте малые группы, если они меняют вывод. Приведите дословную цитату, её `review_id` и неделю. Какую деталь не передаёт основная тема модели? Какой факт управляющая может проверить в журнале заказа? Например, журнал доставок позволит отдельно посчитать долю опозданий среди всех доставок точки за эти недели. Для оценки обоснованных жалоб в реальном потоке опишите, как независимо разметить выборки обоих периодов по одной инструкции и оценить неопределённость.
+
+Это вторая пауза. К этому моменту должны быть сохранены прогнозы, сводная и письмо. Сверьте одну цепочку от исходного ID до прогноза, недели и цитаты. Для этой части проекта понадобились только история и новые отзывы.
+
+## После проекта
+
+### Поправка по учебной разметке по желанию
+
+Открывайте `reviews_new_gold.csv` после сохранения выпуска, сводной и письма. Сверьте метки с прогнозами по `review_id`. Если метки есть только у части отзывов, считайте частоты и доли среди совпавших ID и укажите охват. В карточке ниже используется одна учебная дата, чтобы сравнить способы расчёта. В письме остаётся ваша граница.
+
+Рассмотрим 1 000 отзывов. Из них 100 содержат жалобу. Модель отметила 90 из этих 100 (TPR = 90 %) и ошибочно отметила 45 из 900 отзывов без жалобы (FPR = 5 %).
+
+::: figure share-adjust
+В примере модель дала 135 сигналов на 1 000 отзывов, доля сигналов 13,5 %. По известным частотам ошибок восстанавливается доля отзывов с жалобой 10 %.
+:::
+
+::: quiz
+На что опираться, чтобы скорректировать долю сигналов модели при выборочной проверке отзывов?
+
+- [x] Частоты обнаружений и ложных срабатываний по эталонной разметке
+  > По эталону оцените FPR и TPR. Для переноса поправки на другие недели нужно проверить применимость частот ошибок и учесть неопределённость оценки.
+- [ ] Число сигналов до и после выбранной даты без проверки исходных отзывов
+  > Можно посчитать изменение доли сигналов. Для поправки сведений об ошибках пока нет.
+- [ ] Размер словаря модели и среднюю длину отзыва в каждом из двух периодов
+  > Эти величины описывают тексты. По ним нельзя посчитать, сколько жалоб модель пропустила.
+- [ ] Долю отмеченных моделью отзывов, для которых менеджер подтвердил жалобу
+  > Проверка только отмеченных отзывов не показывает, сколько жалоб пропущено среди остальных.
+:::
+
+{{practice: adjust}}
+
+### Перенос в службу поддержки
 
 За каждую из двух недель поддержка получила по 1 000 обращений. В первую неделю прежняя версия классификатора отметила 100 обращений. Со второй недели работает новая версия, она отметила 140. Руководитель предлагает написать «доля обоснованных жалоб выросла на 4 процентных пункта» и перевести сотрудника из другой очереди.
 
@@ -41,49 +117,13 @@ recap:
 
 </details>
 
-## План
-
-До открытия разбора выберите по собственной таблице проблемную точку, период и свидетельства: максимальный уровень и максимальный прирост — разные критерии. Не подставляйте готовую точку до расчёта. В отчёте единица — отзыв. Здесь нет ID гостя и общего числа посетителей.
-
-
-1. Две модели на размеченных `reviews_text.csv`: низкий рейтинг (`rating <= 3`) и тема. Оценка на отложенной части, затем переобучение на всех данных.
-   Для темы — не только доля правильных, но и F1 по каждой теме: в отчёте будут счётчики по темам, и редкая тема не должна теряться.
-2. Присоедините к каждому отзыву его прогноз и тему по ID. В первом сравнении используйте календарные месяцы — сентябрь и октябрь.
-3. Доля сигналов по точкам. Сравните уровень в октябре и прирост относительно сентября.
-4. Постройте понедельную таблицу, выберите точку для разбора, проверьте объём наблюдений и найдите дату изменения.
-5. Для выбранной точки и даты сравните темы до и после, приложите цитаты с ID и сформулируйте гипотезу.
-6. Поправка доли на ошибки модели.
-
-Обе модели — TF-IDF слов и биграмм + логистическая регрессия (урок «Классификация текстов»).
-
-У отзывов 41 и 73 может быть одинаковый текст. При групповом разбиении эти отзывы должны попасть на одну сторону границы train/test (`GROUP BY text`). Если таблица прогнозов вернулась в порядке 73, 41 и первый прогноз высокий, он относится к ID 73. Присоедините прогноз по исходному `review_id` (`JOIN … USING (review_id)`), даже если pandas-индекс начинается с нуля. Если модель вернула только массив значений, сохраните рядом ID в том порядке, в каком подавали тексты.
-
-Для одного отзыва проследите цепочку: исходный `review_id` → текст → прогноз и тема → ячейка недельной таблицы → цитата в письме.
-
-Рассмотрим 1 000 отзывов. Из них 100 содержат жалобу. Модель отметила 90 из этих 100 (TPR = 90 %) и ошибочно отметила 45 из 900 отзывов без жалобы (FPR = 5 %).
-
-::: figure share-adjust
-В примере модель дала 135 сигналов на 1 000 отзывов, доля сигналов 13,5 %. По известным частотам ошибок восстанавливается доля отзывов с жалобой 10 %.
-:::
-
-::: quiz
-На что опираться, чтобы скорректировать долю сигналов модели при выборочной проверке отзывов?
-
-- [x] Доли ложных срабатываний и обнаружений жалоб на отзывах с эталоном
-  > По эталону оцените FPR и TPR. Для переноса поправки на другие недели нужно проверить применимость частот ошибок и учесть неопределённость оценки.
-- [ ] Число сигналов до и после без сверки с эталоном
-  > Можно посчитать изменение доли сигналов. Для поправки сведений об ошибках пока нет.
-- [ ] Размер словаря и среднюю длину отзыва в каждом периоде
-  > Эти величины описывают тексты. По ним нельзя посчитать, сколько жалоб модель пропустила.
-- [ ] Долю отмеченных отзывов, для которых менеджер подтвердил жалобу
-  > Проверка только отмеченных отзывов не показывает, сколько жалоб пропущено среди остальных.
-:::
-
 ## task: models | Шаг 1. Две модели | base
 
-Оцените на отложенной четверти (`train_test_split(..., test_size=0.25, random_state=42, stratify=...)`) две модели вида `make_pipeline(TfidfVectorizer(ngram_range=(1, 2)), LogisticRegression(max_iter=1000))`: тональность (цель `(rating <= 3).astype(int)`) и тему (цель `topic`). Сохраните `acc_sent` и `acc_topic` — доли правильных на тесте (3 знака). Затем обучите такие же модели **на всех** 2400 отзывах: `sent` и `topic_model`.
+**1. Разбиения по строкам.** Оцените на отложенной четверти (`train_test_split(..., test_size=0.25, random_state=42, stratify=...)`) две модели вида `make_pipeline(TfidfVectorizer(ngram_range=(1, 2)), LogisticRegression(max_iter=1000))`: тональность (цель `(rating <= 3).astype(int)`) и тему (цель `topic`). Сохраните `acc_sent` и `acc_topic` — доли правильных на тесте (3 знака). Сохраните прогнозы каждого теста, чтобы посчитать метрики для разных групп без повторного обучения.
 
-Проверьте перенос на другие формулировки. Сохраните `text_quality` — DataFrame с индексом `повторы`, `новые`, `без пересечения` и колонками `n_sent`, `acc_sent`, `n_topic`, `acc_topic`, `macro_f1_topic`. В первых двух строках разделите тест каждой модели по точному совпадению текста с обучением. В третьей используйте общие индексы `GroupShuffleSplit(n_splits=1, test_size=.25, random_state=42)` с `groups=r["text"]`: одинаковая фраза целиком попадает на одну сторону. Сохраните список ID из этой контрольной части в `group_test_ids`. Для каждой строки считайте macro-F1 по полному списку тем, с `zero_division=0`. Числа округлите до трёх знаков. Финальные модели для следующего шага по-прежнему обучаются на всех отзывах.
+**2. Проверка повторов.** Сохраните `text_quality` — DataFrame с индексом `повторы`, `новые`, `без пересечения` и колонками `n_sent`, `acc_sent`, `n_topic`, `acc_topic`, `macro_f1_topic`. В первых двух строках разделите тест каждой модели по точному совпадению текста с обучением. В третьей используйте общие индексы `GroupShuffleSplit(n_splits=1, test_size=.25, random_state=42)` с `groups=r["text"]`: одинаковая фраза целиком попадает на одну сторону. Сохраните список ID из этой контрольной части в `group_test_ids`. Для каждой строки считайте macro-F1 по полному списку тем, с `zero_division=0`. Числа округлите до трёх знаков.
+
+**3. Финальное обучение.** Создайте два новых конвейера `sent` и `topic_model` и обучите их на всех 2 400 отзывах для следующего шага.
 
 ### starter
 ```python
@@ -105,50 +145,56 @@ def new_model():
 ### check
 ```python
 import pandas as _pd
-from sklearn.model_selection import train_test_split as _tts
-from sklearn.pipeline import make_pipeline as _mp
+from sklearn.model_selection import GroupShuffleSplit as _GSS, train_test_split as _split
+from sklearn.pipeline import make_pipeline as _pipe
 from sklearn.feature_extraction.text import TfidfVectorizer as _TF
 from sklearn.linear_model import LogisticRegression as _LR
-_m = lambda: _mp(_TF(ngram_range=(1, 2)), _LR(max_iter=1000))
-r0 = _pd.read_csv('reviews_text.csv'); y0 = (r0['rating'] <= 3).astype(int)
-a, b, c, d = _tts(r0['text'], y0, test_size=0.25, random_state=42, stratify=y0)
-w1 = round(float((_m().fit(a, c).predict(b) == d).mean()), 3)
-a, b, c, d = _tts(r0['text'], r0['topic'], test_size=0.25, random_state=42, stratify=r0['topic'])
-w2 = round(float((_m().fit(a, c).predict(b) == d).mean()), 3)
-assert close(need('acc_sent'), w1, 0.002), f'acc_sent = {need("acc_sent")}, а нужно {w1}.'
-assert close(need('acc_topic'), w2, 0.002), f'acc_topic = {need("acc_topic")}, а нужно {w2}.'
-s, t = need('sent'), need('topic_model')
-n0 = _pd.read_csv('reviews_new.csv')['text']
-ref_s = _m().fit(r0['text'], y0).predict(n0)
-ref_t = _m().fit(r0['text'], r0['topic']).predict(n0)
-assert (s.predict(n0) == ref_s).mean() > 0.99, 'sent должна быть обучена на всех 2400 отзывах.'
-assert (t.predict(n0) == ref_t).mean() > 0.99, 'topic_model должна быть обучена на всех 2400 отзывах.'
-
-from sklearn.model_selection import GroupShuffleSplit as _GSS
 from sklearn.metrics import f1_score as _f1
-_gtrain, _gtest = next(_GSS(n_splits=1, test_size=.25, random_state=42).split(r0, groups=r0.text))
-_ids = list(need('group_test_ids'))
-assert len(_ids) == len(_gtest) and set(_ids) == set(r0.iloc[_gtest].review_id), 'Сверьте ID из test общего разбиения по текстам.'
-_q = need('text_quality')
-assert isinstance(_q, _pd.DataFrame) and _q.index.is_unique and _q.columns.is_unique, 'text_quality — таблица с уникальными группами и показателями.'
-for _label, _target in [('sent', y0), ('topic', r0.topic)]:
-    _tr, _te = _tts(r0.index, test_size=.25, random_state=42, stratify=_target)
-    _seen = set(r0.loc[_tr, 'text'])
-    for _group, _fit, _test in [('повторы', _tr, [i for i in _te if r0.text[i] in _seen]),
-                                ('новые', _tr, [i for i in _te if r0.text[i] not in _seen]),
-                                ('без пересечения', _gtrain, _gtest)]:
-        _pred = _m().fit(r0.text.iloc[_fit], _target.iloc[_fit]).predict(r0.text.iloc[_test])
-        _true = _target.iloc[_test]
-        assert _group in _q.index and {'n_'+_label, 'acc_'+_label, 'macro_f1_topic'} <= set(_q.columns), 'Проверьте подписи групп и метрик text_quality.'
-        assert _q.loc[_group, 'n_'+_label] == len(_test), f'{_group}: проверьте число текстов для {_label}.'
-        assert close(_q.loc[_group, 'acc_'+_label], (_pred == _true).mean(), .0015), f'{_group}: пересчитайте accuracy для {_label}.'
-        if _label == 'topic':
-            assert close(_q.loc[_group, 'macro_f1_topic'], _f1(_true, _pred, labels=sorted(_target.unique()), average='macro', zero_division=0), .0015), f'{_group}: пересчитайте macro-F1 тем на этой же выборке.'
 
+def _model():
+    return _pipe(_TF(ngram_range=(1, 2)), _LR(max_iter=1000))
+
+_history = _pd.read_csv("reviews_text.csv")
+_text = _history["text"]
+_low_rating = (_history["rating"] <= 3).astype(int)
+_group_train, _group_test = next(_GSS(n_splits=1, test_size=.25, random_state=42).split(_history, groups=_text))
+_ids = list(need("group_test_ids"))
+assert len(_ids) == len(_group_test) and set(_ids) == set(_history.iloc[_group_test]["review_id"]), (
+    "Сверьте ID из тестовой части общего разбиения по текстам."
+)
+_quality = need("text_quality", _pd.DataFrame)
+_groups = {"повторы", "новые", "без пересечения"}
+_metrics = {"n_sent", "acc_sent", "n_topic", "acc_topic", "macro_f1_topic"}
+assert _quality.index.is_unique and _groups <= set(_quality.index), "Сверьте три подписи групп в text_quality."
+assert _quality.columns.is_unique and _metrics <= set(_quality.columns), "Сверьте названия показателей text_quality."
+
+_new_texts = _pd.read_csv("reviews_new.csv")["text"]
+for _label, _target, _final_name in [("sent", _low_rating, "sent"), ("topic", _history["topic"], "topic_model")]:
+    _train, _test = _split(_history.index, test_size=.25, random_state=42, stratify=_target)
+    _prediction = _model().fit(_text.iloc[_train], _target.iloc[_train]).predict(_text.iloc[_test])
+    _truth = _target.iloc[_test].to_numpy()
+    _acc = f"acc_{_label}"
+    assert close(need(_acc), (_prediction == _truth).mean(), .00050001), f"{_acc}: доля правильных на полном обычном тесте."
+    _repeated = _text.iloc[_test].isin(_text.iloc[_train]).to_numpy()
+    _group_prediction = _model().fit(_text.iloc[_group_train], _target.iloc[_group_train]).predict(_text.iloc[_group_test])
+    for _group, _pred, _true in [
+        ("повторы", _prediction[_repeated], _truth[_repeated]),
+        ("новые", _prediction[~_repeated], _truth[~_repeated]),
+        ("без пересечения", _group_prediction, _target.iloc[_group_test].to_numpy()),
+    ]:
+        assert _quality.loc[_group, f"n_{_label}"] == len(_true), f"{_group}: проверьте число текстов для {_label}."
+        assert close(_quality.loc[_group, _acc], (_pred == _true).mean(), .00050001), f"{_group}: пересчитайте accuracy для {_label}."
+        if _label == "topic":
+            _macro = _f1(_true, _pred, labels=sorted(_target.unique()), average="macro", zero_division=0)
+            assert close(_quality.loc[_group, "macro_f1_topic"], _macro, .00050001), f"{_group}: пересчитайте macro-F1 на этой же выборке."
+
+    _reference = _model().fit(_text, _target).predict(_new_texts)
+    _final_prediction = need(_final_name).predict(_new_texts)
+    assert (_final_prediction == _reference).mean() > 0.99, f"{_final_name}: обучите финальную модель на всей истории."
 ```
 
 ### hint
-Функция `new_model()` возвращает каждый раз новый, необученный конвейер — используйте её для всех четырёх моделей (две оценочные и две финальные).
+Используйте `new_model()` шесть раз: два обучения на обычных разбиениях, два на общем разбиении по тексту и два на полной истории. Для строк «повторы» и «новые» разделите уже полученные прогнозы обычного теста по маске.
 
 ### hint
 Для отметки дословных повторов удобно использовать `X_test.isin(X_train)`. Индексы разбиения по группам возвращает `next(splitter.split(r, groups=r["text"]))`. Два разбиения строк: для тональности `stratify=y`, для темы `stratify=r["topic"]`. Финальные модели: `new_model().fit(r["text"], y)` и `new_model().fit(r["text"], r["topic"])`.
@@ -156,56 +202,67 @@ for _label, _target in [('sent', y0), ('topic', r0.topic)]:
 ### solution
 ```python
 import pandas as pd
-from sklearn.model_selection import train_test_split
+from sklearn.model_selection import GroupShuffleSplit, train_test_split
 from sklearn.pipeline import make_pipeline
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.linear_model import LogisticRegression
-from sklearn.metrics import accuracy_score
+from sklearn.metrics import accuracy_score, f1_score
 
 r = pd.read_csv("reviews_text.csv")
+texts = r["text"]
 y = (r["rating"] <= 3).astype(int)
+topics = r["topic"]
 
 def new_model():
     return make_pipeline(TfidfVectorizer(ngram_range=(1, 2)), LogisticRegression(max_iter=1000))
 
-X_train, X_test, y_train, y_test = train_test_split(r["text"], y, test_size=0.25, random_state=42, stratify=y)
-acc_sent = round(accuracy_score(y_test, new_model().fit(X_train, y_train).predict(X_test)), 3)
+# Обычные разбиения для двух целей.
+targets = {"sent": y, "topic": topics}
+ordinary_tests = {}
+for label, target in targets.items():
+    train, test = train_test_split(r.index, test_size=.25, random_state=42, stratify=target)
+    prediction = new_model().fit(texts.iloc[train], target.iloc[train]).predict(texts.iloc[test])
+    ordinary_tests[label] = (train, test, prediction)
 
-X_train, X_test, t_train, t_test = train_test_split(r["text"], r["topic"], test_size=0.25, random_state=42, stratify=r["topic"])
-acc_topic = round(accuracy_score(t_test, new_model().fit(X_train, t_train).predict(X_test)), 3)
-
-sent = new_model().fit(r["text"], y)
-topic_model = new_model().fit(r["text"], r["topic"])
+sent_test = ordinary_tests["sent"][1]
+topic_test = ordinary_tests["topic"][1]
+acc_sent = round(accuracy_score(y.iloc[sent_test], ordinary_tests["sent"][2]), 3)
+acc_topic = round(accuracy_score(topics.iloc[topic_test], ordinary_tests["topic"][2]), 3)
 print(acc_sent, acc_topic)
 
-from sklearn.model_selection import GroupShuffleSplit
-from sklearn.metrics import f1_score
+# Общий групповой тест и сравнение с обычными тестами.
+splitter = GroupShuffleSplit(n_splits=1, test_size=.25, random_state=42)
+group_train, group_test = next(splitter.split(r, groups=texts))
+group_test_ids = r.iloc[group_test]["review_id"].tolist()
+assert set(texts.iloc[group_train]).isdisjoint(texts.iloc[group_test])
 
 text_quality = pd.DataFrame(index=["повторы", "новые", "без пересечения"])
-group_train, group_test = next(GroupShuffleSplit(n_splits=1, test_size=.25, random_state=42)
-                               .split(r, groups=r["text"]))
-group_test_ids = r.iloc[group_test]["review_id"].tolist()
-assert set(r.iloc[group_train]["text"]).isdisjoint(r.iloc[group_test]["text"])
-for label, target in [("sent", y), ("topic", r["topic"])]:
-    train, test = train_test_split(r.index, test_size=.25, random_state=42, stratify=target)
-    repeated = r.loc[test, "text"].isin(r.loc[train, "text"])
-    for subset, fit_ids, test_ids in [("повторы", train, test[repeated]),
-                                     ("новые", train, test[~repeated]),
-                                     ("без пересечения", group_train, group_test)]:
-        predicted = new_model().fit(r.loc[fit_ids, "text"], target.loc[fit_ids]).predict(r.loc[test_ids, "text"])
-        truth = target.loc[test_ids]
+for label, target in targets.items():
+    train, test, prediction = ordinary_tests[label]
+    repeated = texts.iloc[test].isin(texts.iloc[train]).to_numpy()
+    group_prediction = new_model().fit(texts.iloc[group_train], target.iloc[group_train]).predict(texts.iloc[group_test])
+    for subset, test_ids, predicted in [
+        ("повторы", test[repeated], prediction[repeated]),
+        ("новые", test[~repeated], prediction[~repeated]),
+        ("без пересечения", group_test, group_prediction),
+    ]:
+        truth = target.iloc[test_ids]
         text_quality.loc[subset, "n_" + label] = len(truth)
         text_quality.loc[subset, "acc_" + label] = round(accuracy_score(truth, predicted), 3)
         if label == "topic":
             text_quality.loc[subset, "macro_f1_topic"] = round(f1_score(
-                truth, predicted, average="macro", labels=sorted(target.unique()), zero_division=0), 3)
+                truth, predicted, average="macro", labels=sorted(topics.unique()), zero_division=0), 3)
 print(text_quality)
+
+# Обучение перед выпуском на новых отзывах.
+sent = new_model().fit(texts, y)
+topic_model = new_model().fit(texts, topics)
 ```
 
 ### explain
 В случайном тесте по тональности accuracy равна 0,939 на 82 дословных повторах и 0,944 на 518 новых текстах. По теме на 81 повторе accuracy и macro-F1 равны 1,000, а на 519 новых текстах они равны 0,792 и 0,761. При разбиении по самой формулировке все 592 проверочных отзыва содержат фразы, отсутствующие в обучении. Здесь accuracy по тональности составила 0,953, по теме — 0,816, macro-F1 тем — 0,794. Размеры групп различаются, потому что случайные разбиения стратифицированы отдельно по каждой цели. Для отчёта о переносе на следующие формулировки укажите способ разделения вместе с результатом и единицей подсчёта.
 
-## task: rare | Шаг 1 б. Редкая тема: F1 вместо доли правильных | plus
+## task: rare | Шаг 1 б. Редкая тема: F1 вместо доли правильных | star
 
 Доля правильных у модели тем — около 82 %, но в отчёте управляющей будут **счётчики по темам**, и важна каждая тема, в том числе редкая. Доля правильных усредняет по отзывам: частая тема «кофе» тянет её вверх, а провал на редкой теме почти не виден. Поэтому смотрят F1 по каждому классу и **macro-F1** — простое среднее F1 по классам, где редкая тема весит столько же, сколько частая.
 
@@ -343,21 +400,37 @@ n = pd.read_csv("reviews_new.csv", parse_dates=["date"])
 ```python
 import numpy as _np
 import pandas as _pd
-n = need('n', _pd.DataFrame)
-n0 = _pd.read_csv('reviews_new.csv', parse_dates=['date'])
-assert n['review_id'].is_unique and set(n['review_id'])==set(n0['review_id']), 'review_id должен совпадать с источником без дублей.'
-n = n.set_index('review_id').reindex(n0['review_id']).reset_index()
-for _key in ('date','shop_id','text'):
-    assert n[_key].tolist()==n0[_key].tolist(), f'{_key}: исходное значение не соответствует review_id.'
-assert len(n) == len(n0), f'Строк {len(n)}, а в файле {len(n0)}.'
-assert _pd.api.types.is_datetime64_any_dtype(n['date']), 'Колонка date должна быть датой: parse_dates=["date"].'
-p = need('sent').predict_proba(n0['text'])[:, 1]
-assert _np.allclose(n['p_neg'].values, p, atol=1e-6), 'p_neg — вторая колонка predict_proba.'
-assert (n['neg'].astype(int).values == (p >= 0.5).astype(int)).all(), 'neg = (p_neg >= 0.5).'
-assert (n['topic'].values == need('topic_model').predict(n0['text'])).all(), 'topic — предсказание topic_model.'
-want = _np.where(n0['date'] >= '2026-10-01', 'после', 'до')
-assert (n['period'].values == want).all(), 'period: «после» — с 2026-10-01 включительно.'
-assert need('n_after') == int((want == 'после').sum()), f'n_after = {need("n_after")}.'
+from sklearn.pipeline import make_pipeline as _pipe
+from sklearn.feature_extraction.text import TfidfVectorizer as _TF
+from sklearn.linear_model import LogisticRegression as _LR
+
+def _model():
+    return _pipe(_TF(ngram_range=(1, 2)), _LR(max_iter=1000))
+
+_history = _pd.read_csv("reviews_text.csv")
+n0 = _pd.read_csv("reviews_new.csv", parse_dates=["date"])
+_low_rating = (_history["rating"] <= 3).astype(int)
+_prob = _model().fit(_history["text"], _low_rating).predict_proba(n0["text"])[:, 1]
+_topics = _model().fit(_history["text"], _history["topic"]).predict(n0["text"])
+
+n = need("n", _pd.DataFrame)
+_columns = {"review_id", "date", "shop_id", "text", "p_neg", "neg", "topic", "period"}
+assert n.columns.is_unique and _columns <= set(n.columns), "Сверьте обязательные колонки n."
+assert n["review_id"].is_unique and set(n["review_id"]) == set(n0["review_id"]), (
+    "Сохраните все исходные review_id без пропусков и дублей."
+)
+n = n.set_index("review_id").reindex(n0["review_id"])
+assert _pd.api.types.is_datetime64_any_dtype(n["date"]), 'Колонка date должна быть датой: parse_dates=["date"].'
+for _column in ("date", "shop_id", "text"):
+    assert n[_column].tolist() == n0[_column].tolist(), f"{_column}: исходное значение не соответствует review_id."
+assert _np.allclose(n["p_neg"], _prob, atol=1e-6, rtol=0), (
+    "p_neg — вероятность низкого рейтинга по модели, обученной на всей истории. Сохраните соответствие review_id."
+)
+assert _np.array_equal(n["neg"], _prob >= .5), "Для каждого review_id запишите флаг 0/1 по порогу 0,5."
+assert _np.array_equal(n["topic"], _topics), "Присоедините к каждому review_id прогноз темы по его тексту."
+want = _np.where(n0["date"] >= "2026-10-01", "после", "до")
+assert _np.array_equal(n["period"], want), "period: «после» начинается 1 октября включительно."
+assert need("n_after") == int((want == "после").sum()), "n_after: число отзывов за октябрь."
 ```
 
 ### hint
@@ -411,13 +484,26 @@ by_shop = ...
 
 ### check
 ```python
+import numpy as _np
 import pandas as _pd
-n0 = need('n', _pd.DataFrame)
+from sklearn.pipeline import make_pipeline as _pipe
+from sklearn.feature_extraction.text import TfidfVectorizer as _TF
+from sklearn.linear_model import LogisticRegression as _LR
+
+def _model():
+    return _pipe(_TF(ngram_range=(1, 2)), _LR(max_iter=1000))
+
+_history = _pd.read_csv("reviews_text.csv")
+n0 = _pd.read_csv("reviews_new.csv", parse_dates=["date"])
+_low_rating = (_history["rating"] <= 3).astype(int)
+_prob = _model().fit(_history["text"], _low_rating).predict_proba(n0["text"])[:, 1]
+n0["neg"] = _prob >= .5
+n0["period"] = _np.where(n0["date"] >= "2026-10-01", "после", "до")
 w = n0.groupby(['shop_id', 'period'])['neg'].mean().unstack()[['до', 'после']]
 w['рост'] = w['после'] - w['до']
 w = w.round(3).sort_values('рост', ascending=False)
 b = need('by_shop', _pd.DataFrame)
-assert list(b.columns) == ['до', 'после', 'рост'], f'Колонки: {list(b.columns)}.'
+assert b.columns.is_unique and set(b.columns) == {"до", "после", "рост"}, f"Колонки: {list(b.columns)}."
 assert list(b.index) == list(w.index), f'Порядок точек: {list(b.index)}, а нужно {list(w.index)}.'
 assert ((b - w).abs() < 0.0015).all().all(), 'Значения долей не совпадают.'
 assert need('worst_level') == w['после'].idxmax(), f'worst_level = {need("worst_level")!r}.'
@@ -443,9 +529,9 @@ print(by_shop, worst_level, worst_growth)
 ### explain
 Сравните лидера столбца «после» с лидером прироста. Доля сигналов модели относится к поступившим отзывам. Чтобы найти неделю изменения, понадобится другая группировка; граница календарных месяцев служила для предварительной сверки.
 
-## task: weekly | Шаг 4. С какой недели | plus
+## task: weekly | Шаг 4. С какой недели | base
 
-Таблица `n` с исходными отзывами, датами, точками и сигналом модели уже загружена в редактор. Соберите `weekly`: индекс — понедельник недели, столбцы — точки, значение — доля отзывов с сигналом модели. Выберите точку `focus_shop` и найдите её `jump_week` — неделю наибольшего роста относительно предшествующей. В `sept_max` сохраните максимум недельной доли этой точки до `jump_week` (три знака). Постройте график и посмотрите, сколько отзывов было в неделю скачка и удержался ли уровень позже. Запишите, какую точку и дату возьмёте для разбора тем.
+Таблица `n` с исходными отзывами, датами, точками и сигналом модели уже загружена в редактор. Соберите `weekly`: индекс — понедельник недели, столбцы — точки, значение — доля отзывов с сигналом модели. Выберите точку `focus_shop` и найдите её `jump_week` — неделю наибольшего роста относительно предшествующей. Перед расчётом разностей расположите недели по датам. В `sept_max` сохраните максимум недельной доли этой точки до `jump_week` (три знака). Постройте график и посмотрите, сколько отзывов было в неделю скачка и удержался ли уровень позже. Запишите, какую точку и дату возьмёте для разбора тем.
 
 
 На графике покажите ту же зависимость: календарные недели и долю сигналов выбранной точки. Можно использовать линию или столбцы. Подписи, если вы их добавляете, должны соответствовать долям и выбранной точке. Порядок строк таблицы произвольный, если значения сохраняют свои даты и точки.
@@ -453,7 +539,7 @@ print(by_shop, worst_level, worst_growth)
 
 После вычисления `weekly` и самостоятельного выбора `focus_shop` в браузере для столбцов используйте прямой matplotlib:
 
-```python
+```python static
 fig, ax = plt.subplots()
 ax.bar(weekly.index.to_pydatetime(), weekly[focus_shop].to_numpy(), width=4)
 ax.set(xlabel="Понедельник недели", ylabel="Доля сигналов", title=str(focus_shop))
@@ -485,7 +571,18 @@ import matplotlib.pyplot as plt
 ### check
 ```python
 import pandas as _pd
-n0 = need('n', _pd.DataFrame).copy()
+from sklearn.pipeline import make_pipeline as _pipe
+from sklearn.feature_extraction.text import TfidfVectorizer as _TF
+from sklearn.linear_model import LogisticRegression as _LR
+
+def _model():
+    return _pipe(_TF(ngram_range=(1, 2)), _LR(max_iter=1000))
+
+_history = _pd.read_csv("reviews_text.csv")
+n0 = _pd.read_csv("reviews_new.csv", parse_dates=["date"])
+_low_rating = (_history["rating"] <= 3).astype(int)
+_prob = _model().fit(_history["text"], _low_rating).predict_proba(n0["text"])[:, 1]
+n0["neg"] = _prob >= .5
 n0['week'] = n0['date'].dt.to_period('W').dt.start_time
 w = n0.pivot_table(index='week', columns='shop_id', values='neg', aggfunc='mean')
 got = need('weekly', _pd.DataFrame)
@@ -564,7 +661,7 @@ assert _plot_ok, 'Покажите недельные доли выбранно�
 Неделя: `n["date"].dt.to_period("W").dt.start_time` — понедельник недели каждой даты.
 
 ### hint
-`n.pivot_table(index="week", columns="shop_id", values="neg", aggfunc="mean")`; `weekly[focus_shop].diff().idxmax()`.
+`n.pivot_table(index="week", columns="shop_id", values="neg", aggfunc="mean")`; `weekly.sort_index()[focus_shop].diff().idxmax()`.
 
 ### solution
 ```python
@@ -586,9 +683,9 @@ ax.set_ylabel("доля сигналов модели"); ax.legend()
 ### explain
 Положительная разность между неделями показывает момент изменения сигнала. Если в неделе всего два отзыва, одна дополнительная жалоба резко изменит долю. Для письма сравните объёмы до и после, а также несколько недель после скачка.
 
-## task: why | Шаг 5. Темы и цитаты | plus
+## task: why | Шаг 5. Темы и цитаты | base
 
-Сохраните выбранную точку в `focus_shop`, дату раздела в `change_date`. Проверьте, что в каждом из двух периодов у точки есть хотя бы 30 отзывов. Создайте `period` по своей дате. Для отзывов с сигналом модели посчитайте доли тем по периодам. Числитель — сигналы с данной основной темой, знаменатель — все сигналы соответствующего периода в той же группе. Доли в итоговых таблицах можно округлить до трёх знаков. Тему с наибольшим ростом выберите по долям до округления. Для выбранной точки сохраните таблицу `kzn` (имя для сдачи), для остальных точек вместе — `others`. В `cause` запишите тему с наибольшим ростом доли. Из этой темы после границы возьмите пять текстов с наибольшей `p_neg` в порядке убывания и их исходные ID в том же порядке (`quotes` и `quote_ids`). Прочтите цитаты: действительно ли текст подтверждает тему модели?
+Сохраните выбранную точку в `focus_shop`, дату раздела в `change_date`. Проверьте, что в каждом из двух периодов у точки есть хотя бы 30 отзывов. В редакторе уже есть таблица `n` со всеми прогнозами. Пересчитайте `period` по своей дате для всех отзывов, включая отзывы остальных точек. Для отзывов с сигналом модели посчитайте доли тем по периодам. Числитель — сигналы с данной основной темой, знаменатель — все сигналы соответствующего периода в той же группе. В строках таблиц укажите темы, встречающиеся среди сигналов в этой группе, в столбцах — «до» и «после». Доли можно округлить до трёх знаков. Тему с наибольшим ростом выберите по долям до округления. Для выбранной точки сохраните таблицу `kzn` (имя для сдачи), для остальных точек вместе — `others`. В `cause` запишите тему с наибольшим ростом доли. Из этой темы после границы возьмите до пяти текстов с наибольшей `p_neg` в порядке убывания и их исходные ID в том же порядке (`quotes` и `quote_ids`). Прочтите цитаты: действительно ли текст подтверждает тему модели?
 
 ### setup
 ```python
@@ -604,19 +701,33 @@ n = pd.read_csv("reviews_new.csv", parse_dates=["date"])
 n["p_neg"] = sent.predict_proba(n["text"])[:, 1]
 n["neg"] = (n["p_neg"] >= 0.5).astype(int)
 n["topic"] = topic_model.predict(n["text"])
-n["period"] = np.where(n["date"] >= "2026-10-05", "после", "до")
 ```
 
 ### starter
 ```python
-bad = n[n["neg"] == 1]
+focus_shop = ...
+change_date = ...
 
 ```
 
 ### check
 ```python
 import pandas as _pd
-n0 = need('n', _pd.DataFrame).copy()
+from sklearn.pipeline import make_pipeline as _pipe
+from sklearn.feature_extraction.text import TfidfVectorizer as _TF
+from sklearn.linear_model import LogisticRegression as _LR
+
+def _model():
+    return _pipe(_TF(ngram_range=(1, 2)), _LR(max_iter=1000))
+
+_history = _pd.read_csv("reviews_text.csv")
+n0 = _pd.read_csv("reviews_new.csv", parse_dates=["date"])
+_low_rating = (_history["rating"] <= 3).astype(int)
+_prob = _model().fit(_history["text"], _low_rating).predict_proba(n0["text"])[:, 1]
+_topics = _model().fit(_history["text"], _history["topic"]).predict(n0["text"])
+n0["p_neg"] = _prob
+n0["neg"] = _prob >= .5
+n0["topic"] = _topics
 _shop=need('focus_shop');_date=_pd.Timestamp(need('change_date'))
 assert _shop in set(n0.shop_id), 'Выберите существующую точку.'
 assert n0.date.min() < _date < n0.date.max(), 'Дата разделяет наблюдавшиеся периоды.'
@@ -634,12 +745,19 @@ for _table, _reference, _scope in [(k, kw, f'точки {_shop}'), (o, ow, f'о�
     _periods = ['до', 'после']
     _difference = (_table.loc[_reference.index, _periods] - _reference[_periods]).abs()
     assert (_difference <= .00050001).all().all(), f'Для {_scope} разделите число сигналов каждой темы на все сигналы той же группы в том же периоде.'
-c = (kw['после'] - kw['до']).idxmax()
-assert need('cause') == c, f'cause = {need("cause")!r}.'
-qw = k0[(k0['period'] == 'после') & (k0['topic'] == c)].sort_values('p_neg', ascending=False)['text'].head(5).tolist()
-assert need('quotes', list) == qw, 'quotes: пять текстов с наибольшей p_neg, по убыванию.'
-_expected_ids=k0[(k0['period']=='после')&(k0['topic']==c)].sort_values('p_neg',ascending=False)['review_id'].head(5).tolist()
-assert list(need('quote_ids'))==_expected_ids, 'Цитаты должны сопровождаться исходными review_id этой точки, периода и темы.'
+_rise = kw["после"] - kw["до"]
+_cause = need("cause")
+assert _cause in _rise.index and close(_rise.loc[_cause], _rise.max()), "Выберите тему с наибольшим ростом доли до округления."
+_candidates = k0[(k0["period"] == "после") & (k0["topic"] == _cause)].set_index("review_id")
+_best = _candidates["p_neg"].nlargest(5).tolist()
+_quote_ids = list(need("quote_ids"))
+assert len(_quote_ids) == len(_best) and len(set(_quote_ids)) == len(_quote_ids), (
+    "Укажите до пяти разных ID, по одному для каждой цитаты."
+)
+assert set(_quote_ids) <= set(_candidates.index), "Цитаты должны принадлежать выбранной точке, теме и периоду «после»."
+_selected = _candidates.loc[_quote_ids]
+assert _selected["p_neg"].tolist() == _best, "Расположите цитаты по p_neg от большей к меньшей и возьмите первые пять."
+assert need("quotes", list) == _selected["text"].tolist(), "Тексты цитат должны соответствовать исходным review_id."
 
 ```
 
@@ -682,7 +800,7 @@ quote_ids = kb[(kb['period']=='после')&(kb['topic']==cause)].sort_values('p
 
 Таблица `n` уже загружена. В `shop_id` записана точка, в `neg` — готовый сигнал модели (0 или 1), в `period` — период по дате отзыва. Используйте эти сигналы для KZN-2 в обеих частях задачи. Граница — **5 октября 2026 года**. Отзывы с этой даты включительно входят в «после». В собственном отчёте из шага `why` укажите выбранную вами дату. В какой период попадёт отзыв от 3 октября при границе 1 октября? А при границе 5 октября?
 
-**2. Новая партия с метками жалоб.** Счётчики в таблице audit укажите точно. Доли можно округлить до трёх знаков после вычислений, поправку считайте по неокруглённым долям. В файле `reviews_new_gold.csv` поле `complaint` равно 1 для размеченной жалобы и 0 для остальных отзывов. Соедините строки из `n` с этой разметкой по `review_id`, затем выберите KZN-2. Соберите таблицу `audit` с индексом `period` и одной строкой на период.
+**2. Новая партия с метками жалоб.** Счётчики в таблице audit укажите точно. Доли можно округлить до трёх знаков после вычислений, поправку считайте по неокруглённым долям. В файле `reviews_new_gold.csv` поле `complaint` равно 1 для размеченной жалобы и 0 для остальных отзывов. Соедините строки из `n` с этой разметкой по `review_id`, затем выберите KZN-2. При частичном охвате в расчёте участвуют только ID с меткой, даже если исходный поток содержит больше строк. Соберите таблицу `audit` с индексом `period` и одной строкой на период.
 
 | Поля | Что рассчитать в каждом периоде |
 |---|---|
@@ -736,21 +854,12 @@ p = _mp(_TF(ngram_range=(1, 2)), _LR(max_iter=1000)).fit(a, c).predict(b)
 t0 = float(((p == 1) & (d == 1)).sum() / (d == 1).sum()); f0 = float(((p == 1) & (d == 0)).sum() / (d == 0).sum())
 assert close(need('tpr'), t0, 0.002), f'tpr = {need("tpr")}, а нужно {t0:.3f}.'
 assert close(need('fpr'), f0, 0.002), f'fpr = {need("fpr")}, а нужно {f0:.3f}.'
-n0 = need('n', _pd.DataFrame)
-_source_n = _pd.read_csv('reviews_new.csv',parse_dates=['date'])
-assert n0.review_id.is_unique and set(n0.review_id)==set(_source_n.review_id), 'n должна содержать все исходные review_id без пропусков и дублей.'
-_aligned_n=n0.set_index('review_id').reindex(_source_n.review_id)
-for _key in ['shop_id','date','text']:
-    assert _aligned_n[_key].tolist()==_source_n[_key].tolist(), f'n/{_key}: сохраните исходное значение по review_id.'
-_expected_period = __import__('numpy').where(_source_n.date>='2026-10-05','после','до')
-assert _aligned_n.period.tolist()==list(_expected_period), 'В готовой n граница — 5 октября включительно.'
-_signal_model = _mp(_TF(ngram_range=(1, 2)), _LR(max_iter=1000)).fit(r0['text'], y0)
-_prob = _signal_model.predict_proba(_source_n['text'])[:, 1]
-_signal = (_prob >= .5).astype(int)
 import numpy as _np
-assert _np.allclose(_aligned_n['p_neg'], _prob, rtol=0, atol=1e-6), 'Сверьте p_neg с исходным текстом каждого review_id.'
-assert _np.array_equal(_aligned_n['neg'], _signal), 'Значение neg у каждого review_id должно соответствовать порогу 0.5 для вероятности этого текста.'
-_ref_reviews = _source_n.assign(period=_expected_period, neg=_signal)
+_source_n = _pd.read_csv("reviews_new.csv", parse_dates=["date"])
+_expected_period = _np.where(_source_n["date"] >= "2026-10-05", "после", "до")
+_signal_model = _mp(_TF(ngram_range=(1, 2)), _LR(max_iter=1000)).fit(r0["text"], y0)
+_prob = _signal_model.predict_proba(_source_n["text"])[:, 1]
+_ref_reviews = _source_n.assign(period=_expected_period, p_neg=_prob, neg=(_prob >= .5).astype(int))
 obs = _ref_reviews.loc[_ref_reviews.shop_id == 'KZN-2'].groupby('period')['neg'].mean()
 w = {k: round((obs[k] - f0) / (t0 - f0), 3) for k in ['до', 'после']}
 got = need('adj', dict)
@@ -768,17 +877,16 @@ for _period,_part in _labeled[_labeled.shop_id=='KZN-2'].groupby('period'):
     _expected_audit[_period] = _want.copy()
     for _key,_value in _want.items():
         assert abs(_audit.loc[_period,_key] - _value) <= (0 if _key in ('n','complaints') else .00050001), f'audit {_period}/{_key}: разметка нового потока и исходные знаменатели, не частоты старых звёзд.'
-# Source copies prevent aliasing with learner variables while reordering input only in memory.
-_join_input = n0.copy(deep=True)
-_join_gold = _gold.copy(deep=True)
+from io import StringIO as _StringIO
+_reordered_gold = _gold.sample(frac=1, random_state=29).to_csv(index=False)
 _read_csv_original = _pd.read_csv
-def _reordered_gold_reader(filename,*args,**kwargs):
-    if str(filename).replace('\\','/').rsplit('/',1)[-1]=='reviews_new_gold.csv':
-        return _join_gold.sample(frac=1,random_state=29).reset_index(drop=True).copy(deep=True)
-    return _read_csv_original(filename,*args,**kwargs)
+def _reordered_gold_reader(filepath_or_buffer, *args, **kwargs):
+    if str(filepath_or_buffer).replace('\\', '/').rsplit('/', 1)[-1] == "reviews_new_gold.csv":
+        filepath_or_buffer = _StringIO(_reordered_gold)
+    return _read_csv_original(filepath_or_buffer, *args, **kwargs)
 try:
     _pd.read_csv = _reordered_gold_reader
-    _rerun = rerun_with(n=_join_input.copy(deep=True),sent=need('sent'))
+    _rerun = rerun_with(n=_ref_reviews.copy(deep=True), sent=_signal_model)
 finally:
     _pd.read_csv = _read_csv_original
 _rerun_audit=_rerun.get('audit')
@@ -829,7 +937,7 @@ audit=pd.DataFrame(rows).set_index('period')
 ### explain
 В `audit` сравните численности и частоты ошибок по синтетическим меткам новой партии по обе стороны границы. Поправка по старым звёздам предполагает перенос ошибок. Если состав отзывов или точность модели изменились, одна поправка на два периода может исказить величину роста.
 
-После расчёта вернитесь к собственному письму из начала проекта. Подпишите доли сигналов, учебных меток жалобы и результат поправки.
+После расчёта добавьте отдельную заметку к сохранённому письму. Подпишите долю сигналов, долю учебных меток жалобы и результат поправки.
 
 ::: tip
 Чтобы отчёт был еженедельным, модели сохраняют (`joblib.dump(sent, "sent.joblib")`, глава 15) и раз в неделю прогоняют через них свежую выгрузку. Раз в квартал модель проверяют на свежей ручной разметке пары сотен отзывов — гости могут начать писать иначе.
