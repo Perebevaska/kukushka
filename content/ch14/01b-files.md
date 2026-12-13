@@ -13,6 +13,8 @@ recap:
 
 Наш набор — аккуратный массив 2000 × 32 × 32. В жизни камера над витриной пишет JPEG-файлы 1920 × 1080 в цвете, тысячи в день. Прежде чем загружать их в numpy, аналитик прикидывает две вещи: сколько это займёт **на диске** и сколько **в памяти** — это разные числа, и разница бывает в десятки раз.
 
+Начните с вырезки `X[0]` из прошлого урока. У неё 32 × 32 пикселя по одному числу `uint8`, значит, на значения нужно 1024 байта. В трёхканальном `uint8` вырезка такого же размера заняла бы 3072 байта, а в трёхканальном `float32` — 12 288. Чтобы узнать размер файла, сохраните вырезку в выбранном формате и посчитайте байты. Ниже `img.nbytes` измеряет объём значений массива, а `len(buf.getvalue())` — объём JPEG или PNG, включая служебные данные формата.
+
 ::: tip Аналогия
 Файл JPEG — как вакуумная упаковка кофе: на полке занимает мало места, но перед варкой её вскрывают, и зерно занимает свой полный объём. В памяти картинка всегда «распакована»: ширина × высота × каналы × байт на число, как бы сильно она ни была сжата на диске.
 :::
@@ -57,7 +59,7 @@ for fmt, opts in [("PNG", {}), ("JPEG", {"quality": 75}), ("JPEG", {"quality": 3
 - `np.array(Image.open(...))` — обратно: файл → массив той же формы и типа `uint8`.
 - `err` — разница с исходными числами; переводим в `int`, чтобы `uint8` не переполнился при вычитании.
 
-**Что получилось:** весь набор — около 2 МБ в `uint8` и 16 МБ в `float64`. PNG вернул ровно те же числа (ошибка 0), но почти не сжал маленький зашумлённый кадр — шум не сжимается. JPEG меньше, но каждый пиксель сдвинулся в среднем на 7 уровней яркости, а отдельные — на 30 с лишним. При `quality=30` файл ещё меньше (456 байт против 648), а ошибка растёт: в среднем 11.4, максимальная — 59. Для обучения на фотографиях это обычно не страшно, а для масок сегментации (урок «Регрессия по фото, детекция и сегментация») JPEG недопустим: на границе маски появятся значения вроде 3 и 252 вместо 0 и 255.
+**Что получилось:** весь набор — около 2 МБ в `uint8` и 16 МБ в `float64`. PNG вернул ровно те же числа (ошибка 0), но почти не сжал маленький зашумлённый кадр. JPEG при `quality=75` занимает около 650 байт. Средняя абсолютная ошибка — около 7 уровней яркости. При `quality=30` файл меньше (около 460 байт), а ошибка растёт: в среднем 11.4, максимальная — 59. Для масок сегментации (урок «Регрессия по фото, детекция и сегментация») важны точные значения пикселей. JPEG может вернуть на границе маски 3 и 252 вместо 0 и 255.
 
 ::: warn Типичные ошибки
 - **`MemoryError` или зависший ноутбук** при `np.array([np.array(Image.open(p)) for p in paths])` на тысячах фото. Сначала посчитайте объём: `n × высота × ширина × 3` байт. Читайте и уменьшайте пакетами: `Image.open(p).convert("L").resize((64, 64))`.
@@ -328,21 +330,41 @@ def roundtrip(img, fmt, **opts):
 
 ### check
 ```python
+import io as _io
+import numpy as _np
 import pandas as _pd
-want = {90: (0.8, 3.04), 75: (0.619, 7.08), 50: (0.492, 9.81), 30: (0.432, 10.93), 10: (0.362, 13.1)}
+from PIL import Image as _Image
+
+_frames = _np.load('showcase.npz')['X'][:100]
+_raw_bytes = _frames.nbytes
+_want = {}
+for _q in [90, 75, 50, 30, 10]:
+    _size = 0
+    _errors = []
+    for _original in _frames:
+        _buffer = _io.BytesIO()
+        _Image.fromarray(_original).save(_buffer, format='JPEG', quality=_q)
+        _size += len(_buffer.getvalue())
+        _buffer.seek(0)
+        with _Image.open(_buffer) as _decoded:
+            _back = _np.array(_decoded, dtype=_np.int16)
+        _errors.append(_np.abs(_back - _original.astype(_np.int16)))
+    _want[_q] = (_size, round(float(_np.mean(_errors)), 2))
+
 t = need('table', _pd.DataFrame)
-assert sorted(int(q) for q in t.index) == sorted(want), f'В индексе table — {sorted(int(q) for q in t.index)}, а нужны качества {sorted(want)}.'
-for q, (sh, m) in want.items():
+assert len(t) == len(_want) and set(t.index) == set(_want), f'В индексе table — {list(t.index)}, а нужны качества {sorted(_want)}.'
+for q, (size, m) in _want.items():
+    sh = round(size / _raw_bytes, 3)
     assert close(t.loc[q, 'share'], sh, 0.0015), f'share при quality={q}: {float(t.loc[q, "share"])}, а нужно {sh}.'
     assert close(t.loc[q, 'mae'], m, 0.011), f'mae при quality={q}: {float(t.loc[q, "mae"])}, а нужно {m}. Вычитайте в int, а не в uint8.'
-assert need('q_half') == max(q for q in want if want[q][0] < 0.5), f'q_half = {need("q_half")}. Ищите самое высокое качество, у которого share < 0.5.'
+assert need('q_half') == max(q for q, (size, _) in _want.items() if 2 * size < _raw_bytes), f'q_half = {need("q_half")}. Сравните с половиной исходного объёма до округления.'
 ```
 
 ### hint
 Внешний цикл — по качествам, внутренний — по кадрам: `roundtrip(img, "JPEG", quality=q)`. Размеры складывайте, ошибки `np.abs(back.astype(int) - img.astype(int))` копите в список и усредняйте.
 
 ### hint
-Строки таблицы удобно копить в словарь `{q: {"share": ..., "mae": ...}}`, а потом `pd.DataFrame(rows).T`. Ответ: `max(q for q in table.index if table.loc[q, "share"] < 0.5)`.
+Сохраните в `rows[q]["share"]` точную долю `size / raw`. Найдите `q_half` среди качеств, для которых эта доля меньше 0.5. Затем соберите таблицу `pd.DataFrame(rows).T.round({"share": 3, "mae": 2})`.
 
 ### solution
 ```python
@@ -368,15 +390,17 @@ for q in [90, 75, 50, 30, 10]:
         n, back = roundtrip(img, "JPEG", quality=q)
         size += n
         errors.append(np.abs(back.astype(int) - img.astype(int)))
-    rows[q] = {"share": round(size / raw, 3), "mae": round(float(np.mean(errors)), 2)}
-table = pd.DataFrame(rows).T
-q_half = max(q for q in table.index if table.loc[q, "share"] < 0.5)
+    rows[q] = {"share": size / raw, "mae": float(np.mean(errors))}
+q_half = max(q for q in rows if rows[q]["share"] < 0.5)
+table = pd.DataFrame(rows).T.round({"share": 3, "mae": 2})
 print(table)
 print(q_half)
 ```
 
 ### explain
 При `quality=90` файлы занимают 80 % исходного объёма с ошибкой около 3 уровней, при 75 — 62 % и ошибка 7, при 50 — уже меньше половины (49 %), но ошибка почти 10. Дальше выигрыш в размере маленький (43 % и 36 %), а ошибка продолжает расти до 13. Качество 75–90 — разумный выбор для архива кадров: на маленьких шумных вырезках сильнее не сожмёшь, а детали начинают теряться.
+
+Проверьте строгое «меньше половины» на другом размере. Из исходных 102 400 байт половина составляет 51 200 байт. Файлы на 51 160 байт проходят, на 51 200 байт — уже нет. В таблице обе доли выглядят одинаково (`0.500`).
 
 ## task: mask | Маска в JPEG | plus
 

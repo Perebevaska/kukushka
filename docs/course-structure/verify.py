@@ -67,7 +67,14 @@ for row in baseline:
         assert [href for cls, href in links if '-full' not in cls] == [
             prev_core + '.html', next_core + '.html'], name
     ids = [t['id'] for t in page['tasks']]
-    assert ids == row['tasks'], (name,ids)
+    expected_ids = row['tasks']
+    if chapter_id == 'ch14' and name == '04c-detection':
+        # Согласуем порядок карточек с порядком ссылок из теории. ID сохранены.
+        expected_ids = ['iou-hand', 'iou', 'box-format', 'mask-iou', 'match', 'nms']
+        assert Counter(expected_ids) == Counter(row['tasks'])
+    assert ids == expected_ids, (name,ids)
+    assert [t['id'] for t in export if t['lesson']==chapter_id+'/'+name and t['kind']=='task']==ids
+    assert [key.split('/')[-1] for key in nb if key.startswith(chapter_id+'/'+name+'/')]==ids
     assert Counter(re.findall('data-q="([^"]+)"',html)) == Counter(row['questions']) == Counter(x for n,x in keys if n==name),name
     if name=='test':
         assert Counter(re.findall(r'class="quiz-c"[^>]*data-lesson="([^"]+)"',html))==Counter(re.findall(r'^::: quiz[ \t]+(\S+)',(src/'test.md').read_text(),re.M))

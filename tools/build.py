@@ -25,13 +25,15 @@ CONTENT = ROOT / 'content'
 SITE = ROOT / 'site'
 CHECKS = ROOT / 'tools' / 'checks'
 ROUTE_CHAPTERS = {'ch02', 'ch04', 'ch07', 'ch08'}
-SPECIALIZATION_CHAPTERS = {'ch09', 'ch10', 'ch11', 'ch12', 'ch13'}
+SPECIALIZATION_CHAPTERS = {'ch09', 'ch10', 'ch11', 'ch12', 'ch13', 'ch14'}
 
 CH08_PROJECTS = {
     '06-project': ('Выбор города для автоматов', 'ch08-sites-template.ipynb', 'подготовка блокнота с письмом'),
     '07-final-project': ('Рекомендация по подписке', 'ch08-subscription-template.ipynb', 'подготовка блокнота, списка адресатов и README'),
 }
 SPECIALIZATION_PROJECTS = {
+    'ch14/05-project': ('Оповещения пекарю (специализация)', 'ch14-project-template.ipynb',
+                        'подготовка журнала вызовов и письма по второй смене'),
     'ch09/05-project': ('Прогноз трат (специализация)', 'ch09-family-template.ipynb',
                         'подготовка блокнота, комплекта для демонстрации и описи'),
     'ch10/05-project': ('Прогноз дневной выручки (специализация)', 'ch10-project-template.ipynb',
@@ -531,7 +533,7 @@ def _nb_tools(root: str, cid: str = '') -> str:
                 'ch11': 'изображения → сравнение моделей → очередь оператора → передача',
                 'ch12': 'время выпуска → прогноз по часам → потребность в людях и стоимость',
                 'ch13': 'отзыв и его ID → сигналы по периодам → письмо управляющей',
-                'ch14': 'кадр и ячейка → выбор правила → следующая смена → письмо пекарю',
+                'ch14': 'кадр и ячейка → выбор правила → следующая смена → письмо управляющей KZN-1',
                 'ch15': 'квартальные срезы → выбор модели → бюджет → передача CRM'}
     filename = f'{cid}-project-template.ipynb' if cid in outlines else 'project-template.ipynb'
     outline = outlines.get(cid, 'цель → данные → предобработка → анализ и модели → выводы, с чек-листом')
@@ -632,7 +634,7 @@ def chapter_route_note(chapter, next_core=None) -> str:
 
 def specialization_route_note(root: str, chapter: str) -> str:
     title = {'ch11': 'Нейросети и зрение', 'ch12': 'Прогноз спроса',
-             'ch13': 'Обработка текстов'}.get(chapter, 'Табличные модели')
+             'ch13': 'Обработка текстов', 'ch14': 'Нейросети и зрение'}.get(chapter, 'Табличные модели')
     return (f'<p class="route-note route-note-core">Сейчас открыта специализация «{title}». '
             f'<a id="{chapter}-leave-deep" href="{root}ch15/01-artifact.html">'
             'Далее по основному пути · подготовить модель к передаче</a></p>')
@@ -780,6 +782,14 @@ def feedback_project_review() -> str:
     ], 'Коллега нашёл цитаты по ID и проверил, как меняется выбор недели при малом числе отзывов.')
 
 
+def showcase_project_review() -> str:
+    return specialization_project_review('ch14/05-project', [
+        ('prepared', 'Сохранил правило первой смены, журнал вызовов второй смены и письмо управляющей KZN-1.'),
+        ('run', 'Перезапустил расчёт. Сверил сигналы по времени и ячейке после перестановки строк и пропуска снимка.'),
+        ('conclusions', 'Объяснил выбор по стоимости, указал пропуски и задержку на второй смене. Отделил наблюдения от предположений о допекании.'),
+    ], 'Коллега восстановил один вызов по снимкам и повторил выбор при другой цене ошибки.')
+
+
 def specialization_project_review(lesson: str, checks, colleague: str) -> str:
     _, template, _ = SPECIALIZATION_PROJECTS[lesson]
     return project_review(checks,
@@ -826,7 +836,7 @@ def specializations(root: str, index_data: list) -> str:
          'Разбор жалоб по точке и неделе. Письмо управляющей с цитатами и планом проверки.'),
         ('Нейросети и зрение', 'Умножение матриц из главы 9 и шаг градиента из главы 10.',
          ('ch11', 'ch14'),
-         'Проверка распознавания цифр и журнал событий по кадрам витрины.'),
+         'Проверка распознавания цифр и журнал событий по кадрам витрины. Выбор правила вызова пекаря и проверка на другой смене.'),
         ('Выпуск и сопровождение моделей', 'Готовый Pipeline, контрольная выборка и метрики.',
          ('ch08/04-monitoring', 'ch08/04b-segments', 'ch15/02-service', 'ch15/02b-service-run',
           'ch15/03-experiments', 'ch15/04-deploy', 'ch15/05-project'),
@@ -978,7 +988,7 @@ def write_chapter_pages(course, ch, extra, index_data):
             if last_core != last:
                 prev = (link(f'{last["id"]}.html', 'prev prev-full', '← Последний урок', last['title']) +
                         link(f'{last_core["id"]}.html', 'prev prev-core', '← Последний урок', last_core['title']))
-        if ch['id'] in ('ch12', 'ch13'):
+        if ch['id'] in ('ch12', 'ch13', 'ch14'):
             inner += '<p class="prose"><a href="../index.html#specializations">Вернуться к карте специализаций</a></p>'
         if ch['id'] == 'ch08':
             nxt = link('../ch15/01-artifact.html', 'next', 'Основной путь →', 'Сохранить модель и подготовить выпускной проект')
@@ -1284,7 +1294,8 @@ def write_lesson(course, ch, ls, L, avail, index_data):
                        'ch10/05-project': sales_project_review,
                        'ch11/05-project': digits_project_review,
                        'ch12/05-project': staffing_project_review,
-                       'ch13/05-project': feedback_project_review}.get(specialization_project, transfer_review)
+                       'ch13/05-project': feedback_project_review,
+                       'ch14/05-project': showcase_project_review}.get(specialization_project, transfer_review)
     if transfer_review or business_project:
         theory_html, heading, transfer = theory_html.partition(f'<h2 id="{transfer_id}">')
         theory_html += (business_project_review(ls['id']) if business_project else transfer_review()) + '\n'
@@ -1337,6 +1348,7 @@ def write_lesson(course, ch, ls, L, avail, index_data):
         transfer_task, optional_step = {
             'ch09/05-project': ('tree-hidden', ' Карточку о составе комплекта можно выполнить по желанию.'),
             'ch10/05-project': ('compare', ' Карточку об августовском выпуске можно выполнить по желанию.'),
+            'ch14/05-project': ('alerts', ' Сценарии допекания можно разобрать по желанию.'),
             'ch13/05-project': ('why', ' Проверку редкой темы и поправку доли можно выполнить по желанию.'),
             'ch12/05-project': ('staffing', ' Подбор модели и квантильный план можно выполнить по желанию.'),
             'ch11/05-project': ('errors', ' Сдвиг и размытие можно исследовать по желанию.'),
