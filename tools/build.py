@@ -24,7 +24,12 @@ ROOT = Path(__file__).resolve().parent.parent
 CONTENT = ROOT / 'content'
 SITE = ROOT / 'site'
 CHECKS = ROOT / 'tools' / 'checks'
-ROUTE_CHAPTERS = {'ch02', 'ch04', 'ch07'}
+ROUTE_CHAPTERS = {'ch02', 'ch04', 'ch07', 'ch08'}
+
+CH08_PROJECTS = {
+    '06-project': ('Выбор города для автоматов', 'ch08-sites-template.ipynb', 'подготовка блокнота с письмом'),
+    '07-final-project': ('Рекомендация по подписке', 'ch08-subscription-template.ipynb', 'подготовка блокнота, списка адресатов и README'),
+}
 
 LEVELS = {
     'warmup': 'Разминка',
@@ -447,7 +452,7 @@ def parse_chapter_extra(ch: dict) -> dict:
             for ref in refs:
                 if ref not in lessons:
                     raise FormatError(f'{ch["id"]}/test.md: ссылка на урок {ref}, которого нет в главе')
-            if ch['id'] in ROUTE_CHAPTERS | {'ch08', 'ch15'}:
+            if ch['id'] in ROUTE_CHAPTERS | {'ch15'}:
                 core = {ls['id'] for ls in ch['lessons'] if ls.get('core')}
                 core_questions = [f'c{i}' for i, ref in enumerate(refs, 1) if ref in core]
                 if ch['id'] in ROUTE_CHAPTERS:
@@ -491,6 +496,11 @@ def _nb_tasks(cid: str) -> int:
 
 
 def _nb_tools(root: str, cid: str = '') -> str:
+    if cid == 'ch08':
+        links = ' и '.join(f'<a href="{root}notebooks/{template}" download>{html.escape(title)}</a>'
+                           for title, template, _ in CH08_PROJECTS.values())
+        return (f'<p>Шаблоны проектов: {links}. '
+                f'<a href="{root}notebooks/check_notebook.py" download>Самопроверка блокнота</a>.</p>')
     outlines = {'ch02': 'цель → данные → гипотезы или вопросы → выводы',
                 'ch03': 'цель → данные → журнал очистки → качество данных → портрет гостей',
                 'ch04': 'главный вывод → журнал очистки → графики → проверка рекомендаций',
@@ -601,13 +611,13 @@ def chapter_route_note(chapter, next_core=None) -> str:
 
 
 def project_review(checks, description, colleague, prefix='project', review_status='', practice=False,
-                   preparation_status=False) -> str:
+                   preparation_status='', heading='Готовность отчёта') -> str:
     fields = ''.join(f'<label><input type="checkbox" data-{prefix}-check="{id_}"> {text}</label>'
                      for id_, text in checks)
     practice_status = '\n  <p data-project-status="practice" class="muted small"></p>' if practice else ''
-    prepared = '\n  <p data-project-status="preparedText" class="muted small"></p>' if preparation_status else ''
-    return f'''<section class="report-review" id="project-review" aria-label="Готовность отчёта">
-  <h3>Готовность отчёта</h3>{practice_status}
+    prepared = f'\n  <p data-project-status="{preparation_status}" class="muted small"></p>' if preparation_status else ''
+    return f'''<section class="report-review" id="project-review" aria-label="{heading}">
+  <h3>{heading}</h3>{practice_status}
   <p>{description}</p>
   {fields}{prepared}
   <p data-{prefix}-status="selfcheck" class="muted small"></p>
@@ -656,7 +666,7 @@ def experiment_project_review() -> str:
         ('conclusions', 'Сверил вывод с проверкой дизайна, изменением доли опозданий, денежным интервалом и допустимой потерей.'),
     ], 'Отметьте готовность блокнота и выполненные проверки. Функция promise_report — по желанию.',
         'Получил подтверждение коллеги, что он независимо запустил блокнот и сверил обоснование решения.',
-        review_status='Нет данных о ревью.', practice=True, preparation_status=True)
+        review_status='Нет данных о ревью.', practice=True, preparation_status='preparedText')
 
 
 def churn_project_review() -> str:
@@ -666,7 +676,7 @@ def churn_project_review() -> str:
         ('conclusions', 'Сверил состав обоих списков на истории и декабрьскую выдачу. Проверил, что вывод о риске соответствует полученным метрикам.'),
     ], 'Заполните <a href="../notebooks/ch06-project-template.ipynb" download>шаблон проекта</a> и отметьте выполненные проверки.',
         'Получил подтверждение коллеги, что он независимо запустил блокнот и сверил списки и выводы.',
-        review_status='Нет данных о ревью.', practice=True, preparation_status=True)
+        review_status='Нет данных о ревью.', practice=True, preparation_status='preparedText')
 
 
 def catering_project_review() -> str:
@@ -676,7 +686,28 @@ def catering_project_review() -> str:
         ('conclusions', 'Сверил состав и порядок обеих очередей, одинаковое число мест и число найденных договоров.'),
     ], 'Заполните <a href="../notebooks/ch07-project-template.ipynb" download>шаблон проекта</a> и отметьте выполненные проверки.',
         'Коллега повторил запуск, загрузил конвейер в новом процессе и сверил обе очереди.',
-        review_status='Нет данных о ревью.', practice=True, preparation_status=True)
+        review_status='Нет данных о ревью.', practice=True, preparation_status='preparedText')
+
+
+def business_project_review(lesson: str) -> str:
+    _, template, _ = CH08_PROJECTS[lesson]
+    if lesson == '06-project':
+        preparation = '<span>Подготовил <code>sites.ipynb</code> с расчётами и письмом директору.</span>'
+        conclusions = 'Сверил состав выборок, риск убытка и решение при двух пределах риска. Проверил, что письмо согласуется с расчётом.'
+        colleague = 'Коллега запустил блокнот с чистого ядра и сверил рекомендацию и письмо директору.'
+    else:
+        preparation = ('<span>Подготовил <code>final-project.ipynb</code> с письмом заказчику, '
+                       '<code>recipients.csv</code> и <code>README.md</code>.</span>')
+        conclusions = ('Сверил уникальность адресатов, бюджет и оценку дополнительной маржи с учётом покупок без предложения. '
+                       'Проверил письмо по расчётам, включая ограничения оценки.')
+        colleague = 'Коллега запустил блокнот по README, сверил список адресатов и проверил письмо заказчику.'
+    return project_review([
+        ('prepared', preparation),
+        ('run', 'Перезапустил ядро, выполнил блокнот целиком из чистой папки и сохранил результат.'),
+        ('conclusions', conclusions),
+    ], f'Скачайте <a href="../notebooks/{template}" download>шаблон проекта</a> и отметьте выполненные проверки.',
+        colleague, review_status='Нет данных о ревью.', practice=True, preparation_status='files',
+        heading='Готовность проекта')
 
 
 def chapter_route_facts(chapter: dict) -> tuple[str, str]:
@@ -696,6 +727,58 @@ def chapter_route_facts(chapter: dict) -> tuple[str, str]:
         facts.append(f'<div class="{class_name}"{route_attr}><div><b>{n_lessons}</b>{lesson_word}</div>'
                      f'<div><b>{len(tasks)}</b>задач, из них {required} {required_label}</div></div>')
     return 'О главе · ' + ''.join(times), '\n    '.join(facts)
+
+
+def specializations(root: str, index_data: list) -> str:
+    chapters = {ch['id']: ch for ch in index_data}
+    paths = [
+        ('Продуктовая аналитика', 'Соединения и группировки, базовые метрики эксперимента.',
+         ('ch02/07-duckdb', 'ch02/07s-subqueries-cte', 'ch02/07a-sql-python',
+          'ch04/05b-cohorts', 'ch04/05c-dau-mau', 'ch08/01b-metric-tree'),
+         'Отчёт по удержанию и активности с объяснением изменения выручки по факторам.'),
+        ('Табличные модели', 'Признаки, разбиение выборки и метрики регрессии из глав 6–7.',
+         ('ch09', 'ch10'),
+         'Сравнение прогноза выручки с простым правилом на будущих датах.'),
+        ('Прогноз спроса', 'Группировки по датам, признаки и оценка регрессии.',
+         ('ch12',),
+         'Прогноз спроса по часам и расчёт числа бариста на смену.'),
+        ('Обработка текстов', 'Подготовка таблиц, классификация и оценка её ошибок.',
+         ('ch13',),
+         'Отчёт о жалобах гостей с проверкой на новых отзывах.'),
+        ('Нейросети и зрение', 'Умножение матриц из главы 9 и шаг градиента из главы 10.',
+         ('ch11', 'ch14'),
+         'Проверка распознавания цифр и журнал событий по кадрам витрины.'),
+        ('Выпуск и сопровождение моделей', 'Готовый Pipeline, контрольная выборка и метрики.',
+         ('ch08/04-monitoring', 'ch08/04b-segments', 'ch15/02-service', 'ch15/02b-service-run',
+          'ch15/03-experiments', 'ch15/04-deploy', 'ch15/05-project'),
+         'Разбор инцидента модели по журналу сервиса и воспроизводимый запуск.'),
+    ]
+    cards = []
+    for title, skills, route, result in paths:
+        minutes = 0
+        links = []
+        for step in route:
+            cid, _, lid = step.partition('/')
+            ch = chapters[cid]
+            if lid:
+                lesson = next(ls for ls in ch['lessons'] if ls['id'] == lid)
+                minutes += lesson['minutes']
+                url, label = lesson['url'], lesson['title']
+            else:
+                minutes += chapter_minutes(ch)
+                url, label = ch['intro'], f'Глава {ch["n"]}. {ch["title"]}'
+            links.append(f'<li><a href="{root}{url}">{html.escape(label)}</a></li>')
+        cards.append(f'''<details class="specialization">
+      <summary>{title} <span class="muted small">· ≈ {fmt_minutes(minutes).strip()}</span></summary>
+      <p><b>Входные навыки.</b> {skills}</p>
+      <ol aria-label="Маршрут">{"".join(links)}</ol>
+      <p><b>Результат.</b> {result}</p>
+    </details>''')
+    return f'''<section class="stage-card specializations" id="specializations">
+    <h2>Специализации</h2>
+    <p class="muted small">Выберите рабочую задачу. Время указано по программе, без итоговых тестов.</p>
+    {''.join(cards)}
+  </section>'''
 
 
 def write_chapter_pages(course, ch, extra, index_data):
@@ -816,21 +899,8 @@ def write_chapter_pages(course, ch, extra, index_data):
             nxt = link('../ch15/01-artifact.html', 'next', 'Основной путь →', 'Сохранить модель и подготовить выпускной проект')
             inner += ('<p class="prose">После урока об артефакте переходите к '
                       '<a href="../ch15/06-final-project.html">выпускному CRM-проекту</a>. '
-                      'Уроки о сервисе можно пройти по рабочей задаче.</p>')
-            routes = [
-                ('ch09', 'Матрица признаков', 'проверить линейный прогноз после смены представления'),
-                ('ch10', 'Таблица продаж', 'сравнить бустинг и простую модель на будущих датах'),
-                ('ch11', 'Таблица и изображения цифр', 'проверить нейросеть и оценить очередь ручной проверки'),
-                ('ch12', 'Почасовой спрос', 'спланировать следующий день'),
-                ('ch13', 'Отзывы гостей', 'найти жалобы и проверить их на новых текстах'),
-                ('ch14', 'Кадры витрины', 'собрать события для сотрудника кофейни'),
-            ]
-            links = ''.join(f'<li><a href="../{cid}/index.html">{source}</a> — {goal}.</li>'
-                            for cid, source, goal in routes)
-            inner += (f'<details class="prose"><summary>Выбрать углубление по задаче</summary><ul>{links}</ul>'
-                      '<p>Для нейросети на NumPy в главе 11 пригодятся умножение матриц из главы 9 '
-                      'и шаг градиента из главы 10. Перед свёрточной сетью в главе 14 повторите '
-                      'прямой проход и обучение из главы 11.</p></details>')
+                      'Можно также выбрать <a href="#specializations">специализацию</a>.</p>')
+            inner += specializations(root, index_data)
         elif next_ch:
             nh = f'{root}{next_ch["id"]}/index.html' if (CONTENT / next_ch['id'] / 'intro.md').exists() else f'{root}index.html#{next_ch["id"]}'
             nxt = link(nh, 'next', f'Глава {next_ch["n"]} →', next_ch['title'])
@@ -1092,6 +1162,7 @@ def write_lesson(course, ch, ls, L, avail, index_data):
     root = '../'
     is_exam = bool(ls.get('exam'))
     project_chapter = ch['id'] if ls['id'] == '09-project' else None
+    business_project = ch['id'] == 'ch08' and ls['id'] in CH08_PROJECTS
     route_aware = ch['id'] in ROUTE_CHAPTERS
     theory_html, toc = with_toc(L['theory'])
     n_sections = len(toc)
@@ -1120,11 +1191,12 @@ def write_lesson(course, ch, ls, L, avail, index_data):
     transfer_id = 'после-проекта'
     transfer_review = {'ch03': crm_project_review, 'ch05': experiment_project_review,
                        'ch06': churn_project_review, 'ch07': catering_project_review}.get(project_chapter)
-    if transfer_review:
+    if transfer_review or business_project:
         theory_html, heading, transfer = theory_html.partition(f'<h2 id="{transfer_id}">')
-        theory_html += transfer_review() + '\n'
+        theory_html += (business_project_review(ls['id']) if business_project else transfer_review()) + '\n'
         after_practice_html = heading + transfer
-        practice_position = next(i for i, (sid, _) in enumerate(toc) if sid == transfer_id)
+        if heading:
+            practice_position = next(i for i, (sid, _) in enumerate(toc) if sid == transfer_id)
     toc.insert(practice_position, ('practice', 'Задачи' if is_exam else 'Практика'))
     if L['meta'].get('recap'):
         toc.append(('recap', 'Что запомнить'))
@@ -1155,11 +1227,18 @@ def write_lesson(course, ch, ls, L, avail, index_data):
             course_tree(root, index_data, ch['id'], ls['id'])]
 
     tasks_html = []
+    transfer_label = 'перейдите к пробе на новом примере'
     transfer_task, optional_step = {
-        'ch05': ('chart', 'Шаг 8 с функцией'),
-        'ch06': ('top', 'Шаг 10 «Тихий риск»'),
-        'ch07': ('final', 'Шаг 10 о скорости ответа'),
+        'ch05': ('chart', ' Шаг 8 с функцией можно выполнить по желанию.'),
+        'ch06': ('top', ' Шаг 10 «Тихий риск» можно выполнить по желанию.'),
+        'ch07': ('final', ' Шаг 10 о скорости ответа можно выполнить по желанию.'),
     }.get(project_chapter, (None, ''))
+    if business_project and after_practice_html:
+        if ls['id'] == '06-project':
+            transfer_task, optional_step = 'profile', ' Шаг 7 с лесом можно выполнить по желанию.'
+            transfer_label = 'откройте разбор выбора города'
+        else:
+            transfer_task = 'fp-honest'
     for i, t in enumerate(L['tasks'], 1):
         after_task = ''
         next_section = ''
@@ -1169,8 +1248,7 @@ def write_lesson(course, ch, ls, L, avail, index_data):
         if t['id'] == transfer_task:
             next_section = f' data-next-section="{transfer_id}"'
             after_task = (f'\n  <p class="task-text">После <a href="#project-review">самопроверки блокнота</a> '
-                          f'<a href="#{transfer_id}">перейдите к пробе на новом примере</a>. '
-                          f'{optional_step} можно выполнить по желанию.</p>')
+                          f'<a href="#{transfer_id}">{transfer_label}</a>.{optional_step}</p>')
         tasks_html.append(f'''<section class="task" id="task-{t["id"]}" data-task="{t["id"]}" data-level="{t["level"]}" data-kind="{'parsons' if t['parsons'] else 'code'}"{next_section}>
   <header class="task-head">
     <span class="task-num">{i}</span>
@@ -1334,7 +1412,8 @@ CS_FILTER = ('<div class="cs-filter"><input type="search" id="cs-filter" placeho
              'aria-label="Фильтр шпаргалки"></div>\n<p class="muted" id="cs-empty" hidden>Ничего не нашлось.</p>')
 NOTES_INNER = ('<p><button class="btn" id="notes-export" hidden>Скачать все заметки (.md)</button></p>\n'
                '<div id="notes-list"></div>')
-STATS_INNER = '''<div class="tiles" id="tiles"></div>
+def stats_inner() -> str:
+    return f'''<div class="tiles" id="tiles"></div>
   <section class="panel"><h2>Решено задач по дням</h2><p class="muted small">Последние 30 дней, считается первое решение задачи.</p>
     <div class="chart" id="chart"></div>
     <details class="chart-table"><summary>Таблицей</summary><div id="chart-table"></div></details></section>
@@ -1343,6 +1422,7 @@ STATS_INNER = '''<div class="tiles" id="tiles"></div>
     <p id="forecast"></p><p id="project-forecast" hidden></p><p id="delivery-project-forecast" hidden></p>
     <p id="experiment-project-forecast" hidden></p><p id="churn-project-forecast" hidden></p>
     <p id="catering-project-forecast" hidden></p>
+    {business_project_forecasts()}
   </section>
   <section class="panel"><h2>По главам</h2><div id="chapters"></div></section>
   <section class="panel"><div id="hard"></div></section>
@@ -1401,7 +1481,7 @@ def write_aux(course, index_data):
     shell('Шпаргалка', CS_FILTER + '\n' + ''.join(blocks), 'cheatsheet',
           'Всё главное из уроков в одном месте: итоги «Что запомнить» и сравнения с SQL. Собирается из уроков автоматически.')
     shell('Мои заметки', NOTES_INNER, 'notes', 'Заметки, которые вы писали в конце уроков.')
-    shell('Статистика', STATS_INNER, 'stats')
+    shell('Статистика', stats_inner(), 'stats')
 
 
 def core_path_block(index_data) -> str:
@@ -1459,6 +1539,35 @@ def stage_two(index_data: list) -> str:
   </section>'''
 
 
+def stage_three(index_data: list) -> str:
+    chapters = [ch for ch in index_data if ch['id'] in {'ch06', 'ch07', 'ch08'}]
+    minutes = sum(ls.get('minutes') or 0 for ch in chapters for ls in ch['lessons'] if ls['core'])
+    minutes += sum(ex.get('minutes') or 0 for ch in chapters for ex in ch.get('exams', []))
+    projects = []
+    for lesson, (title, _, _) in CH08_PROJECTS.items():
+        projects.append(f'''<li data-stage-project="ch08/{lesson}">
+        <a href="ch08/{lesson}.html#project-review">{html.escape(title)}</a>
+        <div data-project-status="practice"></div>
+        <p><span data-project-status="files"></span> <span data-project-status="selfcheck"></span> <span data-project-status="review"></span></p>
+      </li>''')
+    return f'''<section class="stage-card" id="stage-iii">
+    <h2>Этап III. Аналитика с ML</h2>
+    <p class="muted small">Главы 6–8 · ≈ {fmt_minutes(minutes)} на основном пути, без итоговых тестов.</p>
+    <p>Результат этапа — рекомендация по предложению абонемента с оценкой дополнительной маржи. Для завершения этапа подготовьте файлы и самостоятельно проверьте обе работы.</p>
+    <ul class="stage-status">{"".join(projects)}</ul>
+    <p data-stage-iii-status aria-live="polite"></p>
+    <a href="ch15/01-artifact.html">Далее по основному пути · подготовить модель к передаче</a>
+  </section>'''
+
+
+def business_project_forecasts() -> str:
+    return '\n'.join(
+        f'<p hidden data-project-forecast="ch08/{lesson}" data-title="{html.escape(title)}" '
+        f'data-preparation="{html.escape(preparation)}"></p>'
+        for lesson, (title, _, preparation) in CH08_PROJECTS.items()
+    )
+
+
 def write_index(course, index_data):
     root = ''
     chapters = []
@@ -1513,6 +1622,8 @@ def write_index(course, index_data):
   </section>
   {stage_one(index_data)}
   {stage_two(index_data)}
+  {stage_three(index_data)}
+  {specializations(root, index_data)}
   <div id="review"></div>
   <section class="howto">
     <div><b>Читайте и запускайте.</b> Каждый пример в тексте можно изменить и выполнить прямо на странице.</div>

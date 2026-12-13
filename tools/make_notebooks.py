@@ -549,6 +549,97 @@ dates = pd.read_csv(DATA / LABELS_FILE, parse_dates=[
 ]
 
 
+CH08_SITES_TEMPLATE = [
+    ('md', """# Где поставить кофейные автоматы
+
+Сохраните копию как `sites.ipynb`. Положите `sites.csv` в папку `data/` рядом с блокнотом. В архиве курса подходит и `../data/`.
+
+Запишите свой план до чтения разбора. Замените пометки ✎ результатами. После последней ячейки с кодом в каждом разделе запишите вывод в отдельной Markdown-ячейке перед заголовком следующего раздела. Выполните **Restart Kernel and Run All Cells**, сохраните выводы и запустите `python check_notebook.py sites.ipynb`."""),
+    ('md', """## Цель и план
+
+✎ Укажите бюджет, что известно при отборе, как будет оцениваться прибыль, когда город проходит по риску и при каком результате вы отложите запуск."""),
+    ('md', '## Данные и признаки'),
+    ('code', """from pathlib import Path
+import sys
+
+import numpy as np
+import pandas as pd
+import sklearn
+
+RANDOM_STATE = 42
+SURVEY_RANDOM_STATE = 0
+DATA = next((p for p in (Path("data"), Path("../data")) if (p / "sites.csv").is_file()), Path("data"))
+sites = pd.read_csv(DATA / "sites.csv")
+print("Python", sys.version.split()[0], "| pandas", pd.__version__, "| scikit-learn", sklearn.__version__)
+print(sites.groupby("city")["site_id"].agg(rows="size", distinct="nunique"))"""),
+    ('md', """✎ Напишите, что означает одна строка, сколько адресов содержит реестр и что измеряет `profit_k`. Укажите признаки и источник данных."""),
+    ('md', """## Отложенные адреса и модели
+
+✎ Зафиксируйте разбиение каждого города через `random_state=RANDOM_STATE`. Сохраните прогнозы на отложенных адресах и сопоставьте их с оценками реестра по `site_id`. Сравните результат первых 40 по прогнозу со случайными 40, проверяя одни и те же ID в каждой сумме."""),
+    ('code', ''),
+    ('md', """✎ Укажите число обучающих и отложенных адресов и результат сравнения отбора. Какие ошибки прогноза заметны среди выбранных площадок?"""),
+    ('md', """## Риск и решение
+
+✎ На каждом из 1 000 повторов возьмите 300 разных отложенных адресов, затем отберите 40 по прогнозу. Используйте `SURVEY_RANDOM_STATE` для воспроизводимости. Для одного повтора сохраните и проверьте оба списка ID и пересчитайте прибыль. Выведите таблицу среднего, центральных 95 % сценариев и доли убытков. Проверьте функцию выбора на двух пределах риска, включая случай без допустимого города."""),
+    ('code', ''),
+    ('md', """✎ Запишите решение, годовой расход, среднюю прибыль и риск. Укажите, что изменилось при более строгом пределе, и чем отличаются площадки по прогнозу от остальных отложенных адресов."""),
+    ('md', """## Выводы и письмо директору
+
+✎ Напишите письмо о том, где начать и на каких условиях. Назовите расходы, ожидаемую годовую прибыль, диапазон и риск убытка, если рекомендуете запуск. Укажите, что проверите на первых установках и в каком случае пересмотрите решение."""),
+]
+
+
+CH08_SUBSCRIPTION_TEMPLATE = [
+    ('md', """# Кому предложить абонемент «Зерно+»
+
+Сохраните копию как `final-project.ipynb`. Положите `final1.db` в папку `data/` рядом с блокнотом. В архиве курса подходит и `../data/`.
+
+Замените пометки ✎ результатами. После последней ячейки с кодом в каждом разделе запишите вывод в отдельной Markdown-ячейке перед заголовком следующего раздела. Для передачи подготовьте также `recipients.csv` и `README.md`. Выполните **Restart Kernel and Run All Cells**, сохраните выводы и запустите `python check_notebook.py final-project.ipynb --timeout 1800`."""),
+    ('md', """## Цель и первый протокол
+
+✎ Сохраните дату, единицу наблюдения и возможные признаки. Запишите, как разделите наблюдения, что оцените по контролю и при каких условиях отложите кампанию. Укажите цены, горизонт, порядок при равных оценках и лимит, если он предусмотрен."""),
+    ('md', '## Данные и схема'),
+    ('code', """from contextlib import closing
+from pathlib import Path
+import sqlite3
+import sys
+
+import numpy as np
+import pandas as pd
+import sklearn
+
+RANDOM_STATE = 42
+CUTOFF = "2026-07-01"
+DATA = next((p for p in (Path("data"), Path("../data")) if (p / "final1.db").is_file()), Path("data"))
+DB_URI = (DATA / "final1.db").resolve().as_uri() + "?mode=ro"
+with closing(sqlite3.connect(DB_URI, uri=True)) as connection:
+    tables = pd.read_sql_query("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name", connection)
+    pilot = pd.read_sql_query("SELECT guest_id, group_name FROM pilot ORDER BY guest_id", connection)
+print("Python", sys.version.split()[0], "| pandas", pd.__version__, "| scikit-learn", sklearn.__version__)
+print(tables.to_string(index=False))
+print(pilot.groupby("group_name")["guest_id"].nunique())"""),
+    ('md', """✎ Укажите, что означает одна строка в каждом источнике, по каким ключам будут соединения и сколько гостей в группах пилота."""),
+    ('md', """## Признаки и разбиение
+
+✎ Соберите одну строку на гостя с событиями до `CUTOFF`. Проверьте ключи, пропуски и численности до и после соединений. Запросите метки, чтобы сделать стратифицированное разбиение, начиная с `ORDER BY guest_id`. Сохраните ID и используйте тестовые исходы для оценки только после фиксации решения. Проверьте ту же функцию сборки на маленькой копии данных с добавленным событием от 1 июля."""),
+    ('code', ''),
+    ('md', """✎ Какие признаки доступны на дату решения? Что показали проверка среза и сверка численностей?"""),
+    ('md', """## Разведка, модели и стратегии на обучении
+
+✎ Сделайте разрезы конверсии на обучающих ID. Сравните три модели и константу на общих разбиениях, сохранив подготовку внутри конвейеров. Сравните стратегии по прогнозам вне фолда и наблюдениям контроля, укажите знаменатели. Покажите дополнительную маржу после расходов и покупок без предложения."""),
+    ('code', ''),
+    ('md', """✎ Сохраните выбранную модель, признаки, денежный критерий, правило или отказ, контрольную часть, квоту и разрешение ничьих. Укажите, как контрольная численность влияет на вывод. Сделайте запись до открытия тестовых исходов."""),
+    ('md', """## Проверка и список кандидатов
+
+✎ Примените сохранённое правило к отложенным данным один раз. Затем получите исторический список кандидатов вне пилота с заказом до 1 июля и регистрацией до 1 июня. Примените выбранное правило, сопоставьте оценки по `guest_id` и сформируйте профиль адресатов. Сравните дополнительную маржу с рассылкой всем и отказом. Сохраните `recipients.csv` со столбцом `guest_id`; при отказе оставьте строку заголовка. Сверьте ID, порядок, число контактов и стоимость."""),
+    ('code', ''),
+    ('md', """✎ Что показали отложенные данные? Укажите число адресатов, стоимость, контрольные покупки и знаменатель, ожидаемые покупки с предложением и без него, а также дополнительную маржу."""),
+    ('md', """## Выводы и письмо директору
+
+✎ Сообщите директору по лояльности, кому и на какую дату можно предложить абонемент, сколько это будет стоить и какую дополнительную маржу за три месяца вы ожидаете. Опишите наблюдаемые особенности получателей, ограничения и следующую проверку. В README укажите источник базы, зависимости, путь к файлу и шаги для чистого запуска."""),
+]
+
+
 CH10_TEMPLATE = [
     ('md', """# План дневной выручки кофеен
 
@@ -820,9 +911,22 @@ def main() -> int:
     if write_if_changed(OUT / 'project-template.ipynb', tpl):
         changed += 1
         print('project-template.ipynb — обновлён')
-    for cid, sections in [('ch02', CH02_TEMPLATE), ('ch03', CH03_TEMPLATE), ('ch04', CH04_TEMPLATE), ('ch05', CH05_TEMPLATE), ('ch06', CH06_TEMPLATE), ('ch07', CH07_TEMPLATE), ('ch10', CH10_TEMPLATE), ('ch11', CH11_TEMPLATE), ('ch12', CH12_TEMPLATE), ('ch13', CH13_TEMPLATE), ('ch14', CH14_TEMPLATE), ('ch15', CH15_TEMPLATE), ('ch15-service', CH15_SERVICE_TEMPLATE)]:
-        name = f'{cid}-project-template.ipynb'
-        chapter_template = make_template(sections, f'{cid}-template')
+    chapter_templates = {
+        'ch02': CH02_TEMPLATE, 'ch03': CH03_TEMPLATE, 'ch04': CH04_TEMPLATE,
+        'ch05': CH05_TEMPLATE, 'ch06': CH06_TEMPLATE, 'ch07': CH07_TEMPLATE,
+        'ch10': CH10_TEMPLATE, 'ch11': CH11_TEMPLATE, 'ch12': CH12_TEMPLATE,
+        'ch13': CH13_TEMPLATE, 'ch14': CH14_TEMPLATE, 'ch15': CH15_TEMPLATE,
+        'ch15-service': CH15_SERVICE_TEMPLATE,
+    }
+    templates = [(f'{cid}-project-template', f'{cid}-template', sections)
+                 for cid, sections in chapter_templates.items()]
+    templates.extend([
+        ('ch08-sites-template', 'ch08-sites-template', CH08_SITES_TEMPLATE),
+        ('ch08-subscription-template', 'ch08-subscription-template', CH08_SUBSCRIPTION_TEMPLATE),
+    ])
+    for template_name, cell_key, sections in templates:
+        name = f'{template_name}.ipynb'
+        chapter_template = make_template(sections, cell_key)
         if write_if_changed(OUT / name, json.dumps(chapter_template, ensure_ascii=False, indent=1) + '\n'):
             changed += 1
             print(f'{name} — обновлён')

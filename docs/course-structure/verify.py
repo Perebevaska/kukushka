@@ -60,7 +60,7 @@ for row in baseline:
     links = re.findall('<a class="([^"]+)" href="([^"]+)"', nav)
     pager = [href for cls, href in links if '-core' not in cls]
     assert pager == row['pager'],(name,pager,row['pager'])
-    if chapter_id in ('ch04', 'ch07') and name != 'test':
+    if chapter_id in ('ch04', 'ch07', 'ch08') and name != 'test':
         pos = order.index(name)
         prev_core = next((x for x in reversed(order[:pos]) if x in core), 'index')
         next_core = next((x for x in order[pos+1:] if x in core), 'test')
@@ -71,6 +71,12 @@ for row in baseline:
     assert Counter(re.findall('data-q="([^"]+)"',html)) == Counter(row['questions']) == Counter(x for n,x in keys if n==name),name
     if name=='test':
         assert Counter(re.findall(r'class="quiz-c"[^>]*data-lesson="([^"]+)"',html))==Counter(re.findall(r'^::: quiz[ \t]+(\S+)',(src/'test.md').read_text(),re.M))
+        if chapter_id == 'ch08':
+            questions = re.findall(r'class="quiz-c" data-q="([^"]+)" data-lesson="([^"]+)" id="\1" data-core="([01])"', html)
+            assert [qid for qid, _, _ in questions] == row['questions']
+            assert [ref for _, ref, _ in questions] == row['sources']
+            assert [ref for _, ref, flag in questions if flag == '1'] == [ref for ref in row['sources'] if ref in core]
+            assert len(questions) == 15 and sum(flag == '1' for _, _, flag in questions) == 9
     for task in page['tasks']:
         code = f'{chapter_id}/{name}/{task["id"]}'
         for field in ('starter','solution','setup','check'):

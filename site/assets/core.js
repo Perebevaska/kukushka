@@ -389,6 +389,7 @@
     return {
       prepared: prepared,
       preparedText: prepared ? 'Отчёт подготовлен.' : 'Готовность отчёта ещё не отмечена.',
+      files: prepared ? 'Файлы подготовлены.' : 'Готовность файлов ещё не отмечена.',
       remaining: checks.length - checked,
       complete: prepared && checked === checks.length,
       practice: 'Практика проекта · ' + practice.done + ' из ' + practice.total + ' обязательных карточек',

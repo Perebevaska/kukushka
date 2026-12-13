@@ -98,15 +98,17 @@
       }
       D.markDots(document);
       D.markAutumnProject(document);
-      var stage = $('#stage-ii');
-      var complete = $$('[data-stage-project]', stage).map(function (project) {
-        var progress = D.projectProgress(project.dataset.stageProject, reportChecks);
-        $$('[data-project-status]', project).forEach(function (status) {
-          status.textContent = progress[status.dataset.projectStatus];
-        });
-        return progress.complete;
-      }).every(Boolean);
-      $('[data-stage-ii-status]', stage).textContent = complete ? 'Этап завершён.' : 'Этап ещё в работе.';
+      ['ii', 'iii'].forEach(function (id) {
+        var stage = $('#stage-' + id);
+        var complete = $$('[data-stage-project]', stage).map(function (project) {
+          var progress = D.projectProgress(project.dataset.stageProject, reportChecks);
+          $$('[data-project-status]', project).forEach(function (status) {
+            status.textContent = progress[status.dataset.projectStatus];
+          });
+          return progress.complete;
+        }).every(Boolean);
+        $('[data-stage-' + id + '-status]', stage).textContent = complete ? 'Этап завершён.' : 'Этап ещё в работе.';
+      });
       if (D.treeFocus && last && last.lesson) D.treeFocus(last.lesson.split('/')[0]);
       $('#storage-note').textContent = P.mode === 'file'
         ? 'Прогресс и заметки сохраняются в файл progress/progress.json в папке курса.'
@@ -221,6 +223,10 @@
       projectForecast($('#experiment-project-forecast'), 'ch05/09-project', 'Решение по эксперименту', 'подготовка блокнота и трёх предложений руководителю', reportChecks);
       projectForecast($('#churn-project-forecast'), 'ch06/09-project', 'Отчёт по оттоку гостей', 'подготовка блокнота со сравнением очередей и декабрьской выдачей', reportChecks);
       projectForecast($('#catering-project-forecast'), 'ch07/09-project', 'Очереди заявок на кейтеринг', 'подготовка блокнота и комплекта для передачи', reportChecks);
+      $$('[data-project-forecast]').forEach(function (host) {
+        var data = host.dataset;
+        projectForecast(host, data.projectForecast, data.title, data.preparation, reportChecks);
+      });
 
       // главы
       var chHost = $('#chapters'); chHost.innerHTML = '';

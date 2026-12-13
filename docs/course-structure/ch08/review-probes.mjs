@@ -1,0 +1,13 @@
+import {readFileSync as read} from "node:fs";
+import {resolve} from "node:path";
+import {pathToFileURL} from "node:url";
+const indexURL=resolve("site/assets/vendor/pyodide")+"/";
+const {loadPyodide}=await import(pathToFileURL(indexURL+"pyodide.mjs"));
+const py=await loadPyodide({indexURL});
+const rows=JSON.parse(read(process.argv[2])).filter(t=>t.lesson.startsWith("ch08/")&&t.kind==="task");
+for(const file of new Set(rows.flatMap(r=>r.files))) py.FS.writeFile(file,read("site/data/"+file));
+py.FS.writeFile("harness.py",read("site/assets/harness.py"));
+py.FS.writeFile("review_probes.py",read(new URL("./review-probes.py",import.meta.url)));
+py.globals.set("raw",JSON.stringify(rows));
+await py.loadPackagesFromImports("import sklearn, numpy, pandas, sqlite3",{messageCallback(){},errorCallback(){}});
+process.exitCode=py.runPython("import harness, review_probes\nreview_probes.run_probes(raw, harness)");
