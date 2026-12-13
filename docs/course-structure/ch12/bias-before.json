@@ -1,0 +1,13 @@
+{
+  "lesson": "ch12/04-forecast",
+  "kind": "task",
+  "id": "bias",
+  "starter": "import numpy as np",
+  "setup": "import numpy as np\nimport pandas as pd\ns = pd.read_csv(\"app_orders.csv\", parse_dates=[\"datetime\"], index_col=\"datetime\")[\"orders\"]\ns = s[s.index < '2026-08-01']\ntest = s[\"2026-07-01\":]\n_m4 = pd.concat([s.shift(168 * k) for k in range(1, 5)], axis=1).mean(axis=1)\nm4 = _m4[test.index]\n# Ежечасное обновление: оба окна заканчиваются на предыдущем часе.\n_k = s.rolling(168).mean().shift(1) / _m4.rolling(168).mean().shift(1)\nadj = m4 * _k[test.index]",
+  "check": "import numpy as _np\nt, a, b = need('test'), need('m4'), need('adj')\ne, e2 = t - a, t - b\nassert close(need('bias'), round(float(e.mean()), 3), 0.0011), f'bias = {need(\"bias\")}.'\nassert close(need('share_under'), round(float((a < t).mean()), 3), 0.0011), f'share_under = {need(\"share_under\")}.'\nassert close(need('ratio'), round(float(t.sum() / a.sum()), 3), 0.0011), f'ratio = {need(\"ratio\")}.'\nassert close(need('bias_adj'), round(float(e2.mean()), 3), 0.0011), f'bias_adj = {need(\"bias_adj\")}.'\nassert close(need('rmse_m4'), round(float(_np.sqrt((e ** 2).mean())), 3), 0.0011) and close(need('rmse_adj'), round(float(_np.sqrt((e2 ** 2).mean())), 3), 0.0011), 'rmse_m4, rmse_adj — RMSE двух прогнозов.'",
+  "solution": "import numpy as np\n\ne = test - m4\nbias = round(float(e.mean()), 3)\nshare_under = round(float((m4 < test).mean()), 3)\nratio = round(float(test.sum() / m4.sum()), 3)\ne2 = test - adj\nbias_adj = round(float(e2.mean()), 3)\nrmse_m4 = round(float(np.sqrt((e ** 2).mean())), 3)\nrmse_adj = round(float(np.sqrt((e2 ** 2).mean())), 3)\nprint(bias, share_under, ratio, bias_adj, rmse_m4, rmse_adj)",
+  "files": [
+    "app_orders.csv"
+  ],
+  "display": true
+}

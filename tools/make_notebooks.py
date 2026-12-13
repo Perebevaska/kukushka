@@ -812,30 +812,108 @@ python review_digits.py --model model.joblib --input batch.csv --limit 37 --pred
 CH12_TEMPLATE = [
     ('md', """# Почасовой план для выдачи заказов
 
-Сохраните копию блокнота для своей работы. Положите `app_orders.csv` в папку `data/` рядом с ним. Одна строка исходного ряда соответствует часу, метка указывает начало этого часа."""),
-    ('md', '## Что известно при выпуске плана'),
+Сохраните копию блокнота. Положите `app_orders.csv` в папку `data/` рядом с ним. В архиве курса подойдёт и `../data/`. В каждой строке указаны зарегистрированные заказы за час. Метка — начало этого часа. Запускайте ячейки сверху вниз до отметки о сохранении прогноза."""),
+    ('md', """## 1. Правила до просмотра факта
+
+Сравним действующее правило четырёх недель и модель на среднее. Запишите порог RMSE и часы проверки, рабочий интервал, мощность бариста и две пары ставок. На первой паре один недостающий бариста-час стоит 3 условные единицы, один лишний — 1. На второй оба стоят по 1.
+
+В 20:00 закрывается интервал с меткой 19:00. Сверьте его с последней строкой истории. К этой границе отсечём июльскую проверку и обучим модель для первого выпуска августа."""),
     ('code', ANALYTICS_IMPORTS + """
-RANDOM_STATE = 0
+import numpy as np
+from sklearn.ensemble import HistGradientBoostingRegressor
+
 orders_path = data_folder("app_orders.csv") / "app_orders.csv"
-orders = pd.read_csv(orders_path, parse_dates=["datetime"], index_col="datetime")["orders"]
-issued_at = pd.Timestamp("2026-07-31 20:00")
-history = orders.loc[orders.index < issued_at]
-print(history.tail())"""),
-    ('md', """✎ Укажите последний доступный час и время первой и последней строки плана на завтра. До просмотра итогов запишите норматив и стоимость одного недостающего и одного лишнего бариста-часа."""),
-    ('md', """## Выбор в июле
+first_issue = pd.Timestamp("2026-07-31 20:00")
+rmse_limit = 4.3
+capacity = 6
+opening_hour, last_open_hour = 7, 22
+rates = [(3, 1), (1, 1)]
 
-✎ Постройте ориентир и сравните его с моделью на одинаковых завершённых часах. Назовите метрику и зафиксируйте выбор до итоговой оценки."""),
+def history_at(issued_at):
+    archived = pd.read_csv(orders_path, parse_dates=["datetime"], index_col="datetime")["orders"]
+    # Сохраняем только интервалы, которые завершились к выпуску.
+    last_known = issued_at - pd.Timedelta(hours=1)
+    return archived.loc[archived.index <= last_known].sort_index()
+
+history = history_at(first_issue)
+assert history.index.is_unique, "Проверьте дубликаты часов."
+assert history.index[-1] == first_issue - pd.Timedelta(hours=1)
+history.tail(3)"""),
+    ('md', """## 2. Подготовка модели и выпуск на завтра
+
+Функция из урока собирает календарь, лаги 48 и 168 часов, скользящее среднее и ориентир четырёх недель. Расписание акций передано заранее. Для скользящего среднего сдвиг считаем от последней доступной метки до самой дальней цели. При выпуске в 20:00 сдвиг равен 28 часам.
+
+Бустинг запускается знакомыми по главе 8 методами `fit` и `predict`. Здесь это регрессор, он прогнозирует число заказов. Параметры уже выбраны. На июльском срезе в `july` сохраните RMSE ориентира до работы с августовскими фактами."""),
+    ('code', """promo_days = pd.to_datetime([
+    "2026-04-17", "2026-05-22", "2026-06-19", "2026-07-24", "2026-08-21",
+])
+
+def make_features(orders, rolling_lag):
+    orders = orders.asfreq("h")
+    frame = pd.DataFrame({"y": orders})
+    frame["hour"] = frame.index.hour
+    frame["dow"] = frame.index.dayofweek
+    frame["weekend"] = (frame["dow"] >= 5).astype(int)
+    is_promo_day = frame.index.normalize().isin(promo_days)
+    promo_hours = frame["hour"].between(10, 20)
+    frame["promo"] = (is_promo_day & promo_hours).astype(int)
+    frame["lag_48"] = orders.shift(48)
+    frame["lag_168"] = orders.shift(168)
+    frame["roll"] = orders.shift(rolling_lag).rolling(24).mean()
+    weekly_orders = [orders.shift(168 * week) for week in range(1, 5)]
+    frame["mean4w"] = pd.concat(weekly_orders, axis=1).mean(axis=1)
+    return frame
+
+def target_hours(issued_at):
+    tomorrow = issued_at.normalize() + pd.Timedelta(days=1)
+    return pd.date_range(tomorrow, periods=24, freq="h", name="datetime")
+
+rolling_lag = int((target_hours(first_issue)[-1] - history.index[-1]) / pd.Timedelta(hours=1))
+training = make_features(history, rolling_lag).dropna()
+july = training.loc["2026-07-01":, ["y", "mean4w"]]
+print("Известных июльских ответов", len(july))
+# Посчитайте здесь июльскую RMSE по столбцам y и mean4w.
+
+model = HistGradientBoostingRegressor(random_state=0, learning_rate=0.05, max_depth=3)
+model.fit(training.drop(columns="y"), training["y"])
+"""),
+    ('md', """Продлите сетку от истории до последнего целевого часа. При `reindex` уже известные нули остаются нулями. Новые строки получают пустой `y`, включая промежуток до полуночи. Функция собирает признаки, а `reindex(hours)` выбирает ровно 24 целевые метки. Проверьте признаки отдельно от пустого `y`."""),
+    ('code', """def issue_forecasts(history, issued_at, model, rolling_lag):
+    hours = target_hours(issued_at)
+    last_known = issued_at - pd.Timedelta(hours=1)
+    available = history.loc[history.index <= last_known]
+    grid = pd.date_range(available.index.min(), hours[-1], freq="h", name="datetime")
+    extended = available.reindex(grid)
+
+    tomorrow = make_features(extended, rolling_lag).reindex(hours)
+    X_tomorrow = tomorrow.drop(columns="y")
+    assert tomorrow["y"].isna().all(), "На момент выпуска целевые заказы ещё неизвестны."
+    assert X_tomorrow.notna().all().all(), "Проверьте наличие истории для каждого целевого часа."
+    predictions = model.predict(X_tomorrow)
+    return tomorrow[["mean4w", "y"]].assign(issued_at=issued_at, model=np.clip(predictions, 0, None))
+
+first_release = issue_forecasts(history, first_issue, model, rolling_lag)
+assert len(first_release) == 24 and first_release.index.is_unique
+first_release.to_csv(f"release-{first_release.index[0]:%Y-%m-%d}.csv")
+pd.concat([first_release.head(2), first_release.tail(2)])"""),
+    ('md', """**Остановитесь здесь и проверьте выпуск.** В сохранённом CSV должно быть 24 целевых часа 1 августа и пустой `y`. Укажите первый и последний целевые часы и сравните их с последним известным часом истории. Для пробы вызовите `issue_forecasts` для следующей даты в 20:00. Возьмите её историю через `history_at`, оставив модель прежней. Проверьте, как изменились 24 метки."""),
+    ('md', """## 3. Проверка августа и расчёт двух планов
+
+Соберите выпуски на 1–31 августа. Перед каждым вызовом возьмите историю к 20:00 предыдущего дня. Не меняйте обученную модель. Объедините партии и проверьте, что каждая из 744 ожидаемых меток встречается ровно один раз. Сохраните результат с пустым `y`.
+
+Только теперь прочитайте августовский факт и присоедините его по `datetime`. Сверьте число строк и проверьте, что факт есть для каждого прогноза. Посчитайте RMSE обоих прогнозов на 744 часах и проверьте, проходит ли модель порог 4,3 и превосходит ли ориентир."""),
     ('code', ''),
-    ('md', """## Прогноз на завтрашние 24 часа
-
-✎ Подготовьте календарь и признаки по доступной истории. Сохраните время выпуска, целевой час и прогноз каждой процедуры. Проверьте число строк и сохраните прогнозы до соединения с фактом."""),
+    ('md', """Оставьте одни и те же 496 часов с 07:00 по 22:00 включительно для сравнения ошибки и стоимости. На этом срезе покажите RMSE двух прогнозов. Рассчитайте требуемый и запланированный штат, деля заказы на 6, округляя вверх и беря минимум одного бариста. В расписании для остальных часов поставьте ноль. Сохраните оба плана в `august.csv` в столбцах `staff_base` и `staff_model` рядом с прогнозами, временем выпуска, целевой меткой и фактом. Сведите по двум планам дефицит и избыток в бариста-часах, затем примените обе пары ставок из `rates`. В отдельном опыте замените одну ставку и проверьте, сохранился ли выбор."""),
     ('code', ''),
-    ('md', """## Письмо о штате
+    ('md', """## 4. Письмо менеджеру
 
-✎ Сравните заказы и прогноз по часовой метке, а почасовые планы — по нехватке и избытку бариста-часов. Какой план дешевле при записанных ставках? Пересчитайте стоимость при другой ставке. Что ещё нужно знать, чтобы составить график конкретных сотрудников?"""),
+Укажите, выполнено ли требование к прогнозу на 744 часах. Для рабочих часов назовите норматив, нехватку, избыток и стоимость обоих планов при обеих парах ставок. Предложите план для пилота. Укажите, какие данные о работе сотрудников и расходах потребуются для составления реальных смен."""),
+    ('md', """✎ Напишите три предложения менеджеру."""),
+    ('md', """## По желанию. План по квантилю 0,8
+
+На той же истории обучите модель с `loss="quantile", quantile=0.8`. Выпустите её прогнозы для тех же дней и сохраните их в столбце `q80`, а штат по этому плану — в `staff_q80`. Измерьте долю часов, в которых факт не выше прогноза, по всем 744 часам и по 496 рабочим. Сравните стоимость после округления до сотрудников при обеих парах ставок. Дополните письмо отдельным выводом для этого кадрового плана."""),
     ('code', ''),
 ]
-
 
 CH13_TEMPLATE = [
     ('md', """# Сигналы в отзывах о кофейнях

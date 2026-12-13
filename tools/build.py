@@ -25,7 +25,7 @@ CONTENT = ROOT / 'content'
 SITE = ROOT / 'site'
 CHECKS = ROOT / 'tools' / 'checks'
 ROUTE_CHAPTERS = {'ch02', 'ch04', 'ch07', 'ch08'}
-SPECIALIZATION_CHAPTERS = {'ch09', 'ch10', 'ch11'}
+SPECIALIZATION_CHAPTERS = {'ch09', 'ch10', 'ch11', 'ch12'}
 
 CH08_PROJECTS = {
     '06-project': ('Выбор города для автоматов', 'ch08-sites-template.ipynb', 'подготовка блокнота с письмом'),
@@ -36,6 +36,8 @@ SPECIALIZATION_PROJECTS = {
                         'подготовка блокнота, комплекта для демонстрации и описи'),
     'ch10/05-project': ('Прогноз дневной выручки (специализация)', 'ch10-project-template.ipynb',
                         'подготовка блокнота, письма и комплекта для повторного выпуска'),
+    'ch12/05-project': ('Почасовой план смен (специализация)', 'ch12-project-template.ipynb',
+                        'подготовка прогноза на сутки, расчёта смен и письма'),
     'ch11/05-project': ('Распознавание цифр (специализация)', 'ch11-project-template.ipynb',
                         'подготовка блокнота, письма и очереди для проверки'),
 }
@@ -627,7 +629,7 @@ def chapter_route_note(chapter, next_core=None) -> str:
 
 
 def specialization_route_note(root: str, chapter: str) -> str:
-    title = 'Нейросети и зрение' if chapter == 'ch11' else 'Табличные модели'
+    title = {'ch11': 'Нейросети и зрение', 'ch12': 'Прогноз спроса'}.get(chapter, 'Табличные модели')
     return (f'<p class="route-note route-note-core">Сейчас открыта специализация «{title}». '
             f'<a id="{chapter}-leave-deep" href="{root}ch15/01-artifact.html">'
             'Далее по основному пути · подготовить модель к передаче</a></p>')
@@ -759,6 +761,14 @@ def digits_project_review() -> str:
     ], 'Коллега воспроизвёл очередь и повторил отбор на другой партии с меньшим лимитом.')
 
 
+def staffing_project_review() -> str:
+    return specialization_project_review('ch12/05-project', [
+        ('prepared', 'Сохранил в блокноте время выпуска, ставки и 24 почасовых прогноза до присоединения факта. Подготовил письмо менеджеру.'),
+        ('run', 'Перезапустил блокнот и проверил первый и последний час плана. К моменту выпуска все источники уже доступны.'),
+        ('conclusions', 'Сравнил нехватку и избыток людей на одних рабочих часах. Пересчитал стоимость при другой цене нехватки.'),
+    ], 'Коллега повторил выпуск на сутки и проверил расчёт смен при изменении ставки.')
+
+
 def specialization_project_review(lesson: str, checks, colleague: str) -> str:
     _, template, _ = SPECIALIZATION_PROJECTS[lesson]
     return project_review(checks,
@@ -799,7 +809,7 @@ def specializations(root: str, index_data: list) -> str:
          'Сравнение прогноза выручки с простым правилом на будущих датах.'),
         ('Прогноз спроса', 'Группировки по датам, признаки и оценка регрессии.',
          ('ch12',),
-         'Прогноз спроса по часам и расчёт числа бариста на смену.'),
+         'Почасовой план смен на завтра и сравнение затрат при разных ставках.'),
         ('Обработка текстов', 'Подготовка таблиц, классификация и оценка её ошибок.',
          ('ch13',),
          'Отчёт о жалобах гостей с проверкой на новых отзывах.'),
@@ -957,6 +967,8 @@ def write_chapter_pages(course, ch, extra, index_data):
             if last_core != last:
                 prev = (link(f'{last["id"]}.html', 'prev prev-full', '← Последний урок', last['title']) +
                         link(f'{last_core["id"]}.html', 'prev prev-core', '← Последний урок', last_core['title']))
+        if ch['id'] == 'ch12':
+            inner += '<p class="prose"><a href="../index.html#specializations">Вернуться к карте специализаций</a></p>'
         if ch['id'] == 'ch08':
             nxt = link('../ch15/01-artifact.html', 'next', 'Основной путь →', 'Сохранить модель и подготовить выпускной проект')
             inner += ('<p class="prose">После урока об артефакте переходите к '
@@ -1259,7 +1271,8 @@ def write_lesson(course, ch, ls, L, avail, index_data):
                        'ch06': churn_project_review, 'ch07': catering_project_review}.get(project_chapter)
     transfer_review = {'ch09/05-project': family_project_review,
                        'ch10/05-project': sales_project_review,
-                       'ch11/05-project': digits_project_review}.get(specialization_project, transfer_review)
+                       'ch11/05-project': digits_project_review,
+                       'ch12/05-project': staffing_project_review}.get(specialization_project, transfer_review)
     if transfer_review or business_project:
         theory_html, heading, transfer = theory_html.partition(f'<h2 id="{transfer_id}">')
         theory_html += (business_project_review(ls['id']) if business_project else transfer_review()) + '\n'
@@ -1312,6 +1325,7 @@ def write_lesson(course, ch, ls, L, avail, index_data):
         transfer_task, optional_step = {
             'ch09/05-project': ('tree-hidden', ' Карточку о составе комплекта можно выполнить по желанию.'),
             'ch10/05-project': ('compare', ' Карточку об августовском выпуске можно выполнить по желанию.'),
+            'ch12/05-project': ('staffing', ' Подбор модели и квантильный план можно выполнить по желанию.'),
             'ch11/05-project': ('errors', ' Сдвиг и размытие можно исследовать по желанию.'),
         }.get(specialization_project, (transfer_task, optional_step))
     for i, t in enumerate(L['tasks'], 1):
