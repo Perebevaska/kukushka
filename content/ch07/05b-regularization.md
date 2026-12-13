@@ -19,6 +19,8 @@ recap:
 
 В `LogisticRegression` силу штрафа задаёт параметр `C`, причём **наоборот**: `C` — это «сколько свободы дать модели». Маленький `C` — сильный штраф, веса прижаты к нулю. Большой `C` — штраф слабый. По умолчанию `C=1`. Именно об этом «придерживании весов» мы упоминали в главе 6.
 
+В примере оставим 25 % гостей для валидации. На этой группе сравним значения `C`, а модель и скейлер обучим на остальных гостях. Для окончательной оценки понадобится отдельная группа, выделенная до подбора.
+
 ```python
 import numpy as np
 import pandas as pd
@@ -30,22 +32,24 @@ from sklearn.metrics import f1_score, roc_auc_score
 g = pd.read_csv("guests_churn.csv")
 y = g["churned"]
 X = pd.get_dummies(g.drop(columns=["guest_id", "churned", "card_blocked"]), dtype=int).fillna({"avg_check": 0})
-X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.25, random_state=42, stratify=y)
+X_train, X_valid, y_train, y_valid = train_test_split(X, y, test_size=0.25, random_state=42, stratify=y)
 scaler = StandardScaler().fit(X_train)
-Xs_train, Xs_test = scaler.transform(X_train), scaler.transform(X_test)
+Xs_train, Xs_valid = scaler.transform(X_train), scaler.transform(X_valid)
 
 for C in [0.001, 0.01, 0.1, 1, 10]:
     m = LogisticRegression(C=C).fit(Xs_train, y_train)
-    p = m.predict_proba(Xs_test)[:, 1]
+    p = m.predict_proba(Xs_valid)[:, 1]
     print(f"C={C:<6} сумма |весов| {np.abs(m.coef_).sum():5.2f}  "
-          f"AUC {roc_auc_score(y_test, p):.3f}  F1 {f1_score(y_test, m.predict(Xs_test)):.3f}")
+          f"AUC {roc_auc_score(y_valid, p):.3f}  F1 {f1_score(y_valid, m.predict(Xs_valid)):.3f}")
 ```
 
 Что видно:
 
 - чем меньше `C`, тем меньше веса: при `C=0.001` их сумма в пять раз меньше, чем при `C=1`;
-- AUC почти не меняется — порядок гостей по риску сохраняется, даже когда веса сжаты;
-- а F1 при `C=0.001` падает примерно до 0.18: сжатые веса тянут все вероятности к средней доле ушедших (около 0.22), и до порога 0.5 почти никто не дотягивает. Но AUC тот же — значит, порядок гостей верный, и с более низким порогом (урок «Порог по деньгам») такая модель работала бы не хуже.
+- AUC почти не меняется. На валидации модели примерно одинаково часто ставят ушедшего гостя выше оставшегося;
+- F1 при `C=0.001` падает примерно до 0.18. Сжатые веса тянут вероятности к средней доле ушедших (около 0.22), и до порога 0.5 почти никто не дотягивает.
+
+Даже одинаковый AUC оставляет открытым вопрос, кто попадёт в начало очереди. Пусть в двух списках из четырёх гостей факты по убыванию риска идут как `1, 0, 0, 1` и `0, 1, 1, 0`. В каждом списке уходящий гость выше оставшегося в двух парах из четырёх, поэтому AUC равен 0.5. При одном месте первый список находит уходящего, второй пропускает обоих. Если меняете порог или число мест, отдельно проверьте F1, охват или прибыль при нужном правиле отбора.
 
 От `C=0.1` и выше результат почти одинаковый. Это нормально: у нас 1800 гостей и всего 15 признаков, переобучиться линейной модели здесь трудно. Регуляризация по-настоящему спасает, когда признаков много, а строк мало — например, сотни флагов товаров на пару тысяч гостей. Подбирать `C` по кросс-валидации научимся в уроке «Подбор гиперпараметров».
 
@@ -56,13 +60,13 @@ for C in [0.001, 0.01, 0.1, 1, 10]:
 ::: quiz
 Аналитик уменьшил `C` у логистической регрессии с 1 до 0.001. Что произойдёт с моделью?
 
-- [x] Штраф станет сильнее: веса прижмутся к нулю, вероятности стянутся к средней доле ушедших
+- [x] Штраф усилится, веса и разброс вероятностей уменьшатся
   > `C` — обратная сила штрафа. При очень маленьком `C` модели «дороже» любой заметный вес, и её оценки стягиваются к общей доле ухода: до порога 0.5 почти никто не дотягивает.
 - [ ] Штраф ослабнет, веса вырастут, модель сильнее подстроится под train
   > Это частая путаница: у `LogisticRegression` `C` работает наоборот. Слабый штраф — большой `C`.
-- [ ] Порядок гостей по риску перемешается, и AUC упадёт до 0.5
-  > В уроке AUC почти не менялся даже при сильном сжатии весов: порядок сохраняется, страдают ответы при пороге 0.5 — F1 падает.
-- [ ] Ничего: на 15 признаках регуляризация не действует
+- [ ] Ранжирование станет случайным, поэтому AUC упадёт до 0.5
+  > В примере AUC почти не менялся даже при сильном сжатии весов. При пороге 0.5 модель выбирала меньше гостей, и F1 падал.
+- [ ] Веса останутся прежними, поскольку признаков всего пятнадцать
   > Действует всегда: веса при `C=0.001` в пять раз меньше по сумме. Слабо меняются лишь метрики при `C` от 0.1 и выше.
 :::
 
@@ -94,7 +98,7 @@ for r in [0, 1]:
 Почему: ответ зависит только от двух первых столбцов, остальные три — шум. L2 (`l1_ratio=0`) сжимает веса шума, но оставляет их ненулевыми (−0.01, 0.06, 0.09). L1 (`l1_ratio=1`) при сильном штрафе обнуляет все три.
 :::
 
-Теперь на наших гостях:
+Сравним силу штрафа L1 на той же валидационной группе:
 
 ```python
 import pandas as pd
@@ -106,19 +110,19 @@ from sklearn.metrics import roc_auc_score
 g = pd.read_csv("guests_churn.csv")
 y = g["churned"]
 X = pd.get_dummies(g.drop(columns=["guest_id", "churned", "card_blocked"]), dtype=int).fillna({"avg_check": 0})
-X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.25, random_state=42, stratify=y)
+X_train, X_valid, y_train, y_valid = train_test_split(X, y, test_size=0.25, random_state=42, stratify=y)
 scaler = StandardScaler().fit(X_train)
-Xs_train, Xs_test = scaler.transform(X_train), scaler.transform(X_test)
+Xs_train, Xs_valid = scaler.transform(X_train), scaler.transform(X_valid)
 
 for C in [0.005, 0.01, 0.03, 0.1]:
     m = LogisticRegression(C=C, l1_ratio=1, solver="liblinear").fit(Xs_train, y_train)
     w = pd.Series(m.coef_[0], index=X.columns)
     kept = list(w[w != 0].index)
-    auc = roc_auc_score(y_test, m.predict_proba(Xs_test)[:, 1])
+    auc = roc_auc_score(y_valid, m.predict_proba(Xs_valid)[:, 1])
     print(f"C={C}: признаков {len(kept):2}, AUC {auc:.3f}, {kept[:4]}")
 ```
 
-При `C=0.01` от 15 признаков остаются три — давность визита, число визитов и жалобы, — а AUC почти такой же, как у полной модели (около 0.895 против 0.897). Для отдела лояльности это ценный вывод: три понятных числа объясняют уход почти так же хорошо, как вся таблица.
+При `C=0.01` от 15 признаков остаются три — давность визита, число визитов и жалобы. На валидации AUC около 0.895 против 0.897 у полной модели. Модели близки по доле верно упорядоченных пар на этой группе. Для решения о рассылке сравните их при заданном бюджете.
 
 ::: figure l1-l2
 Веса восьми самых сильных признаков. L2 при сильном штрафе (C = 0.01) уменьшает все веса, но оставляет их ненулевыми; L1 при том же C обнуляет всё, кроме давности визита, числа визитов и жалоб.
@@ -216,13 +220,13 @@ bigger = 10 if sum_big > sum_small else 0.01
 
 ## task: c-sweep | Сила регуляризации | base
 
-Для `C` из списка `[0.001, 0.01, 0.1, 1, 10]` обучите `LogisticRegression(C=C)` на стандартизированных признаках. Соберите таблицу `res` с индексом — значениями `C` (в том же порядке) и столбцами:
+Выберите `C` на валидационной группе `X_valid, y_valid`. Для `C` из списка `[0.001, 0.01, 0.1, 1, 10]` обучите `LogisticRegression(C=C)` на стандартизированных признаках обучающей части. Соберите таблицу `res` с индексом из значений `C` в том же порядке и столбцами:
 
 - `coef_sum` — сумма модулей весов;
-- `auc` — ROC-AUC на тесте;
-- `f1` — F1 на тесте при пороге по умолчанию.
+- `auc` — ROC-AUC на валидации;
+- `f1` — F1 на валидации при пороге по умолчанию.
 
-Округлять не нужно. В `best_c` сохраните `C` с наибольшим F1.
+Округлять не нужно. В `best_c` сохраните первое `C` с наибольшим F1. Здесь есть данные только для обучения и выбора. Окончательная оценка проводится отдельно после фиксации `C`.
 
 ### starter
 ```python
@@ -236,9 +240,9 @@ from sklearn.metrics import f1_score, roc_auc_score
 g = pd.read_csv("guests_churn.csv")
 y = g["churned"]
 X = pd.get_dummies(g.drop(columns=["guest_id", "churned", "card_blocked"]), dtype=int).fillna({"avg_check": 0})
-X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.25, random_state=42, stratify=y)
+X_train, X_valid, y_train, y_valid = train_test_split(X, y, test_size=0.25, random_state=42, stratify=y)
 scaler = StandardScaler().fit(X_train)
-Xs_train, Xs_test = scaler.transform(X_train), scaler.transform(X_test)
+Xs_train, Xs_valid = scaler.transform(X_train), scaler.transform(X_valid)
 
 rows = []
 for C in [0.001, 0.01, 0.1, 1, 10]:
@@ -256,28 +260,28 @@ from sklearn.metrics import f1_score as _f1, roc_auc_score as _auc
 _g = _pd.read_csv('guests_churn.csv')
 _y = _g['churned']
 _X = _pd.get_dummies(_g.drop(columns=['guest_id', 'churned', 'card_blocked']), dtype=int).fillna({'avg_check': 0})
-_a, _b, _c, _d = _tts(_X, _y, test_size=0.25, random_state=42, stratify=_y)
-_s = _SS().fit(_a)
-_tr, _te = _s.transform(_a), _s.transform(_b)
+_train, _valid, _y_train, _y_valid = _tts(_X, _y, test_size=0.25, random_state=42, stratify=_y)
+_s = _SS().fit(_train)
+_xs_train, _xs_valid = _s.transform(_train), _s.transform(_valid)
 _Cs = [0.001, 0.01, 0.1, 1, 10]
 _ref = {}
 for _C in _Cs:
-    _m = _LR(C=_C).fit(_tr, _c)
-    _ref[_C] = (_np.abs(_m.coef_).sum(), _auc(_d, _m.predict_proba(_te)[:, 1]), _f1(_d, _m.predict(_te)))
+    _m = _LR(C=_C).fit(_xs_train, _y_train)
+    _ref[_C] = (_np.abs(_m.coef_).sum(), _auc(_y_valid, _m.predict_proba(_xs_valid)[:, 1]), _f1(_y_valid, _m.predict(_xs_valid)))
 _t = need('res', _pd.DataFrame)
 assert {'coef_sum', 'auc', 'f1'} <= set(_t.columns), f'Столбцы res: {list(_t.columns)}. Нужны coef_sum, auc и f1.'
 assert [float(v) for v in _t.index] == _Cs, f'Индекс res: {list(_t.index)}. Нужны значения C по порядку: {_Cs}.'
 for _C in _Cs:
     _cs, _au, _ff = _ref[_C]
     assert close(float(_t.loc[_C, 'coef_sum']), _cs, 1e-3), f'При C={_C} coef_sum = {float(_t.loc[_C, "coef_sum"]):.3f}, а ожидалось {_cs:.3f}. Это сумма модулей: np.abs(model.coef_).sum().'
-    assert close(float(_t.loc[_C, 'auc']), _au, 1e-3), f'При C={_C} auc = {float(_t.loc[_C, "auc"]):.4f}, а ожидалось {_au:.4f}.'
-    assert close(float(_t.loc[_C, 'f1']), _ff, 1e-3), f'При C={_C} f1 = {float(_t.loc[_C, "f1"]):.4f}, а ожидалось {_ff:.4f}.'
+    assert close(float(_t.loc[_C, 'auc']), _au, 1e-3), f'При C={_C} auc = {float(_t.loc[_C, "auc"]):.4f}, а ожидалось {_au:.4f}. Сравните y_valid с вероятностями на Xs_valid.'
+    assert close(float(_t.loc[_C, 'f1']), _ff, 1e-3), f'При C={_C} f1 = {float(_t.loc[_C, "f1"]):.4f}, а ожидалось {_ff:.4f}. Сравните y_valid с классами из predict(Xs_valid).'
 _bc = max(_Cs, key=lambda k: _ref[k][2])
 assert close(float(need('best_c')), _bc), f'best_c = {need("best_c")}, а наибольший F1 у C={_bc}. Подойдёт res["f1"].idxmax().'
 ```
 
 ### hint
-В цикле: `m = LogisticRegression(C=C).fit(Xs_train, y_train)`, затем `rows.append({"C": C, "coef_sum": ..., "auc": ..., "f1": ...})`.
+В цикле обучите `m = LogisticRegression(C=C).fit(Xs_train, y_train)`. На `Xs_valid` возьмите вероятности из `predict_proba` для AUC и классы из `predict` для F1. Сравните с `y_valid`.
 
 ### hint
 `res = pd.DataFrame(rows).set_index("C")`, `best_c = res["f1"].idxmax()`.
@@ -294,9 +298,9 @@ from sklearn.metrics import f1_score, roc_auc_score
 g = pd.read_csv("guests_churn.csv")
 y = g["churned"]
 X = pd.get_dummies(g.drop(columns=["guest_id", "churned", "card_blocked"]), dtype=int).fillna({"avg_check": 0})
-X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.25, random_state=42, stratify=y)
+X_train, X_valid, y_train, y_valid = train_test_split(X, y, test_size=0.25, random_state=42, stratify=y)
 scaler = StandardScaler().fit(X_train)
-Xs_train, Xs_test = scaler.transform(X_train), scaler.transform(X_test)
+Xs_train, Xs_valid = scaler.transform(X_train), scaler.transform(X_valid)
 
 rows = []
 for C in [0.001, 0.01, 0.1, 1, 10]:
@@ -304,8 +308,8 @@ for C in [0.001, 0.01, 0.1, 1, 10]:
     rows.append({
         "C": C,
         "coef_sum": np.abs(m.coef_).sum(),
-        "auc": roc_auc_score(y_test, m.predict_proba(Xs_test)[:, 1]),
-        "f1": f1_score(y_test, m.predict(Xs_test)),
+        "auc": roc_auc_score(y_valid, m.predict_proba(Xs_valid)[:, 1]),
+        "f1": f1_score(y_valid, m.predict(Xs_valid)),
     })
 res = pd.DataFrame(rows).set_index("C")
 best_c = res["f1"].idxmax()
@@ -313,14 +317,14 @@ print(res.round(3))
 ```
 
 ### explain
-AUC от `C` почти не зависит, а F1 — очень: при сильном штрафе вероятности сжимаются к средней доле ушедших и не дотягивают до 0.5. Выбирать `C` по тесту, как здесь, можно только для учебной картинки — честно это делают кросс-валидацией (урок «Подбор гиперпараметров»).
+На этой валидации AUC близок у всех кандидатов, а F1 меняется: при сильном штрафе меньше гостей набирают 0.5. Запишите `best_c` по результатам валидации до открытия отдельного теста. В уроке «Подбор гиперпараметров» будем сравнивать кандидатов по нескольким фолдам.
 
 ## task: lasso | Три признака вместо пятнадцати | plus
 
 Обучите логистическую регрессию с L1-штрафом и `C=0.01` (`solver="liblinear"`) на стандартизированных признаках. Сохраните:
 
 - `kept` — список названий признаков с ненулевым весом (в порядке столбцов `X`);
-- `auc_l1` — ROC-AUC этой модели на тесте (3 знака);
+- `auc_l1` — ROC-AUC этой модели на валидации (3 знака);
 - `auc_l2` — ROC-AUC `LogisticRegression()` на тех же признаках (3 знака).
 
 ### starter
@@ -334,9 +338,9 @@ from sklearn.metrics import roc_auc_score
 g = pd.read_csv("guests_churn.csv")
 y = g["churned"]
 X = pd.get_dummies(g.drop(columns=["guest_id", "churned", "card_blocked"]), dtype=int).fillna({"avg_check": 0})
-X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.25, random_state=42, stratify=y)
+X_train, X_valid, y_train, y_valid = train_test_split(X, y, test_size=0.25, random_state=42, stratify=y)
 scaler = StandardScaler().fit(X_train)
-Xs_train, Xs_test = scaler.transform(X_train), scaler.transform(X_test)
+Xs_train, Xs_valid = scaler.transform(X_train), scaler.transform(X_valid)
 
 ```
 
@@ -361,7 +365,7 @@ assert _got == _k, f'kept = {_got}, а ожидалось {len(_k)} призна
 _v1 = round(_auc(_d, _m1.predict_proba(_te)[:, 1]), 3)
 _v2 = round(_auc(_d, _LR().fit(_tr, _c).predict_proba(_te)[:, 1]), 3)
 assert close(need('auc_l1'), _v1), f'auc_l1 = {need("auc_l1")}, а ожидалось {_v1}.'
-assert close(need('auc_l2'), _v2), f'auc_l2 = {need("auc_l2")}, а ожидалось {_v2}. Это обычная LogisticRegression() на тех же Xs_train и Xs_test.'
+assert close(need('auc_l2'), _v2), f'auc_l2 = {need("auc_l2")}, а ожидалось {_v2}. Это обычная LogisticRegression() на тех же Xs_train и Xs_valid.'
 ```
 
 ### hint
@@ -381,17 +385,17 @@ from sklearn.metrics import roc_auc_score
 g = pd.read_csv("guests_churn.csv")
 y = g["churned"]
 X = pd.get_dummies(g.drop(columns=["guest_id", "churned", "card_blocked"]), dtype=int).fillna({"avg_check": 0})
-X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.25, random_state=42, stratify=y)
+X_train, X_valid, y_train, y_valid = train_test_split(X, y, test_size=0.25, random_state=42, stratify=y)
 scaler = StandardScaler().fit(X_train)
-Xs_train, Xs_test = scaler.transform(X_train), scaler.transform(X_test)
+Xs_train, Xs_valid = scaler.transform(X_train), scaler.transform(X_valid)
 
 l1 = LogisticRegression(C=0.01, l1_ratio=1, solver="liblinear").fit(Xs_train, y_train)
 w = pd.Series(l1.coef_[0], index=X.columns)
 kept = list(w[w != 0].index)
-auc_l1 = round(roc_auc_score(y_test, l1.predict_proba(Xs_test)[:, 1]), 3)
-auc_l2 = round(roc_auc_score(y_test, LogisticRegression().fit(Xs_train, y_train).predict_proba(Xs_test)[:, 1]), 3)
+auc_l1 = round(roc_auc_score(y_valid, l1.predict_proba(Xs_valid)[:, 1]), 3)
+auc_l2 = round(roc_auc_score(y_valid, LogisticRegression().fit(Xs_train, y_train).predict_proba(Xs_valid)[:, 1]), 3)
 print(kept, auc_l1, auc_l2)
 ```
 
 ### explain
-Три признака — давность, частота визитов и жалобы — дают почти тот же AUC, что все пятнадцать. Такую модель легко объяснить и легко внедрить: её можно посчитать даже формулой в Excel. Но «L1 обнулил признак» не значит «признак не связан с уходом» — он может просто дублировать оставшиеся.
+На валидации три признака — давность, частота визитов и жалобы — дают почти тот же AUC, что все пятнадцать. Такую модель легко объяснить и легко внедрить: её можно посчитать даже формулой в Excel. Но «L1 обнулил признак» не значит «признак не связан с уходом» — он может просто дублировать оставшиеся.

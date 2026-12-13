@@ -82,13 +82,13 @@ for t in [0.5, 0.3]:
 ::: quiz
 При пороге 0.3 лес из примера выдаёт 187 бонусов: точность 0.62, полнота 0.87. Отдел лояльности может позволить себе не больше 100 бонусов. Что делать?
 
-- [x] Поднять порог: на показанных данных бонусов станет меньше, точность вырастет, а полнота упадёт — часть уходящих останется без бонуса
-  > Выше черта — меньше «да». На этих данных в бюджет укладывается порог 0.57: ровно 100 бонусов, точность около 0.82, полнота около 0.61. При 0.55 бонусов ещё 105 — больше бюджета.
-- [ ] Опустить порог: так бонусы получат самые рискованные
+- [x] Поднять порог, чтобы отправить меньше бонусов
+  > В примере, запущенном в браузере курса, порог 0.57 даёт 100 бонусов, точность около 0.82 и полноту около 0.61. При 0.55 бонусов 105, что превышает бюджет.
+- [ ] Опустить порог, чтобы отобрать только самых рискованных
   > Ниже порог — больше бонусов, а их и так слишком много. Самых рискованных отбирает как раз высокий порог.
-- [ ] Поднять порог: и точность, и полнота вырастут
+- [ ] Поднять порог, чтобы вырасти и по точности, и по полноте
   > Полнота при более высоком пороге не растёт: уходящие, которые не дотянули до нового порога, бонус больше не получат.
-- [ ] Порог не поможет — нужна другая модель
+- [ ] Переобучить лес, сохранив порог и все остальные решения
   > Порог и есть способ подстроить модель под бюджет. Другая модель может сдвинуть весь компромисс, но эта задача решается порогом.
 :::
 
@@ -613,8 +613,9 @@ _f, _t, _ = _rc(_d, _p)
 from matplotlib.colors import to_rgba as _rgba
 ax = ax_of()
 assert ax.get_visible() and ax.figure.get_visible() and ax.axison and ax.xaxis.get_visible() and ax.yaxis.get_visible(), 'График и его оси должны быть видимыми.'
-for _label in [ax.xaxis.label, ax.yaxis.label, ax.title]:
-    assert _label.get_visible() and _rgba(_label.get_color(), alpha=_label.get_alpha())[3] > 0, 'Подписи осей и заголовок должны быть видимыми.'
+def _visible_text(artist):
+    return artist.get_visible() and _rgba(artist.get_color(), alpha=artist.get_alpha())[3] > 0
+assert _visible_text(ax.xaxis.label) and _visible_text(ax.yaxis.label), 'Подписи осей должны быть видимыми.'
 assert min(ax.get_xlim()) <= 0 and max(ax.get_xlim()) >= 1 and min(ax.get_ylim()) <= 0 and max(ax.get_ylim()) >= 1, 'Покажите ROC и диагональ целиком: оси должны включать от 0 до 1.'
 def _corners(x, y):
     assert len(x) == len(y) and len(x) >= 2 and _np.isfinite(x).all() and _np.isfinite(y).all(), 'ROC должна содержать конечные координаты X и Y.'
@@ -630,7 +631,7 @@ def _corners(x, y):
             points.pop()
         points.append(point)
     return _np.asarray(points)
-from matplotlib.collections import PathCollection as _PC
+from matplotlib.collections import LineCollection as _LC, PathCollection as _PC
 _series = []
 for _line in ax.lines:
     _alpha = _line.get_alpha()
@@ -641,20 +642,35 @@ for _line in ax.lines:
     _has_marker = (_line.get_marker() not in ('None', 'none', '', ' ') and _line.get_markersize() > 0
                    and (_face_visible or _edge_visible))
     assert _line.get_visible() and (_has_line or _has_marker), 'Каждая серия должна быть видимой: проверьте штрих, заливку и контур маркеров, alpha и размеры.'
-    if _has_line:
-        # Учтите промежуточные вершины, которые добавляет ступенчатый стиль линии.
-        _x, _y = _line.get_path().vertices.T
-    else:
-        _x, _y = _line.get_data(orig=False)
-    _series.append((_np.asarray(_x, dtype=float), _np.asarray(_y, dtype=float), _has_line))
+    # Путь линии включает дополнительные вершины ступенчатого стиля.
+    _vertices = _line.get_path().vertices if _has_line else _line.get_xydata()
+    _xy = (_line.get_transform() - ax.transData).transform(_vertices)
+    _series.append((_xy[:, 0], _xy[:, 1], _has_line))
 for _collection in ax.collections:
-    if isinstance(_collection, _PC):
+    if isinstance(_collection, _LC):
+        _segments = _collection.get_segments()
+        _colors = _collection.get_colors()
+        assert _collection.get_visible() and len(_colors) and (_colors[:, 3] > 0).all() and _np.all(_np.asarray(_collection.get_linewidths()) > 0), 'Все отрезки серии должны быть видимыми.'
+        assert _segments and all(len(segment) >= 2 for segment in _segments), 'Линейная серия должна содержать отрезки.'
+        assert _np.allclose(_collection.get_offsets(), 0), 'Для отрезков задайте координаты на осях без смещений.'
+        _to_data = _collection.get_transform() - ax.transData
+        _paths = []
+        for _segment in _segments:
+            _path = _to_data.transform(_segment)
+            _paths.append(_path if tuple(_path[0]) <= tuple(_path[-1]) else _path[::-1])
+        _paths.sort(key=lambda path: tuple(path[0]))
+        for _left, _right in zip(_paths, _paths[1:]):
+            assert _np.allclose(_left[-1], _right[0], atol=1e-10, rtol=0), 'Соедините отрезки серии без разрывов.'
+        _xy = _np.concatenate(_paths)
+        _series.append((_xy[:, 0], _xy[:, 1], True))
+    elif isinstance(_collection, _PC):
         assert _collection.get_visible() and (_collection.get_alpha() is None or _collection.get_alpha() > 0) and _np.any(_collection.get_sizes() > 0), 'Точки ROC должны быть видимыми.'
         _faces, _edges = _collection.get_facecolors(), _collection.get_edgecolors()
         _face_visible = len(_faces) and _np.any(_faces[:, 3] > 0)
         _edge_visible = len(_edges) and _np.any(_edges[:, 3] > 0) and _np.any(_collection.get_linewidths() > 0)
         assert _face_visible or _edge_visible, 'Точки ROC должны иметь видимую заливку или контур.'
-        _xy = _np.asarray(_collection.get_offsets(), dtype=float)
+        _offsets = _np.asarray(_collection.get_offsets(), dtype=float)
+        _xy = (_collection.get_offset_transform() - ax.transData).transform(_offsets)
         _series.append((_xy[:, 0], _xy[:, 1], False))
 assert len(_series) >= 2, 'Нужны ROC-кривая и диагональ; можно рисовать линиями или точками.'
 _want = _corners(_f, _t)
@@ -670,15 +686,16 @@ for _sx, _sy, _ordered in _series:
         _sx, _sy = _sx[::-1], _sy[::-1]
     _got = _corners(_sx, _sy)
     _is_roc = _got.shape == _want.shape and _np.allclose(_got, _want, atol=1e-10, rtol=0)
-    _is_diagonal = (len(_sx) >= 2 and _np.allclose([_sx[0], _sy[0], _sx[-1], _sy[-1]], [0, 0, 1, 1])
-                    and _np.allclose(_sx, _sy, atol=1e-10, rtol=0) and ((_sx >= 0) & (_sx <= 1)).all()
-                    and (_np.diff(_sx) >= 0).all())
+    _is_diagonal = (_np.allclose([_sx[0], _sy[0], _sx[-1], _sy[-1]], [0, 0, 1, 1], atol=1e-10, rtol=0)
+                    and _np.allclose(_sx, _sy, atol=1e-10, rtol=0) and ((_sx >= -1e-10) & (_sx <= 1 + 1e-10)).all()
+                    and (_np.diff(_sx) >= -1e-10).all())
     assert _is_roc or _is_diagonal, 'Серия не совпадает с ROC леса или диагональю x=y. Сверьте все пары FPR/TPR и внутренние точки диагонали.'
     _found_roc |= _is_roc
     _found_diagonal |= _is_diagonal
 assert _found_roc and _found_diagonal, 'Покажите обе серии: ROC леса и диагональ из (0,0) в (1,1). Полная и сокращённая ROC допустимы.'
 assert ax.get_xlabel() and ax.get_ylabel(), 'Подпишите обе оси: set_xlabel и set_ylabel.'
-assert 'ROC' in ax.get_title(), f'Заголовок «{ax.get_title()}» — в нём должно быть слово ROC.'
+assert any('ROC' in _title.get_text() and _visible_text(_title)
+           for _title in (ax._left_title, ax.title, ax._right_title)), 'Добавьте видимый заголовок со словом ROC.'
 assert close(need('auc'), round(_auc(_d, _p), 3)), f'auc = {need("auc")}, а ожидалось {round(_auc(_d, _p), 3)}. roc_auc_score получает вероятности, не ответы predict.'
 
 ```

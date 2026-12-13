@@ -60,7 +60,7 @@ for row in baseline:
     links = re.findall('<a class="([^"]+)" href="([^"]+)"', nav)
     pager = [href for cls, href in links if '-core' not in cls]
     assert pager == row['pager'],(name,pager,row['pager'])
-    if chapter_id == 'ch04' and name != 'test':
+    if chapter_id in ('ch04', 'ch07') and name != 'test':
         pos = order.index(name)
         prev_core = next((x for x in reversed(order[:pos]) if x in core), 'index')
         next_core = next((x for x in order[pos+1:] if x in core), 'test')

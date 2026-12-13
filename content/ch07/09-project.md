@@ -36,18 +36,18 @@ recap:
 - идеальная модель — все 100 %, если договоров меньше 30 % заявок;
 - для правила директора отдельно посчитаем, сколько мест оно занимает и сколько договоров охватывает.
 
-Качество ранжирования по всем парам положительных и отрицательных заявок измеряет ROC-AUC (урок «Порог, PR- и ROC-кривые»): насколько часто заявка с договором стоит в списке выше заявки без него. Поэтому настройки будем подбирать по AUC, а отчитываться перед директором — долей пойманных договоров.
+ROC-AUC измеряет качество порядка по всем парам «заявка с договором — заявка без договора». По нему подберём настройки на обучающих фолдах. Охват измеряет качество верхушки при заданном числе мест. Два порядка с одинаковым AUC могут дать разный охват. На календарном тесте покажем оба показателя.
 
 ::: quiz
 Менеджеры обзванивают заявки на кейтеринг по списку из модели и успевают позвонить в 30 % заявок. Какая метрика лучше всего описывает пользу модели?
 
 - [x] Доля всех будущих договоров, которая попала в верхние 30 % списка
   > Так метрика отвечает на вопрос директора: сколько сделок мы поймаем при том же числе звонков.
-- [ ] Accuracy на всех заявках
+- [ ] Доля правильных прогнозов договора среди всех заявок календарной партии
   > Менеджеры звонят не всем, а качество ниже 30 % списка не влияет на результат.
-- [ ] ROC-AUC
+- [ ] ROC-AUC ранжирования заявок по вероятности будущего договора
   > Полезная общая мера ранжирования, но она смотрит на весь список, а не на верхушку.
-- [ ] Число заявок в базе
+- [ ] Число заявок, зарегистрированных в CRM за оцениваемый период
   > Это объём данных, а не качество модели.
 :::
 
@@ -87,7 +87,19 @@ top = np.argsort(-score)[:int(0.3 * len(score))]
 print(deal[top].sum() / deal.sum())
 ```
 
-Для самостоятельной работы скачайте [каркас блокнота](../notebooks/project-template.ipynb) и [check_notebook.py](../notebooks/check_notebook.py). Сохраните в папку `data/` рядом с блокнотом [заявки](../data/catering_leads.csv) и [паспорт дат](../data/catering_labels.csv). Связывайте строки по `lead_id`. В паспорте `label_available_at` указывает, с какого момента известен исход за полные 30 дней. В отчёте сохраните временные границы, выбранные до теста настройки, одну итоговую оценку и две поимённые очереди одинакового размера. Передайте блокнот с выводами, сохранённый `.joblib` и модуль своих шагов подготовки, если они использованы. Проверьте загрузку в новом процессе на сырой строке с новой датой и незнакомой категорией. Рядом укажите версии библиотек и точный порядок выбора при одинаковых рисках.
+## Самостоятельный отчёт
+
+Скачайте [каркас блокнота](../notebooks/ch07-project-template.ipynb) и [check_notebook.py](../notebooks/check_notebook.py). Сохраните блокнот как `catering.ipynb`. В папку `data/` рядом с ним положите [заявки](../data/catering_leads.csv) и [паспорт дат](../data/catering_labels.csv).
+
+1. **До первого `fit`.** Запишите единицу строки, ключ, момент решения и поля, доступные к этому моменту. Назовите поле, которое придётся исключить при переносе оценки на регистрацию, и укажите, где в рабочей CRM проверите время ответа и открытый статус. Зафиксируйте, по какому признаку выберете настройки, как сравните две очереди и какой результат будет основанием для пилота. Укажите решение при ничьей или проигрыше модели.
+2. **Паспорт и календарная граница.** Свяжите CSV по `lead_id` один к одному и сверьте `created`. Договор засчитывается от `created` включительно до `target_end_exclusive` исключительно. Полный исход доступен с `label_available_at`. Финальная партия начинается 21 июля 2026 года в 10:58. Для обучения возьмите заявки, чьи метки созрели строго до этой границы. Сверьте 1869 обучающих заявок до 21 июня 10:58, промежуток из 381 заявки и 750 отложенных заявок. Их полные исходы доступны на дату оценки 26 октября. Связи с целью исследуйте только на обучающей части.
+3. **Выбор на обучающей части.** Соберите конвейер для сырой строки. Функцию календарных признаков определите в `lead_features.py` рядом с блокнотом и импортируйте перед сборкой конвейера. Сравните сетку шага 8 по среднему ROC-AUC на пяти общих фолдах. Запишите настройки до открытия исходов финальной партии. Для рабочего сравнения по фиксированной квоте можно заранее выбрать охват на фолдах как критерий подбора. Здесь сохраняем подбор по AUC и отдельно проверяем охват.
+4. **Одна оценка на финальной партии.** Покажите AUC и охват в первых 30 % списка модели, то есть в 225 местах. Для прямого сравнения сначала отберите заявки по правилу директора и получите целое число `k`. Затем возьмите первые `k` по модели. Укажите объём очереди, число и долю всех договоров в каждой. При равном риске первой идёт заявка с меньшим `lead_id`. Сохраните обе очереди длины `k` в одном файле `queues.csv` со столбцами `model_id` и `rule_id`. В первом столбце идёт очередь по модели, во втором — все ID правила по возрастанию.
+5. **Решение и проверка эффекта.** Рекомендуйте одну политику для пилота по заранее записанному правилу. Чтобы оценить число договоров благодаря смене политики, предложите, как случайно назначить сопоставимым группам заявок две политики с одинаковым бюджетом звонков. Опишите, какие исходы через 30 дней сравните среди всех заявок каждой группы. Отдельно укажите, какие данные понадобятся для ежедневной выдачи.
+
+Сохраните обученный конвейер в `catering.joblib`. В новом процессе из папки проекта загрузите файл и сравните вероятности до и после загрузки на сырой заявке с новой датой, пропуском и незнакомой категорией. Зафиксируйте версии Python, pandas, scikit-learn и joblib. Добавьте в блокнот выводы и сохраните результаты после **Restart Kernel and Run All Cells**.
+
+Зачёт карточек показывает результат отдельных упражнений. Для готовности отчёта соберите `catering.ipynb`, `lead_features.py`, `catering.joblib` и `queues.csv`. Для самопроверки запустите `python check_notebook.py catering.ipynb` и вручную сверьте календарные части, заложенные настройки, размер и порядок обеих очередей, последнее место и подсчёт договоров. Отметьте выполненное в панели [«Готовность отчёта»](#project-review). По желанию попросите коллегу повторить запуск и сверить вывод для директора.
 
 ## План
 
@@ -122,6 +134,36 @@ print(deal[top].sum() / deal.sum())
 ## Вопрос из другой области
 
 Ремонтная служба может осмотреть семь устройств в день. Две модели оценили одни и те же устройства, у нескольких оценок есть ничья на седьмом месте. Задайте порядок по ID до просмотра исходов и составьте две очереди ровно по семь мест. Как сравнить охват реальных поломок на историческом дне с известными исходами всех устройств? Какие данные потребуются для сравнения политик в новом рабочем дне?
+
+## После проекта
+
+Служба выездных мероприятий завершила пробную смену. В [выгрузке](../data/catering_shift.csv) 40 разных заявок, которые на начало смены были открыты и доступны менеджерам. Исход за следующие 30 дней уже известен для каждой заявки. Значение `converted = 1` означает договор. Сравните два способа назначить звонки. Модель ставит первыми заявки с большим `model`, диспетчер — с большим числом баллов `points`. При равенстве выше меньший `lead_id`. Оба порядка заданы до просмотра исходов.
+
+Команда успевает связаться с 30 % заявителей. Подготовьте поимённые очереди по порядку для обоих способов. Объясните последнее место. Сколько звонков пришлось бы на заявки с договором? Какая доля выбранных заявок закончилась договором и какую долю всех договоров удалось охватить? Запишите расчёты и рекомендацию до открытия продолжения.
+
+<details>
+<summary>Теперь доступно 20 %</summary>
+
+Изменилось только число доступных менеджеров. Для той же смены теперь есть время на 20 % заявок. Составьте обе очереди заново и сравните их тем же способом. Что произошло с рекомендацией? Нужно ли заново подбирать модель по этим данным? Руководитель хочет по разнице в числе договоров оценить, сколько дополнительных продаж принесут звонки. Что вы ему ответите?
+
+</details>
+
+<details>
+<summary>Сверить после обеих попыток</summary>
+
+При 30 % у каждой стратегии 12 мест.
+
+- Модель — S02, S39, S22, S33, S35, S30, S01, S20, S37, S04, S16, S15. На границе S15 опережает S40 по ID. Из выбранных заявок договором закончились 7 из 12, охват — 7 из 10 всех договоров.
+- Диспетчер — S40, S33, S12, S01, S30, S22, S20, S19, S37, S38, S17, S10. На границе S10 опережает S15 по ID. Точность очереди — 5 из 12, охват — 5 из 10.
+
+При 20 % у каждой стратегии 8 мест.
+
+- Модель — S02, S39, S22, S33, S35, S30, S01, S20. На границе S20 опережает S37 по ID. Точность — 4 из 8, охват — 4 из 10.
+- Диспетчер — S40, S33, S12, S01, S30, S22, S20, S19. На границе S19 опережает S37 по ID. Точность — 5 из 8, охват — 5 из 10.
+
+При 12 местах больше прошлых договоров оказалось в очереди модели, при 8 — в очереди диспетчера. Для нового лимита достаточно укоротить оба уже заданных порядка. Чтобы оценить дополнительные договоры от смены политики, случайно назначьте сопоставимым группам две политики при одинаковом бюджете на звонки. Через 30 дней сравните доли договоров среди всех заявок каждой группы.
+
+</details>
 
 ## Практика
 
@@ -527,9 +569,11 @@ print(evening_share, evening_rate, day_rate, evening_wait, day_wait)
 В `d` доступна таблица заявок. Соберите модель, которую можно вызвать на сырой строке CRM.
 
 - В `y` возьмите `converted`. В `X` оставьте исходные поля заявки, включая строковый `created`. Удалите `lead_id`, `contract_rub`, `converted` и ранее вычисленные `hour`, `weekday`, `evening`, если они есть.
-- По времени `created` сформируйте `X_train`, `y_train` из строк до 21 июня 10:58 и `X_test`, `y_test` из строк начиная с 21 июля 10:58. Между границами проходят 30 дней. Проверьте размеры 1869 и 750 и сохраните исходные индексы.
+- По времени `created` сформируйте `X_train`, `y_train` из строк до 21 июня 10:58 и `X_test`, `y_test` из строк начиная с 21 июля 10:58. Между границами проходят 30 дней. Проверьте размеры 1869 и 750 и сохраните исходные индексы. В обучающей части сохраните порядок строк исходного CSV. `kf` распределяет заявки по фолдам по позициям строк, поэтому нужен общий порядок для всех вариантов.
 - В начале `pre` поставьте `FunctionTransformer` с функцией, которая копирует таблицу и добавляет час, день недели и флаг вечера из `created`. Следом в `ColumnTransformer` подготовьте списки из заготовки. Для чисел нужны медиана и `StandardScaler`, для категорий — заполнение строкой «не указан» и `OneHotEncoder(handle_unknown="ignore")`.
 - Соедините шаги в `Pipeline([("prep", pre), ("model", LogisticRegression(max_iter=2000))])` и сохраните его в `pipe`.
+
+В шаге 4 признаки посчитаны прямо в таблице для исследования. Теперь поместите тот расчёт в функцию. Передайте саму функцию в `FunctionTransformer`, как в уроке о Pipeline. Так первый шаг вычисляет признаки из `created` и при обучении, и для новой сырой строки. Медианы и категории запоминают следующие шаги при обучении. Для сохранения модели используйте функцию верхнего уровня из `lead_features.py`, чтобы новый процесс мог импортировать её при загрузке.
 
 Сохраните `n_features` — сколько столбцов получается после `pre` на обучающей части, и `cv_auc` — средний ROC-AUC конвейера на фолдах `kf` по обучающей части (3 знака).
 
@@ -585,7 +629,7 @@ from sklearn.model_selection import train_test_split, KFold, cross_val_score
 from sklearn.compose import ColumnTransformer
 from sklearn.pipeline import Pipeline, make_pipeline
 from sklearn.impute import SimpleImputer
-from sklearn.preprocessing import OneHotEncoder, StandardScaler
+from sklearn.preprocessing import FunctionTransformer, OneHotEncoder, StandardScaler
 from sklearn.linear_model import LogisticRegression
 kf = KFold(n_splits=5, shuffle=True, random_state=42)
 num = ["guests", "budget_pp", "days_to_event", "response_hours", "repeat_client", "tasting",
@@ -600,6 +644,7 @@ _x = need('X', _pd0.DataFrame)
 assert 'contract_rub' not in _x.columns, 'contract_rub в X — это утечка из шага 1: сумма договора известна только после договора.'
 assert 'converted' not in _x.columns and 'lead_id' not in _x.columns , 'Уберите из X lead_id и сам ответ converted; created остаётся для конвейера.'
 assert _x.columns.is_unique and set(_x.columns) == set(_X.columns), f'Столбцы X: {list(_x.columns)}, а ожидались {list(_X.columns)}. Без get_dummies — сырые столбцы.'
+assert need('X_train', _pd0.DataFrame).index.equals(_Xtr.index) and need('y_train', _pd0.Series).index.equals(_ytr.index), 'Сохраните исходные индексы и порядок строк CSV в X_train и y_train: kf распределяет заявки по их позициям.'
 from pandas.testing import assert_frame_equal as _frame_equal, assert_series_equal as _series_equal
 for _name, _expected in [('X', _X), ('X_train', _Xtr), ('X_test', _Xte)]:
     _submitted = need(_name, _pd0.DataFrame)
@@ -997,11 +1042,11 @@ print(rule_share, rule_catch, random_catch)
 - `C`: 0.01, 0.1, 1, 10;
 - `class_weight`: `None`, `"balanced"`
 
-с `cv=kf` и `scoring="roc_auc"` на обучающей части. AUC использует пары по всему списку. В первом фолде 374 заявки и 41 договор. Базовая модель нашла 34 договора в первых 112 заявках. Полнота равна 34/41, точность списка — 34/112. По другим фолдам число договоров и состав верхушки меняются. Можно подбирать модель непосредственно по полноте при фиксированном бюджете, если именно он определяет решение. Сохраните обученный поиск в `grid`, а также:
+с `cv=kf` и `scoring="roc_auc"` на обучающей части. Оставьте стандартный `refit=True`, чтобы поиск обучил выбранный конвейер на всей обучающей части. AUC использует пары по всему списку. В первом фолде 374 заявки и 41 договор. Базовая модель нашла 34 договора в первых 112 заявках. Полнота равна 34/41, точность списка — 34/112. По другим фолдам число договоров и состав верхушки меняются. Можно подбирать модель непосредственно по полноте при фиксированном бюджете, если именно он определяет решение. Сохраните обученный поиск в `grid`, а также:
 
 - `best_params` — лучшие настройки (`best_params_`);
 - `best_auc` — лучший средний AUC (3 знака);
-- `res` — `pd.DataFrame(grid.cv_results_)`;
+- `res` — `pd.DataFrame(grid.cv_results_)`. Средние оценки можно сохранить с полной точностью или все округлить до трёх знаков;
 - `spread` — разницу между лучшим и худшим `mean_test_score` из `res` (3 знака).
 
 ### setup
@@ -1094,22 +1139,51 @@ from sklearn.model_selection import GridSearchCV
 from sklearn.model_selection import GridSearchCV as _GS
 _d, _X, _y, _Xtr, _Xte, _ytr, _yte, _k = _ref()
 _g = need('grid', _GS)
-assert hasattr(_g, 'best_params_'), 'grid не обучен: вызовите grid.fit(X_train, y_train).'
-assert len(_g.cv_results_['params']) == 8, f'В сетке {len(_g.cv_results_["params"])} комбинаций, а нужно 8: четыре C × два class_weight. Имена параметров — model__C и model__class_weight.'
+assert hasattr(_g, 'best_estimator_'), 'Обучите grid на X_train, y_train и сохраните итоговый конвейер через refit.'
+_actual = _g.cv_results_
+assert len(_actual['params']) == 8, f'В сетке {len(_actual["params"])} комбинаций, а нужно 8: четыре C × два class_weight. Имена параметров — model__C и model__class_weight.'
 _w = _GS(_P0([('prep', _pre0()), ('model', _LR0(max_iter=2000))]),
          {'model__C': [0.01, 0.1, 1, 10], 'model__class_weight': [None, 'balanced']},
          cv=_k, scoring='roc_auc').fit(_Xtr, _ytr)
-assert dict(need('best_params')) == _w.best_params_, f'best_params = {need("best_params")}, а ожидалось {_w.best_params_}. Проверьте scoring="roc_auc" и cv=kf.'
-assert close(need('best_auc'), round(_w.best_score_, 3)), f'best_auc = {need("best_auc")}, а ожидалось {round(_w.best_score_, 3)}: это grid.best_score_.'
-_rr = need('res', _pd0.DataFrame)
-assert 'mean_test_score' in _rr.columns and len(_rr) == 8, 'res — pd.DataFrame(grid.cv_results_): 8 строк, есть столбец mean_test_score.'
-assert 'params' in _rr and len(_rr['params']) == len(_w.cv_results_['params']), 'В res сохраните сочетания параметров.'
 _key = lambda p: tuple(sorted(p.items()))
-_expected_scores = {_key(p): v for p, v in zip(_w.cv_results_['params'], _w.cv_results_['mean_test_score'])}
-_scores = {_key(p): v for p, v in zip(_rr['params'], _rr['mean_test_score'])}
-assert set(_scores) == set(_expected_scores) and all(close(_scores[k], v, .0006) for k, v in _expected_scores.items()), 'Оценка mean_test_score в представленной таблице должна соответствовать сочетанию параметров.'
-_m = _w.cv_results_['mean_test_score']
+_expected = _w.cv_results_
+_expected_rows = {_key(p): i for i, p in enumerate(_expected['params'])}
+_actual_keys = [_key(p) for p in _actual['params']]
+assert set(_actual_keys) == set(_expected_rows), 'Проверьте значения model__C и model__class_weight в сетке.'
+_order = [_expected_rows[k] for k in _actual_keys]
+_score_columns = ['mean_test_score'] + [f'split{i}_test_score' for i in range(_w.n_splits_)]
+assert _g.n_splits_ == _w.n_splits_ and all(
+    col in _actual and _np0.allclose(_actual[col], _expected[col][_order], atol=1e-8, rtol=0)
+    for col in _score_columns
+), 'Оценки grid должны соответствовать кандидатам на пяти обучающих фолдах. Проверьте cv=kf, scoring="roc_auc" и вызов fit(X_train, y_train).'
+assert _g.best_params_ == _w.best_params_ and close(_g.best_score_, _w.best_score_, 1e-8), 'Проверьте, что grid выбрал лучший средний ROC-AUC.'
+assert dict(need('best_params')) == _g.best_params_, 'Сохраните best_params из представленного grid.best_params_.'
+assert close(need('best_auc'), round(_g.best_score_, 3)), 'Сохраните best_auc из grid.best_score_ с округлением до трёх знаков.'
+_rr = need('res', _pd0.DataFrame)
+_param_names = ('model__C', 'model__class_weight')
+_columns = {'params', 'mean_test_score'} | {'param_' + p for p in _param_names}
+assert _columns <= set(_rr.columns) and len(_rr) == 8, 'В res нужны восемь строк со столбцами params, param_model__C, param_model__class_weight и mean_test_score из grid.cv_results_.'
+_grid_scores = dict(zip(_actual_keys, _actual['mean_test_score']))
+_report_scores = {_key(p): v for p, v in zip(_rr['params'], _rr['mean_test_score'])}
+assert set(_report_scores) == set(_grid_scores), 'Сохраните в res все восемь сочетаний параметров из grid.cv_results_.'
+for _name in _param_names:
+    _values = [None if _pd0.isna(v) else v for v in _rr['param_' + _name]]
+    assert _values == [p[_name] for p in _rr['params']], f'В каждой строке res столбец param_{_name} должен совпадать со значением в params.'
+_exact = all(close(_report_scores[k], v, 1e-8) for k, v in _grid_scores.items())
+_rounded = all(close(_report_scores[k], round(v, 3), 1e-8) for k, v in _grid_scores.items())
+assert _exact or _rounded, 'Проверьте соответствие mean_test_score параметрам. Сохраните все средние без округления или округлите все до трёх знаков.'
+_m = _actual['mean_test_score']
 assert close(need('spread'), round(_m.max() - _m.min(), 3)), f'spread = {need("spread")}, а ожидалось {round(_m.max() - _m.min(), 3)}: max − min столбца mean_test_score.'
+_best = _g.best_estimator_
+assert isinstance(_best, _P0) and all(_best.get_params().get(k) == v for k, v in _g.best_params_.items()), 'В grid.best_estimator_ нужен обученный конвейер с выбранными параметрами.'
+_raw = _Xte.iloc[::13].copy()
+_raw.loc[_raw.index[:2], 'created'] = ['2026-10-01 18:59', '2026-10-01 19:00']
+_raw.loc[_raw.index[0], 'channel'] = 'новый канал'
+_raw.loc[_raw.index[1], 'budget_pp'] = _np0.nan
+assert _np0.allclose(
+    _best.predict_proba(_raw[_raw.columns[::-1]]), _w.predict_proba(_raw),
+    atol=1e-6, rtol=1e-6,
+), 'Выбранный конвейер должен принимать сырые заявки и давать прогноз после обучения на всей X_train.'
 ```
 
 ### hint
@@ -1312,7 +1386,7 @@ rule_ids = sorted(d.loc[X_test.index[rule], 'lead_id'].tolist())
 
 Один из самых сильных сигналов модели — `response_hours`, и вывод «отвечайте быстрее — будет больше договоров» напрашивается. Проверим две вещи.
 
-**Модель без скорости.** Если ставить приоритет **в момент прихода** заявки, скорости ответа ещё нет. Соберите такую же подготовку без `response_hours` (список `num_now`), конвейер с `LogisticRegression(max_iter=2000)`, обучите на `X_train` и сохраните `catch_now` — `catch_rate` на тесте (3 знака).
+**Модель без скорости.** Если ставить приоритет **в момент прихода** заявки, скорости ответа ещё нет. Соберите такую же подготовку без `response_hours` (список `num_now`), обучите конвейер с `LogisticRegression(max_iter=2000)` на обучающей части и оставьте его в переменной, например `now`. Он должен принимать сырую заявку без столбца `response_hours`. При добавлении этого столбца прогноз должен остаться прежним. Сохраните `catch_now` — `catch_rate` на тесте (3 знака).
 
 **Менеджер Олег.** У Олега конверсия ниже, чем у коллег. Сохраните по всей таблице `d` (3 знака):
 
@@ -1415,9 +1489,32 @@ num_now = [c for c in num if c != "response_hours"]
 
 ### check
 ```python
+_models = [
+    v for v in list(globals().values())
+    if isinstance(v, _P0)
+    and callable(getattr(v, 'predict_proba', None)) and hasattr(v, 'classes_')
+]
+assert _models, 'Сохраните обученный Pipeline для оценки при регистрации, например в now.'
 _d, _X, _y, _Xtr, _Xte, _ytr, _yte, _k = _ref()
 _nn = [c for c in _NUM0 if c != 'response_hours']
-_s = _P0([('prep', _pre0(_nn)), ('model', _LR0(max_iter=2000))]).fit(_Xtr, _ytr).predict_proba(_Xte)[:, 1]
+_raw = _Xte.drop(columns='response_hours')
+_low = _raw.assign(response_hours=0.25)
+_high = _raw.assign(response_hours=48.0)
+_reference = _P0([('prep', _pre0(_nn)), ('model', _LR0(max_iter=2000))]).fit(_Xtr, _ytr)
+_expected = _reference.predict_proba(_raw)
+
+def _early_probabilities_match(model):
+    try:
+        predictions = [model.predict_proba(frame) for frame in (_raw, _low, _high)]
+    except (AttributeError, KeyError, TypeError, ValueError):
+        return False
+    return all(
+        p.shape == _expected.shape and _np0.allclose(p, _expected, atol=1e-6, rtol=1e-6)
+        for p in predictions
+    )
+
+assert any(_early_probabilities_match(model) for model in _models), 'Проверьте обученный конвейер на сырой заявке: прогноз должен работать без response_hours, совпадать с моделью на полях регистрации и не меняться от добавления времени ответа.'
+_s = _expected[:, 1]
 _c = round(_catch0(_yte, _s), 3)
 assert close(need('catch_now'), _c), f'catch_now = {need("catch_now")}, а ожидалось {_c}. Нужна новая подготовка, где в числовых столбцах нет response_hours, — остальное как в шаге 5.'
 _o = _d['manager'] == 'Олег'
@@ -1460,7 +1557,7 @@ print(catch_now, oleg_wait, others_wait, oleg_fast, others_fast)
 ```
 
 ### explain
-В нашем сценарии ранняя модель получает только поля, известные при регистрации. В верхние 30 % также попали 72 из 94 договоров. Чтобы выяснить, у каких заявок изменился приоритет после ответа, нужно сравнить их ID.
+В нашем сценарии ранняя модель получает только поля, известные при регистрации. В верхние 30 % также попали 72 из 94 договоров. Из 225 выбранных заявок при регистрации и после ответа совпали 185. В каждой очереди есть 40 ID, которых нет в другой. Одинаковый охват допускает разные списки контактов.
 
 Олег отвечает медленнее всех: медиана около 6 часов против двух у коллег. Но когда он отвечает за два часа, его заявки заканчиваются договором не реже, чем у остальных (около 21 % против 20 %). Это совместимо с гипотезой о скорости; причинный вывод из такого среза пока не следует.
 

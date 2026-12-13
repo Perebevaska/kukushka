@@ -7,7 +7,7 @@ recap:
   - "`GridSearchCV(pipe, param_grid, scoring=..., cv=kf)` перебирает все сочетания из сетки и для каждого делает кросс-валидацию. Обучений — сочетания × фолды (+1 итоговое)."
   - "Параметр шага конвейера называется `шаг__параметр`: `model__C`, `prep__num__simpleimputer__strategy`. Все имена — в `pipe.get_params()`."
   - "`best_params_` — лучшие настройки, `best_score_` — их средняя оценка на CV, `best_estimator_` — конвейер с ними, переобученный на всей обучающей части."
-  - "`pd.DataFrame(search.cv_results_)` — таблица всех сочетаний: `mean_test_score`, `std_test_score`, `rank_test_score`. Разница меньше разброса — не повод выбирать сложное."
+  - "`pd.DataFrame(search.cv_results_)` — таблица всех сочетаний. Для практического выбора близких кандидатов сравните оценки на общих фолдах и заранее задайте полезный прирост."
   - "`RandomizedSearchCV(..., n_iter=k, random_state=...)` проверяет k случайных сочетаний — когда полная сетка слишком велика."
   - "Тест — один раз, в самом конце. Готовую модель сохраняют `joblib.dump(model, файл)` и загружают `joblib.load(файл)`."
 ---
@@ -247,11 +247,11 @@ res[cols].sort_values("rank_test_score").round(3)
 ::: quiz
 В таблице `cv_results_` четыре сочетания с `"balanced"` отличаются по `mean_test_score` в третьем-четвёртом знаке, а `std_test_score` у них около 0.03. Как выбрать `C`?
 
-- [x] Сверить парные разницы и применить заранее заданный порог практической пользы
+- [x] Сравнить прирост на общих фолдах с заранее заданным порогом пользы
   > Стандартные отклонения отдельных моделей не задают проверку их разницы. Для практического выбора сопоставьте изменение на каждом общем фолде и цену усложнения.
 - [ ] Взять `best_params_`: на то он и лучший
   > «Лучший» здесь — на тысячные на тех же фолдах. С другим `random_state` фолдов победить мог бы другой `C`.
-- [ ] Проверить все четыре на тесте и выбрать лучший
+- [ ] Посчитать F1 каждого кандидата на отложенном тесте и выбрать лучший
   > Тогда тест станет частью выбора, и итоговая цифра на нём окажется завышенной.
 - [ ] Сузить сетку вокруг победителя и перебирать, пока разница не станет заметной
   > Продолжение перебора без заранее заданного критерия повышает риск подгонки к этим фолдам. Сначала назовите требуемый полезный прирост и оцените парные результаты.
@@ -299,21 +299,22 @@ print(search.best_params_)
 
 Отсюда правило: выбирайте `scoring` под то, как модель будут использовать.
 
-- Решение «да / нет» при пороге 0.5 — `"f1"` (или `"precision"`, `"recall"`, если одна ошибка дороже);
-- список «самые рискованные гости первыми», порог выберем потом по деньгам (урок «Порог, PR- и ROC-кривые») — `"roc_auc"`.
+- Готово правило «да / нет» при фиксированном пороге. Выберите меру качества его решений. `"f1"` учитывает точность и полноту, `"precision"` или `"recall"` подчёркивают одну из них.
+- Нужен хороший порядок по риску по всей выборке. `"roc_auc"` оценивает ранжирование по всем парам гостя с уходом и гостя без ухода.
+- Есть лимит мест. Оценивайте верхушку очереди при этом лимите. Например, подбирайте модель по доле всех уходящих, попавших в верхние 30 % по риску.
 
 ::: deep
-`scoring` можно передать и своей функцией вида `f(модель, X, y) → число`: GridSearchCV вызовет её на каждом проверочном фолде. Так считают метрики, которых нет в sklearn, — например, прибыль от акции или долю ушедших среди 30 % самых рискованных гостей.
+`scoring` можно передать и своей функцией вида `f(модель, X, y) → число`: GridSearchCV вызовет её на каждом проверочном фолде. Так считают, например, прибыль при заданной цене ошибки или полноту при ограничении длины очереди.
 :::
 
 ::: quiz
 Сетка `C`: `[0.01, 0.1, 1, 10]`. `GridSearchCV` выбрал `C=10` — крайнее значение. Тест ещё не открывали. Есть бюджет на один дополнительный поиск, и вы хотите проверить значения за верхней границей. Как это сделать?
 
-- [x] Расширить сетку вправо (`[1, 10, 100, 1000]`) и повторить перебор на тех же фолдах: оптимум может лежать за краем
+- [x] Проверить `[1, 10, 100, 1000]` на тех же фолдах
   > Крайнее значение оказалось лучшим среди проверенных, что не доказывает монотонного улучшения. Дополнительный поиск выполняют по валидации в рамках заданного бюджета; после него фиксируют победителя и один раз оценивают на тесте.
 - [ ] Принять `C=10` и проверить на тесте
   > Это допустимо при завершении поиска. В условии задан ещё один поиск за границей; сначала выполните его на валидации, затем зафиксируйте результат.
-- [ ] Расширить сетку и выбрать `C` по тесту
+- [ ] Расширить сетку вправо и выбрать `C` по F1 на отложенном тесте
   > Выбор по тесту превращает тест в валидацию. Сетку расширяют, но выбирают по-прежнему кросс-валидацией.
 - [ ] Взять среднее значение сетки — оно надёжнее
   > Среднее значение сетки ничем не лучше: выбор делают по оценкам, а не по положению в списке.
@@ -416,7 +417,7 @@ print("тест F1:", round(f1_score(y_test, final.predict(X_test)), 3))
 print("тест AUC:", round(roc_auc_score(y_test, final.predict_proba(X_test)[:, 1]), 3))
 ```
 
-F1 на тесте — около 0.70, рядом с оценкой кросс-валидации (0.67): модель не переобучена под фолды, и цифре можно верить. Небольшая разница в любую сторону — обычный шум 600 тестовых гостей.
+F1 на тесте — около 0.70, оценка при подборе — около 0.67. Они получены на разных гостях, поэтому возможна разница в обе стороны. Тестовые метрики описывают качество выбранной модели на отложенных 600 гостях.
 
 Обученный конвейер — это объект Python, и его можно сохранить в файл, чтобы завтра не обучать заново. Для этого есть библиотека **joblib** (она ставится вместе с sklearn):
 
@@ -473,7 +474,7 @@ print((model.predict(X_test) == pipe.predict(X_test)).all())
 - **`best_score_` в отчёт.** Это лучший из многих вариантов на тех же фолдах — оценка оптимистичная. В отчёт идёт тест, посчитанный один раз.
 - **Имя параметра без шага.** `"C"` вместо `"model__C"` — ошибка `Invalid parameter`.
 - **Граница сетки.** Если лучшее значение — крайнее в сетке (`C=10` из `[0.01, …, 10]`), расширьте сетку: оптимум может быть дальше.
-- **Метрика выбрана по привычке.** `scoring` — это и есть бизнес-цель; F1, AUC и деньги могут выбрать разные модели.
+- **Метрика выбрана по привычке.** Сопоставьте `scoring` с задачей. F1, AUC и полнота при заданном лимите могут выбрать разные модели.
 :::
 
 {{practice: final-test, save-load}}
@@ -788,9 +789,9 @@ print(best_params, best_f1, gain)
 
 ## task: cv-table | Читаем таблицу перебора | base
 
-Поиск `search` (сетка `C` × `class_weight`, метрика F1) уже обучен. Соберите из `search.cv_results_` таблицу `table` со столбцами `param_model__C`, `param_model__class_weight`, `mean_test_score`, `std_test_score`, отсортированную по `rank_test_score` (лучшее сочетание — первой строкой).
+Поиск `search` (сетка `C` × `class_weight`, метрика F1) уже обучен. Соберите из `search.cv_results_` таблицу `table` со столбцами `param_model__C`, `param_model__class_weight`, `mean_test_score`, `std_test_score`, отсортированную по возрастанию `rank_test_score`. Строки с одинаковым рангом можно показывать в любом порядке.
 
-В `n_close` сохраните, у скольких сочетаний (включая лучшее) средний F1 не ниже, чем «F1 лучшего минус его `std_test_score`», — это выбранная аналитиком эвристика близости, а не доказательство статистической неотличимости. В `cw_close` — множество (`set`) значений `class_weight` у этих сочетаний.
+Для границы возьмите сочетание с рангом 1. Если таких несколько, выберите первое в исходном `cv_results_`. Один раз посчитайте границу `mean_test_score - std_test_score` этой строки. В `n_close` сохраните число сочетаний со средним F1 на границе или выше неё, в `cw_close` — множество (`set`) значений `class_weight` у этих сочетаний. Это эвристика, чтобы выделить близких по оценке кандидатов для дальнейшего сравнения.
 
 ### setup
 ```python
@@ -829,30 +830,54 @@ res = pd.DataFrame(search.cv_results_)
 ### check
 ```python
 import pandas as _pd
-_r = _pd.DataFrame(search.cv_results_).sort_values('rank_test_score')
+from copy import copy as _copy
 _cols = ['param_model__C', 'param_model__class_weight', 'mean_test_score', 'std_test_score']
-_t = need('table', _pd.DataFrame)
-assert list(_t.columns) == _cols, f'Столбцы table: {list(_t.columns)}, а нужны {_cols}.'
-assert len(_t) == 8, f'В table {len(_t)} строк, а сочетаний 8.'
-assert _t['mean_test_score'].round(6).tolist() == _r['mean_test_score'].round(6).tolist(), 'Порядок строк не тот: отсортируйте по rank_test_score — по возрастанию, первое место сверху.'
-import numpy as _np
-for _col in ['param_model__C', 'std_test_score']:
-    assert _np.allclose(_t[_col].to_numpy(dtype=float), _r[_col].to_numpy(dtype=float), atol=1e-8, rtol=0), f'В {_col} значения не соответствуют своим оценкам и порядку сочетаний.'
-_normalize = lambda values: [None if _pd.isna(v) else v for v in values]
-assert _normalize(_t['param_model__class_weight']) == _normalize(_r['param_model__class_weight']), 'Параметры class_weight должны оставаться связаны с оценкой своей строки.'
-_b = _r.iloc[0]
-_ok = _r[_r['mean_test_score'] >= _b['mean_test_score'] - _b['std_test_score']]
-assert need('n_close') == len(_ok), f'n_close = {need("n_close")}, а ожидалось {len(_ok)}. Порог — mean_test_score лучшего минус его std_test_score; лучшее сочетание тоже считается.'
-_cw = {None if (v is None or v != v) else v for v in _ok['param_model__class_weight']}
-_g = {None if (v is None or v != v) else v for v in need('cw_close')}
-assert _g == _cw, f'cw_close = {need("cw_close")}, а ожидалось {_cw}.'
+_weight = 'param_model__class_weight'
+
+def _normalized_rows(frame):
+    return (frame[_cols].assign(**{_weight: frame[_weight].fillna('без весов')})
+            .sort_values(_cols).reset_index(drop=True))
+
+def _verify(results, table, count, weights, context):
+    assert isinstance(table, _pd.DataFrame) and table.columns.is_unique and set(table.columns) == set(_cols), (
+        f'{context} Соберите table со столбцами {_cols}.'
+    )
+    assert len(table) == len(results), f'{context} В table нужна одна строка на каждое сочетание.'
+    try:
+        _pd.testing.assert_frame_equal(_normalized_rows(table), _normalized_rows(results[_cols]),
+                                       check_dtype=False, check_exact=False, atol=1e-8, rtol=0)
+    except AssertionError:
+        raise AssertionError(f'{context} Сохраняйте параметры, среднюю оценку и разброс вместе для каждой строки.') from None
+    assert table['mean_test_score'].is_monotonic_decreasing, f'{context} Отсортируйте по rank_test_score по возрастанию, первое место сверху.'
+    leader = results.loc[results['rank_test_score'].idxmin()]
+    cutoff = leader['mean_test_score'] - leader['std_test_score']
+    selected = results.loc[results['mean_test_score'] >= cutoff, _weight]
+    assert count == len(selected), f'{context} n_close = {count}, ожидалось {len(selected)}. Используйте одну границу по разбросу лидера и включите равные ей оценки.'
+    expected_weights = {None if _pd.isna(v) else v for v in selected}
+    assert isinstance(weights, set) and {None if _pd.isna(v) else v for v in weights} == expected_weights, f'{context} cw_close — множество class_weight строк, прошедших фильтр.'
+
+_r = _pd.DataFrame(search.cv_results_)
+_verify(_r, need('table'), need('n_close'), need('cw_close'), 'В учебной сетке.')
+
+# Два лидера с разным разбросом и два ряда ровно на общей границе 0.75.
+_sample = _r.iloc[:5].copy()
+_sample['mean_test_score'] = [.8125, .75, .625, .8125, .75]
+_sample['std_test_score'] = [.0625, .03125, .09375, .03125, .125]
+_sample['rank_test_score'] = [1, 3, 5, 1, 3]
+_changed_search = _copy(search)
+_changed_search.cv_results_ = _sample.to_dict('list')
+_changed_search.best_index_ = 0
+_changed_search.best_score_ = _sample.loc[0, 'mean_test_score']
+_changed_search.best_params_ = _sample.loc[0, 'params']
+_rerun = rerun_with(search=_changed_search)
+_verify(_sample, _rerun.get('table'), _rerun.get('n_close'), _rerun.get('cw_close'), 'На другой сетке.')
 ```
 
 ### hint
 `table = res.sort_values("rank_test_score")[[...четыре столбца...]]`. Сортировать нужно до выбора столбцов — или включить `rank_test_score` и потом убрать.
 
 ### hint
-Лучшая строка — `table.iloc[0]`. Порог: `best["mean_test_score"] - best["std_test_score"]`, дальше — фильтр и `len`.
+Лучшая строка — `res.loc[res["rank_test_score"].idxmin()]`. Вычислите `best["mean_test_score"] - best["std_test_score"]`, затем примените один фильтр ко всей таблице.
 
 ### hint
 `set(close["param_model__class_weight"])` — множество значений.
@@ -862,7 +887,7 @@ assert _g == _cw, f'cw_close = {need("cw_close")}, а ожидалось {_cw}.'
 import pandas as pd
 res = pd.DataFrame(search.cv_results_)
 table = res.sort_values("rank_test_score")[["param_model__C", "param_model__class_weight", "mean_test_score", "std_test_score"]]
-best = table.iloc[0]
+best = res.loc[res["rank_test_score"].idxmin()]
 close_rows = table[table["mean_test_score"] >= best["mean_test_score"] - best["std_test_score"]]
 n_close = len(close_rows)
 cw_close = set(close_rows["param_model__class_weight"])
@@ -879,7 +904,7 @@ print(n_close, cw_close)
 
 - `final` — конвейер с лучшими настройками, обученный на всей обучающей части (его готовит сам поиск);
 - `test_f1` и `test_auc` — F1 и ROC-AUC `final` на тесте (3 знака);
-- `cv_gap` — `test_f1` минус средний F1 лучшего сочетания на кросс-валидации, 3 знака.
+- `cv_gap` — разница между F1 на тесте и средним F1 лучшего сочетания на кросс-валидации. Округлите разницу до 3 знаков после вычитания.
 
 ### setup
 ```python
@@ -918,34 +943,52 @@ final = pipe
 ### check
 ```python
 from sklearn.metrics import f1_score as _f1, roc_auc_score as _auc
+from sklearn.base import clone as _clone
+from sklearn.pipeline import Pipeline as _Pipeline
+import numpy as _np
 _fin = need('final')
-assert _fin is search.best_estimator_, 'final — не тот объект. search — обёртка с результатами перебора; чистый лучший конвейер, переобученный на всей обучающей части, — search.best_estimator_. Его и сохраняют.'
-_f = round(_f1(y_test, search.predict(X_test)), 3)
-_a = round(_auc(y_test, search.predict_proba(X_test)[:, 1]), 3)
-assert close(need('test_f1'), _f), f'test_f1 = {need("test_f1")}, а ожидалось {_f}. F1 — по ответам final.predict(X_test).'
+assert isinstance(_fin, _Pipeline), 'В final нужен обученный конвейер. Его уже подготовил поиск в search.best_estimator_.'
+assert hasattr(_fin[-1], 'classes_'), 'Обученный конвейер уже готов в search.best_estimator_.'
+_model_params = _fin[-1].get_params()
+_best_model_params = {key.rsplit('__', 1)[-1]: value for key, value in search.best_params_.items()}
+assert all(key in _model_params and _model_params[key] == value for key, value in _best_model_params.items()), (
+    'В final нужны настройки лучшего сочетания из search.best_params_.'
+)
+_best = _clone(search.estimator).set_params(**search.best_params_).fit(X_train, y_train)
+_pred = _fin.predict(X_test)
+_proba = _fin.predict_proba(X_test)
+assert _np.array_equal(_pred, _best.predict(X_test)) and _np.allclose(_proba, _best.predict_proba(X_test)), (
+    'Прогноз final отличается от результата лучшего конвейера. При повторном обучении используйте X_train и y_train.'
+)
+_f = _f1(y_test, _pred)
+_a = round(_auc(y_test, _proba[:, 1]), 3)
+assert close(need('test_f1'), round(_f, 3)), f'test_f1 = {need("test_f1")}, а ожидалось {round(_f, 3)}. F1 — по ответам final.predict(X_test).'
 assert close(need('test_auc'), _a), f'test_auc = {need("test_auc")}, а ожидалось {_a}. Для AUC нужны вероятности: final.predict_proba(X_test)[:, 1].'
 _gap = round(_f - search.best_score_, 3)
-assert close(need('cv_gap'), _gap, 0.0021), f'cv_gap = {need("cv_gap")}, а ожидалось {_gap}. Средний F1 лучшего сочетания на CV — search.best_score_.'
+_legacy_gap = round(round(_f, 3) - search.best_score_, 3)
+_submitted_gap = need('cv_gap')
+assert close(_submitted_gap, _gap) or close(_submitted_gap, _legacy_gap), f'cv_gap = {_submitted_gap}, а ожидалось {_gap}. Вычтите search.best_score_ из F1 на тесте до округления.'
 ```
 
 ### hint
 `final = search.best_estimator_`.
 
 ### hint
-`test_f1 = round(f1_score(y_test, final.predict(X_test)), 3)`; `cv_gap = round(test_f1 - search.best_score_, 3)`.
+`f1 = f1_score(y_test, final.predict(X_test))`. Сохраните `round(f1, 3)` в `test_f1` и округлите `f1 - search.best_score_` для `cv_gap`.
 
 ### solution
 ```python
 from sklearn.metrics import f1_score, roc_auc_score
 final = search.best_estimator_
-test_f1 = round(f1_score(y_test, final.predict(X_test)), 3)
+f1 = f1_score(y_test, final.predict(X_test))
+test_f1 = round(f1, 3)
 test_auc = round(roc_auc_score(y_test, final.predict_proba(X_test)[:, 1]), 3)
-cv_gap = round(test_f1 - search.best_score_, 3)
+cv_gap = round(f1 - search.best_score_, 3)
 print(test_f1, test_auc, cv_gap)
 ```
 
 ### explain
-Тест оказался чуть лучше кросс-валидации — так бывает: 600 гостей теста — это одно случайное разбиение, а разброс F1 между фолдами около 0.03. Главное, что тест не провалился относительно CV: модель не подогнана под фолды.
+F1 на тесте оказался чуть выше лучшего среднего на кросс-валидации. Среднее CV использовали для выбора настройки. F1 на 600 отложенных гостях получили после выбора.
 
 ## task: prep-params | Настройка подготовки | plus
 
@@ -1157,7 +1200,7 @@ print(best_params, best_f1, lr_f1, beats_lr)
 Напишите функцию `top30_recall(model, X, y)`:
 
 1. вероятности ухода `p = model.predict_proba(X)[:, 1]`;
-2. `k = int(len(p) * 0.3)` гостей с наибольшими `p`;
+2. `k = int(len(p) * 0.3)` гостей с наибольшими `p`. При равных вероятностях места получают гости, которые стоят раньше во входной таблице;
 3. вернуть, какая доля всех ушедших (`y == 1`) попала в эти `k`.
 
 Передайте функцию в `GridSearchCV` как `scoring=top30_recall` (без кавычек и скобок) и переберите `C` — `0.01, 0.1, 1` и `class_weight` — `None`, `"balanced"` с `cv=kf`. Сохраните `search`, `best_params` и `best_top30` (3 знака).
@@ -1220,20 +1263,42 @@ def _t30(model, X, y):
     _y = _np.asarray(y)
     return _y[_np.argsort(-_p, kind='stable')[:_kk]].sum() / _y.sum()
 _fn = need('top30_recall')
-_m = _P([('prep', _pre), ('model', _LR(max_iter=2000))]).fit(_Xtr, _ytr)
-_v, _w = float(_fn(_m, _Xte, _yte)), float(_t30(_m, _Xte, _yte))
-assert close(_v, _w, 0.0001), f'На тесте ваша функция дала {_v:.4f}, а ожидалось {_w:.4f}. Возьмите k = int(len(p) * 0.3) гостей с наибольшими p и поделите число ушедших среди них на число всех ушедших.'
+
+class _TiedProbabilities:
+    def predict_proba(self, X):
+        positive = _np.full(len(X), .8)
+        positive[1] = .9
+        return _np.column_stack((1 - positive, positive))
+
+_example = _Xte.iloc[:20].set_axis(range(200, 180, -1))
+_target = _pd.Series([0, 0, 1, 1, 1, 1] + [0] * 13 + [1], index=_example.index)
+_mock = _TiedProbabilities()
+assert close(_fn(_mock, _example, _target), _t30(_mock, _example, _target)), (
+    'На примере с равными вероятностями проверьте, что при ничьей раньше идёт гость с более ранней позицией в X, '
+    'а долю считаете от всех ушедших гостей.'
+)
+_short_X, _short_y = _example.iloc[:-1], _target.iloc[:-1]
+assert close(_fn(_mock, _short_X, _short_y), _t30(_mock, _short_X, _short_y)), (
+    'Для 19 гостей k = int(19 * 0.3) = 5. Проверьте, что шестой гость остался за границей очереди.'
+)
+
 _s = _GS(_pipe, {'model__C': [0.01, 0.1, 1], 'model__class_weight': [None, 'balanced']}, scoring=_t30, cv=_k).fit(_Xtr, _ytr)
+assert close(_fn(_s.best_estimator_, _Xte, _yte), _t30(_s.best_estimator_, _Xte, _yte)), 'Возьмите k = int(len(p) * 0.3) гостей с наибольшими p и поделите число ушедших среди них на число всех ушедших.'
 _st = need('search')
 assert hasattr(_st, 'best_params_'), 'search не обучен: вызовите search.fit(X_train, y_train).'
 assert len(_st.cv_results_['params']) == 6, f'В поиске {len(_st.cv_results_["params"])} сочетаний, а нужно 3 × 2 = 6.'
-assert close(_st.best_score_, _s.best_score_, 0.0005), f'Лучшая оценка поиска {_st.best_score_:.4f}, а ожидалось {_s.best_score_:.4f}. Передайте функцию в scoring=top30_recall и используйте cv=kf.'
-assert dict(need('best_params')) == _s.best_params_, f'best_params = {need("best_params")}, а ожидалось {_s.best_params_}.'
-assert close(need('best_top30'), round(_s.best_score_, 3), 0.0011), f'best_top30 = {need("best_top30")}, а ожидалось {round(_s.best_score_, 3)}.'
+def _scores(search):
+    results = search.cv_results_
+    return {frozenset(params.items()): score for params, score in zip(results['params'], results['mean_test_score'])}
+_actual, _expected = _scores(_st), _scores(_s)
+assert _actual.keys() == _expected.keys(), 'Сверьте значения C и class_weight в сетке.'
+assert all(close(_actual[key], value) for key, value in _expected.items()), 'Передайте scoring=top30_recall и cv=kf. Обучите поиск только на X_train, y_train.'
+assert dict(need('best_params')) == _st.best_params_, 'Сохраните настройки победителя из search.best_params_.'
+assert close(need('best_top30'), round(_st.best_score_, 3)), 'Сохраните search.best_score_, округлённый до трёх знаков.'
 ```
 
 ### hint
-Номера `k` самых рискованных: `np.argsort(-p)[:k]` — `argsort` выдаёт номера элементов по возрастанию (как в задаче «Соседи руками» урока «Масштабирование и ближайшие соседи»), а минус перед `p` разворачивает порядок. `y` может прийти как Series — переведите в массив: `y = np.asarray(y)`.
+Номера `k` самых рискованных: `np.argsort(-p, kind="stable")[:k]`. Минус перед `p` даёт порядок от большей вероятности к меньшей. Стабильная сортировка сохраняет исходный порядок при равенстве. `y` может прийти как Series — переведите в массив: `y = np.asarray(y)`.
 
 ### hint
 Доля пойманных: `y[top].sum() / y.sum()`.
@@ -1250,7 +1315,7 @@ def top30_recall(model, X, y):
     p = model.predict_proba(X)[:, 1]
     k = int(len(p) * 0.3)
     y = np.asarray(y)
-    top = np.argsort(-p)[:k]
+    top = np.argsort(-p, kind="stable")[:k]
     return y[top].sum() / y.sum()
 
 param_grid = {"model__C": [0.01, 0.1, 1], "model__class_weight": [None, "balanced"]}
@@ -1261,4 +1326,4 @@ print(best_params, best_top30)
 ```
 
 ### explain
-Акция для 30 % гостей ловит около трёх четвертей всех уходящих — против 30 % при случайном выборе. Как и AUC, эта метрика оценивает порядок гостей. Обучение с другими весами классов и `C` может изменить порядок, поэтому охват пересчитывают для каждого сочетания. Заметьте: победил крайний `C=0.01` (0.767). По правилу «Граница сетки» сетку стоило бы расширить влево. Но `C=0.1` с весами отстаёт лишь в четвёртом знаке (0.7669 против 0.7671) при отдельных SD около 0.03. Решение продолжать поиск принимают по заранее заданному минимально полезному приросту и парным разницам; SD сами по себе не доказывают равенства.
+В верхних 30 % списка оказались около трёх четвертей всех уходящих на кросс-валидации. При случайном списке ожидается около 30 %. Веса классов и `C` могут изменить порядок гостей, поэтому охват пересчитывают для каждого сочетания. Лучшее `C=0.01` лежит на краю сетки. `C=0.1` с весами отстаёт лишь в четвёртом знаке (0.7669 против 0.7671), а разброс каждого результата около 0.03. Решение расширять сетку принимайте по заранее заданному минимально полезному приросту и парным разницам на общих фолдах.

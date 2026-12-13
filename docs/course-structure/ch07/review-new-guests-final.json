@@ -1,0 +1,51 @@
+{
+  "python": "3.14.2",
+  "inspect": "['N-1', 'N-2', 'N-3', 'N-4', 'N-5'] <class 'str'>\n",
+  "cases": [
+    {
+      "name": "first",
+      "expected": false,
+      "code": "# pipe уже обучен, new — сырая таблица новых гостей\nprobabilities = pipe.predict_proba(new)[:, 1]\nrisk = probabilities.round(3).tolist()\nflag = pipe.predict(new).tolist()\nriskiest = int(new[\"guest_id\"].iloc[probabilities.argmax()])\n",
+      "actual": false,
+      "msg": "Код завершился с ошибкой — сначала исправьте её (сообщение выше).",
+      "error": {
+        "type": "ValueError",
+        "text": "ValueError: invalid literal for int() with base 10: 'N-1'\nСтрока 5:  riskiest = int(new[\"guest_id\"].iloc[probabilities.argmax()])\nЧто это значит: Посмотрите на значение в кавычках. Должно ли оно быть числом? В идентификаторе буквы, дефисы и начальные нули могут быть частью ключа. Для числового поля проверьте формат записи, например разделитель дробной части.",
+        "line": 5
+      }
+    },
+    {
+      "name": "second",
+      "expected": true,
+      "code": "# pipe уже обучен, new — сырая таблица новых гостей\nprobabilities = pipe.predict_proba(new)[:, 1]\nrisk = probabilities.round(3).tolist()\nflag = pipe.predict(new).tolist()\nriskiest = new[\"guest_id\"].iloc[probabilities.argmax()]\n",
+      "actual": true,
+      "msg": "",
+      "error": null
+    },
+    {
+      "name": "clean-value",
+      "expected": false,
+      "code": "# pipe уже обучен, new — сырая таблица новых гостей\nprobabilities = pipe.predict_proba(new)[:, 1]\nrisk = probabilities.round(3).tolist()\nflag = pipe.predict(new).tolist()\nriskiest = int(new[\"guest_id\"].iloc[probabilities.argmax()].replace(\"N-\", \"\"))\n",
+      "actual": false,
+      "msg": "В riskiest получилось 1. Возьмите полный guest_id из исходной строки с максимальной вероятностью. Если сохранили только цифры, верните буквенную часть и дефис.",
+      "error": null
+    },
+    {
+      "name": "clean-column",
+      "expected": false,
+      "code": "new[\"guest_id\"] = new[\"guest_id\"].str.replace(\"N-\", \"\").astype(int)\n# pipe уже обучен, new — сырая таблица новых гостей\nprobabilities = pipe.predict_proba(new)[:, 1]\nrisk = probabilities.round(3).tolist()\nflag = pipe.predict(new).tolist()\nriskiest = int(new[\"guest_id\"].iloc[probabilities.argmax()])\n",
+      "actual": false,
+      "msg": "В riskiest получилось 1. Возьмите полный guest_id из исходной строки с максимальной вероятностью. Если сохранили только цифры, верните буквенную часть и дефис.",
+      "error": null
+    },
+    {
+      "name": "fractional-flags",
+      "expected": false,
+      "code": "# pipe уже обучен, new — сырая таблица новых гостей\nprobabilities = pipe.predict_proba(new)[:, 1]\nrisk = probabilities.round(3).tolist()\nflag = pipe.predict(new).tolist()\nriskiest = new[\"guest_id\"].iloc[probabilities.argmax()]\n\nflag = [f + 0.3 for f in flag]",
+      "actual": false,
+      "msg": "В flag нужны предсказания 0/1 из pipe.predict для исходных строк в том же порядке.",
+      "error": null
+    }
+  ],
+  "sha256": "c6e4112dda0838b5a1b272a504acc4d1657d16410cfb4a5c7ae58d6d20e44960"
+}

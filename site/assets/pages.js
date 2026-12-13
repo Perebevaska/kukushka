@@ -220,6 +220,7 @@
       projectForecast($('#delivery-project-forecast'), 'ch04/09-project', 'Отчёт по доставкам', 'подготовка блокнота по шагам 1–8', reportChecks);
       projectForecast($('#experiment-project-forecast'), 'ch05/09-project', 'Решение по эксперименту', 'подготовка блокнота и трёх предложений руководителю', reportChecks);
       projectForecast($('#churn-project-forecast'), 'ch06/09-project', 'Отчёт по оттоку гостей', 'подготовка блокнота со сравнением очередей и декабрьской выдачей', reportChecks);
+      projectForecast($('#catering-project-forecast'), 'ch07/09-project', 'Очереди заявок на кейтеринг', 'подготовка блокнота и комплекта для передачи', reportChecks);
 
       // главы
       var chHost = $('#chapters'); chHost.innerHTML = '';

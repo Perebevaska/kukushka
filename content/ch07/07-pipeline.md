@@ -8,6 +8,7 @@ recap:
   - "`ColumnTransformer([(имя, обработка, столбцы), ...])` применяет разную обработку к разным столбцам и склеивает результат."
   - "`Pipeline([(\"prep\", ...), (\"model\", ...)])` — цепочка шагов: `fit` учит все шаги по очереди, `predict` прогоняет новые строки через те же шаги. `make_pipeline` придумывает имена шагов сам."
   - "Конвейер принимает «сырую» таблицу — такую, какой её выгружают из базы. Новые гости обрабатываются ровно так же, как обучающие."
+  - "`FunctionTransformer(add_hour)` превращает обычную функцию в шаг конвейера. Шаг выполняет расчёт по каждой строке, например извлекает час из даты."
   - "`cross_val_score(pipe, X, y, cv=kf)` переобучает всю предобработку на каждом фолде — утечки из проверочной части нет."
 ---
 
@@ -266,6 +267,36 @@ new[["city", "visits_90d", "days_since_last", "risk"]]
 
 {{practice: p-pipe, pipe-metrics, new-guests}}
 
+### Признак из сырого столбца
+
+В выгрузке пропускной системы `entered_at` содержит дату и время входа в виде строки. Чтобы использовать час входа как признак, напишем обычную функцию `add_hour` и передадим её в `FunctionTransformer`. Пишите имя функции без скобок. Конвейер сам вызовет её с очередной таблицей. Функция вернёт копию с новым столбцом, а `ColumnTransformer` возьмёт из результата `entry_hour`.
+
+```python
+import pandas as pd
+from sklearn.compose import ColumnTransformer
+from sklearn.impute import SimpleImputer
+from sklearn.pipeline import make_pipeline
+from sklearn.preprocessing import FunctionTransformer
+
+def add_hour(df):
+    hours = pd.to_datetime(df["entered_at"]).dt.hour
+    return df.assign(entry_hour=hours)
+
+columns = ColumnTransformer([
+    ("hour", SimpleImputer(strategy="median"), ["entry_hour"]),
+])
+prep = make_pipeline(FunctionTransformer(add_hour), columns)
+
+train = pd.DataFrame({"entered_at": ["2026-03-10 10:00", "2026-03-10 14:30"]})
+new = pd.DataFrame({"entered_at": ["2026-03-11 18:59", "2026-03-11 19:00", None]})
+prep.fit(train)
+print(prep.transform(new).ravel().tolist())
+```
+
+Получится `[18.0, 19.0, 12.0]`. Час определяется по своей строке. Медиану 12 запомнил `SimpleImputer` при `fit(train)`. Если на другом фолде в обучение попадут часы 18 и 19, заполнитель этого фолда запомнит 18,5. Модель можно поставить последней в цепочке `make_pipeline(FunctionTransformer(add_hour), columns, model)`.
+
+Если такой конвейер надо сохранить для запуска в другом процессе, запишите определение `add_hour` вместе с `import pandas as pd` в файл `entry_features.py`. В программе обучения выполните `from entry_features import add_hour` **до** сборки и обучения конвейера. При загрузке Python должен найти тот же модуль, поэтому передайте файл `.py` вместе с файлом модели. В [следующем уроке](08-tuning.html) сохраним конвейер и загрузим его через `joblib`.
+
 ## Разберём вместе: путь одного гостя через конвейер
 
 Возьмём из теста гостя с индексом 494: Казань, с нами 48 месяцев, без приложения, ни одного визита за 90 дней, 113 дней без визита, средний чек пустой (визитов нет), доставки нет, любимая категория — кофе, промокодов и жалоб нет. Проследим, что с ним делает конвейер.
@@ -395,13 +426,13 @@ Upsampling (повтор строк редкого класса) из урока
 ::: quiz
 Почему кросс-валидацию запускают на всём конвейере, а не на заранее подготовленной таблице?
 
-- [x] Тогда подготовка (масштаб, категории) учится заново на каждом фолде и не видит проверочную часть
+- [x] Подготовка учится заново на обучающих строках каждого фолда
   > Если подготовить таблицу целиком заранее, параметры масштаба уже знают проверочные строки — маленькая, но утечка.
 - [ ] Так работает быстрее
   > Медленнее, но честнее.
 - [ ] `cross_val_score` не принимает таблицы
   > Принимает. Дело в честности оценки.
-- [ ] Чтобы модель была одинаковой на всех фолдах
+- [ ] Чтобы один раз обучить модель и проверять её на разных фолдах
   > Модель на каждом фолде обучается своя — в этом суть кросс-валидации.
 :::
 
@@ -759,7 +790,7 @@ print(test_f1, test_auc, top_feature)
 
 Конвейер `pipe` (подготовка + логистическая регрессия) уже обучен на всех гостях. Пришла выгрузка `new` — 5 новых гостей в «сыром» виде: среди них гость из нового города Екатеринбург и гости с пустым средним чеком.
 
-Сохраните в `risk` вероятности ухода для этих гостей (список, 3 знака), в `flag` — предсказания 0/1 (список), а в `riskiest` — `guest_id` гостя с наибольшим риском. Столбец `guest_id` в конвейер подавать не нужно, но и удалять его не обязательно — проверьте, что получится.
+Сохраните в `risk` вероятности ухода (список, 3 знака) и в `flag` предсказания 0/1 (список). Оба списка идут в порядке строк исходной выгрузки. В `riskiest` сохраните полный исходный `guest_id` гостя с наибольшей вероятностью до округления. Перед выбором посмотрите на значения и тип столбца `guest_id`. Для прогноза можно передать всю таблицу или сохранить ключи отдельно и передать таблицу признаков.
 
 ### setup
 ```python
@@ -793,18 +824,10 @@ new = pd.DataFrame({
     "promo_used": [0, 4, 0, 1, 1],
     "complaints": [2, 0, 0, 1, 0],
 })
-def _ref():
-    import pandas as _p
-    from sklearn.compose import ColumnTransformer as _CT
-    from sklearn.pipeline import Pipeline as _P, make_pipeline as _mp
-    from sklearn.impute import SimpleImputer as _SI
-    from sklearn.preprocessing import OneHotEncoder as _OHE, StandardScaler as _SS
-    from sklearn.linear_model import LogisticRegression as _LR
-    _g = _p.read_csv('guests_churn.csv')
-    _X = _g.drop(columns=['guest_id', 'churned', 'card_blocked'])
-    _n = ['tenure_months', 'app', 'visits_90d', 'days_since_last', 'avg_check', 'delivery_share', 'promo_used', 'complaints']
-    _pre = _CT([('num', _mp(_SI(strategy='constant', fill_value=0), _SS()), _n), ('cat', _OHE(handle_unknown='ignore'), ['city', 'fav_category'])])
-    return _P([('prep', _pre), ('model', _LR(max_iter=2000))]).fit(_X, _g['churned'])
+_original_probabilities = pipe.predict_proba(new)[:, 1]
+_original_risk = tuple(round(float(value), 3) for value in _original_probabilities)
+_original_flag = tuple(pipe.predict(new))
+_original_top_id = new['guest_id'].iloc[_original_probabilities.argmax()]
 ```
 
 ### starter
@@ -814,25 +837,25 @@ def _ref():
 
 ### check
 ```python
-import pandas as _pd
-_p = _ref()
-_new = need('new', _pd.DataFrame)
-assert len(_new) == 5, 'Таблицу new не нужно менять.'
-_pr = _p.predict_proba(_new)[:, 1]
 _r = [float(v) for v in need('risk')]
-assert len(_r) == 5, f'В risk {len(_r)} чисел, а гостей 5.'
-assert all(close(a, round(b, 3)) for a, b in zip(_r, _pr)), f'risk = {_r}, а ожидалось {[round(float(v), 3) for v in _pr]}. Нужна вероятность класса 1: predict_proba(new)[:, 1].'
-_f = [int(v) for v in need('flag')]
-assert _f == [int(v) for v in _p.predict(_new)], f'flag = {_f}, а ожидалось {[int(v) for v in _p.predict(_new)]}. Используйте pipe.predict(new).'
-_top = _new['guest_id'].iloc[int(_pr.argmax())]
-assert need('riskiest') == _top, f'riskiest = {need("riskiest")!r}, а самый высокий риск у другого гостя.'
+assert len(_r) == len(_original_risk), f'В risk {len(_r)} чисел, а гостей {len(_original_risk)}.'
+assert all(close(a, b) for a, b in zip(_r, _original_risk)), (
+    'Сверьте порядок гостей по исходной выгрузке и используйте вероятности класса 1 из predict_proba.'
+)
+_f = tuple(need('flag'))
+assert _f == _original_flag, 'В flag нужны предсказания 0/1 из pipe.predict для исходных строк в том же порядке.'
+_id = need('riskiest')
+assert isinstance(_id, str) and _id == _original_top_id, (
+    f'В riskiest получилось {_id!r}. Возьмите полный guest_id из исходной строки с максимальной вероятностью. '
+    'Если сохранили только цифры, верните буквенную часть и дефис.'
+)
 ```
 
 ### hint
 `pipe.predict_proba(new)[:, 1]` — вероятности ухода. Конвейер сам выберет нужные столбцы по именам, лишний `guest_id` ColumnTransformer отбросит.
 
 ### hint
-Самый рискованный: `new["guest_id"].iloc[proba.argmax()]` — или добавьте столбец риска и отсортируйте.
+Посмотрите на `.head()` и `.dtype` столбца `guest_id`. Найдите позицию максимума по неокруглённым вероятностям и возьмите ID по этой позиции через `.iloc` из исходного столбца или его сохранённой копии.
 
 ### solution
 ```python

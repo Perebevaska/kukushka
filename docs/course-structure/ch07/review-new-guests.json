@@ -1,0 +1,51 @@
+{
+  "python": "3.14.2",
+  "inspect": "['N-1', 'N-2', 'N-3', 'N-4', 'N-5'] <class 'str'>\n",
+  "cases": [
+    {
+      "name": "first",
+      "expected": false,
+      "code": "# pipe уже обучен, new — сырая таблица новых гостей\nprobabilities = pipe.predict_proba(new)[:, 1]\nrisk = probabilities.round(3).tolist()\nflag = pipe.predict(new).tolist()\nriskiest = int(new[\"guest_id\"].iloc[probabilities.argmax()])\n",
+      "actual": false,
+      "msg": "Код завершился с ошибкой — сначала исправьте её (сообщение выше).",
+      "error": {
+        "type": "ValueError",
+        "text": "ValueError: invalid literal for int() with base 10: 'N-1'\nСтрока 5:  riskiest = int(new[\"guest_id\"].iloc[probabilities.argmax()])\nЧто это значит: Внутри строки лишние символы — пробел, запятая, буква, прочерк. Посмотрите на строку в кавычках в тексте ошибки и почистите её (.replace, .strip).",
+        "line": 5
+      }
+    },
+    {
+      "name": "second",
+      "expected": true,
+      "code": "# pipe уже обучен, new — сырая таблица новых гостей\nprobabilities = pipe.predict_proba(new)[:, 1]\nrisk = probabilities.round(3).tolist()\nflag = pipe.predict(new).tolist()\nriskiest = new[\"guest_id\"].iloc[probabilities.argmax()]\n",
+      "actual": true,
+      "msg": "",
+      "error": null
+    },
+    {
+      "name": "clean-value",
+      "expected": false,
+      "code": "# pipe уже обучен, new — сырая таблица новых гостей\nprobabilities = pipe.predict_proba(new)[:, 1]\nrisk = probabilities.round(3).tolist()\nflag = pipe.predict(new).tolist()\nriskiest = int(new[\"guest_id\"].iloc[probabilities.argmax()].replace(\"N-\", \"\"))\n",
+      "actual": false,
+      "msg": "riskiest = 1, а самый высокий риск у другого гостя.",
+      "error": null
+    },
+    {
+      "name": "clean-column",
+      "expected": false,
+      "code": "new[\"guest_id\"] = new[\"guest_id\"].str.replace(\"N-\", \"\").astype(int)\n# pipe уже обучен, new — сырая таблица новых гостей\nprobabilities = pipe.predict_proba(new)[:, 1]\nrisk = probabilities.round(3).tolist()\nflag = pipe.predict(new).tolist()\nriskiest = int(new[\"guest_id\"].iloc[probabilities.argmax()])\n",
+      "actual": true,
+      "msg": "",
+      "error": null
+    },
+    {
+      "name": "fractional-flags",
+      "expected": false,
+      "code": "# pipe уже обучен, new — сырая таблица новых гостей\nprobabilities = pipe.predict_proba(new)[:, 1]\nrisk = probabilities.round(3).tolist()\nflag = pipe.predict(new).tolist()\nriskiest = new[\"guest_id\"].iloc[probabilities.argmax()]\n\nflag = [f + 0.3 for f in flag]",
+      "actual": true,
+      "msg": "",
+      "error": null
+    }
+  ],
+  "sha256": "ab29d01169dccf236519d213d21881b04f3d533b4a9f4353388e16ce0f084c2f"
+}

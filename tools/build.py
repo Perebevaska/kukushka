@@ -24,7 +24,7 @@ ROOT = Path(__file__).resolve().parent.parent
 CONTENT = ROOT / 'content'
 SITE = ROOT / 'site'
 CHECKS = ROOT / 'tools' / 'checks'
-ROUTE_CHAPTERS = {'ch02', 'ch04'}
+ROUTE_CHAPTERS = {'ch02', 'ch04', 'ch07'}
 
 LEVELS = {
     'warmup': 'Разминка',
@@ -496,6 +496,7 @@ def _nb_tools(root: str, cid: str = '') -> str:
                 'ch04': 'главный вывод → журнал очистки → графики → проверка рекомендаций',
                 'ch05': 'план до анализа → дизайн → метрики с интервалами → решение',
                 'ch06': 'план до обучения → выбор на CV → оценка на тесте → декабрьская выдача',
+                'ch07': 'момент решения → выбор на CV → две очереди с равным лимитом → передача Pipeline',
                 'ch10': 'апрельский выбор → июльский выпуск → письмо и передача',
                 'ch11': 'изображения → сравнение моделей → очередь оператора → передача',
                 'ch12': 'время выпуска → прогноз по часам → потребность в людях и стоимость',
@@ -578,6 +579,8 @@ def question_count(n: int) -> str:
 def test_count_badge(chapter, test) -> str:
     if chapter not in ROUTE_CHAPTERS:
         return f'{test["n"]} вопросов'
+    if len(test['coreQuestions']) == test['n']:
+        return question_count(test['n'])
     return (f'<span data-core="0">{question_count(test["n"])}</span>'
             f'<span class="route-note-core">{question_count(len(test["coreQuestions"]))}</span>')
 
@@ -663,6 +666,16 @@ def churn_project_review() -> str:
         ('conclusions', 'Сверил состав обоих списков на истории и декабрьскую выдачу. Проверил, что вывод о риске соответствует полученным метрикам.'),
     ], 'Заполните <a href="../notebooks/ch06-project-template.ipynb" download>шаблон проекта</a> и отметьте выполненные проверки.',
         'Получил подтверждение коллеги, что он независимо запустил блокнот и сверил списки и выводы.',
+        review_status='Нет данных о ревью.', practice=True, preparation_status=True)
+
+
+def catering_project_review() -> str:
+    return project_review([
+        ('prepared', '<span>Подготовил <code>catering.ipynb</code>, <code>lead_features.py</code>, <code>catering.joblib</code> и две поимённые очереди в <code>queues.csv</code>.</span>'),
+        ('run', 'Перезапустил ядро, выполнил блокнот из чистой папки и загрузил конвейер в новом процессе. Сверил прогнозы на сырых строках.'),
+        ('conclusions', 'Сверил состав и порядок обеих очередей, одинаковое число мест и число найденных договоров.'),
+    ], 'Заполните <a href="../notebooks/ch07-project-template.ipynb" download>шаблон проекта</a> и отметьте выполненные проверки.',
+        'Коллега повторил запуск, загрузил конвейер в новом процессе и сверил обе очереди.',
         review_status='Нет данных о ревью.', practice=True, preparation_status=True)
 
 
@@ -776,14 +789,16 @@ def write_chapter_pages(course, ch, extra, index_data):
     if 'test' in extra:
         t = extra['test']
         lead = f'{t["n"]} вопросов по всей главе — на понимание, без кода. После каждого ответа — объяснение всех вариантов, в конце — итог и уроки, которые стоит повторить.'
-        if 'coreQuestions' in t:
-            core = len(t['coreQuestions'])
+        core = len(t.get('coreQuestions', ()))
+        split_test = 'coreQuestions' in t and core != t['n']
+        if split_test:
             lead = f'На основном пути ответьте на {core} вопросов. Остальные {t["n"] - core} вопросов относятся к углублениям. У каждого маршрута свой результат.'
         eyebrow = f'Глава {ch["n"]} · {t["n"]} вопросов'
         if route_aware:
             eyebrow = f'Глава {ch["n"]} · {test_count_badge(ch["id"], t)}'
-            lead = (f'На основном пути {question_count(core)}, на полном — {question_count(t["n"])}. '
-                    'Можно сменить путь в оглавлении. Ваши ответы сохранятся.')
+            if split_test:
+                lead = (f'На основном пути {question_count(core)}, на полном — {question_count(t["n"])}. '
+                        'Можно сменить путь в оглавлении. Ваши ответы сохранятся.')
         questions = t['html']
         if t['opening']:
             questions = (f'{t["opening"]}<details class="test-questions"><summary>Перейти к вариантам ответа</summary>'
@@ -1104,7 +1119,7 @@ def write_lesson(course, ch, ls, L, avail, index_data):
         theory_html += delivery_project_review()
     transfer_id = 'после-проекта'
     transfer_review = {'ch03': crm_project_review, 'ch05': experiment_project_review,
-                       'ch06': churn_project_review}.get(project_chapter)
+                       'ch06': churn_project_review, 'ch07': catering_project_review}.get(project_chapter)
     if transfer_review:
         theory_html, heading, transfer = theory_html.partition(f'<h2 id="{transfer_id}">')
         theory_html += transfer_review() + '\n'
@@ -1143,6 +1158,7 @@ def write_lesson(course, ch, ls, L, avail, index_data):
     transfer_task, optional_step = {
         'ch05': ('chart', 'Шаг 8 с функцией'),
         'ch06': ('top', 'Шаг 10 «Тихий риск»'),
+        'ch07': ('final', 'Шаг 10 о скорости ответа'),
     }.get(project_chapter, (None, ''))
     for i, t in enumerate(L['tasks'], 1):
         after_task = ''
@@ -1216,7 +1232,7 @@ def write_lesson(course, ch, ls, L, avail, index_data):
             full_next = (pager_link(next_ls, 'next next-full', 'Полный путь →') if next_ls else
                          test_pager('next next-full', extra['test']['n'], True))
             nxt = full_next + main_next
-        elif not next_ls:
+        elif not next_ls and len(extra['test']['coreQuestions']) != extra['test']['n']:
             nxt = (test_pager('next next-full', extra['test']['n'], True) +
                    test_pager('next next-core', len(extra['test']['coreQuestions']), True))
         return_step = (core_next['id'] + '.html', core_next['title']) if core_next else ('test.html', 'Итоговый тест главы')
@@ -1326,6 +1342,7 @@ STATS_INNER = '''<div class="tiles" id="tiles"></div>
     <label class="core-only-toggle"><input type="checkbox" data-core-only> Только основной путь</label>
     <p id="forecast"></p><p id="project-forecast" hidden></p><p id="delivery-project-forecast" hidden></p>
     <p id="experiment-project-forecast" hidden></p><p id="churn-project-forecast" hidden></p>
+    <p id="catering-project-forecast" hidden></p>
   </section>
   <section class="panel"><h2>По главам</h2><div id="chapters"></div></section>
   <section class="panel"><div id="hard"></div></section>

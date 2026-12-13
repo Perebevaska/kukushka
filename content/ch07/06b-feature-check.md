@@ -276,9 +276,9 @@ AUC почти 0.99 — и ноль пользы: 1 октября, когда �
 ::: quiz
 Встроенная важность леса ставит `avg_check` на второе место, а важность перестановкой — почти в ноль. Какой рейтинг показать отделу лояльности?
 
-- [x] Перестановку: она меряет, насколько модель опирается на признак на новых гостях; встроенная важность завышает признаки с множеством разных значений
+- [x] Перестановку на тесте: она покажет, насколько модель опирается на признак
   > Средний чек почти у всех разный, и деревья находят в нём много порогов, которые случайно что-то разделяют на train. Перестановка на тесте показывает, что модель на него не опирается.
-- [ ] Встроенную: её посчитала сама модель, значит, она точнее
+- [ ] Встроенную: частое использование при обучении точнее показывает пользу для новых гостей
   > Модель посчитала, как часто признак использовался при обучении, — а это не то же, что польза. Шум в этом рейтинге тоже оказался высоко.
 - [ ] Оба: пусть отдел сам выберет
   > Два противоречащих рейтинга без объяснения запутают. Объясните, почему один из них честнее.
@@ -562,9 +562,9 @@ F1 вырос почти на 0.07 — без смены модели и без 
 
 Подготовьте исходную и расширенную таблицы одинаково. Уберите `guest_id`, `churned` и `card_blocked` из признаков, пропуски `avg_check` заполните нулём. Как в примере с интервалами, отложите 25 % строк через `train_test_split` с `random_state=42` и `stratify=y`. Для сравнения оставьте обучающую часть.
 
-В заготовке уже есть `guest_encoder()` из примера про интервалы. Он возвращает сначала числовые столбцы, затем флаги категорий. Если собираете кодировщик сами, используйте одинаковый порядок блоков в обоих опытах: перестановка столбцов может изменить результат леса даже при том же `random_state`. Передавайте весь конвейер в `cross_val_score`, чтобы подготовка признаков обучалась заново на обучающей части каждого фолда.
+В заготовке уже есть `guest_encoder()` из примера про интервалы. Он возвращает сначала числовые столбцы, затем флаги категорий. Перестановка столбцов может изменить результат леса даже при том же `random_state`. Если задаёте свой порядок, сохраните его для общих признаков в обоих опытах. Сохраните порядок обучающих строк, который вернул `train_test_split`, и передавайте весь конвейер в `cross_val_score`. Так обе модели получат одинаковые фолды, а шаги подготовки будут учиться внутри каждого фолда.
 
-Сохраните приросты `lr_gain` и `rf_gain` (новые минус исходные, 3 знака, по неокруглённым средним) и `rf_std` — разброс (`std`) AUC леса по фолдам на исходной таблице (3 знака).
+Сохраните приросты `lr_gain` и `rf_gain` (новые минус исходные, 3 знака, по неокруглённым средним). Для `rf_std` вызовите `.std()` у массива AUC, который вернул `cross_val_score` для леса на исходной таблице, и округлите до 3 знаков.
 
 ### starter
 ```python
@@ -600,44 +600,92 @@ new["log_days"] = np.log1p(new["days_since_last"])
 ```python
 import numpy as _np
 import pandas as _pd
-from sklearn.model_selection import train_test_split as _tts, KFold as _KF, cross_val_score as _cvs
-from sklearn.preprocessing import StandardScaler as _SS
+import sklearn.model_selection as _selection
+from unittest.mock import patch as _patch
+from sklearn.base import clone as _clone
 from sklearn.linear_model import LogisticRegression as _LR
 from sklearn.ensemble import RandomForestClassifier as _RF
-from sklearn.compose import make_column_selector as _selector, make_column_transformer as _columns
-from sklearn.pipeline import make_pipeline as _pipe
-from sklearn.preprocessing import OneHotEncoder as _onehot
-
-def _guest_encoder(categories_first):
-    numeric = ("passthrough", _selector(dtype_include="number"))
-    categorical = (_onehot(handle_unknown="ignore", sparse_output=False), _selector(dtype_exclude="number"))
-    return _columns(categorical, numeric) if categories_first else _columns(numeric, categorical)
+from sklearn.pipeline import Pipeline as _Pipeline
+from sklearn.preprocessing import StandardScaler as _Scaler
 
 _g = _pd.read_csv('guests_churn.csv')
-_y = _g['churned']
-_kf = _KF(n_splits=5, shuffle=True, random_state=42)
-_n = _g.copy()
-_n['is_new'] = (_n['tenure_months'] <= 3).astype(int)
-_n['compl_x_deliv'] = _n['complaints'] * _n['delivery_share']
-_n['log_days'] = _np.log1p(_n['days_since_last'])
-def _sc(df, categories_first=False):
-    X = df.drop(columns=['guest_id', 'churned', 'card_blocked']).fillna({'avg_check': 0})
-    a, b, c, d = _tts(X, _y, test_size=0.25, random_state=42, stratify=_y)
-    lr = _cvs(_pipe(_guest_encoder(categories_first), _SS(), _LR(max_iter=2000)), a, c, cv=_kf, scoring='roc_auc')
-    rf = _cvs(_pipe(_guest_encoder(categories_first), _RF(n_estimators=50, random_state=0)), a, c, cv=_kf, scoring='roc_auc')
-    return lr, rf
-def _expected(categories_first):
-    l0, r0 = _sc(_g, categories_first)
-    l1, r1 = _sc(_n, categories_first)
-    return round(l1.mean() - l0.mean(), 3), round(r1.mean() - r0.mean(), 3), round(r0.std(), 3)
+_X = _g.drop(columns=['guest_id', 'churned', 'card_blocked']).fillna({'avg_check': 0})
+_train, _, _target, _ = _selection.train_test_split(
+    _X, _g['churned'], test_size=0.25, random_state=42, stratify=_g['churned'])
+_extended = _train.assign(
+    is_new=(_train['tenure_months'] <= 3).astype(int),
+    compl_x_deliv=_train['complaints'] * _train['delivery_share'],
+    log_days=_np.log1p(_train['days_since_last']))
+_folds = list(_selection.KFold(n_splits=5, shuffle=True, random_state=42).split(_train))
+_sample_scores = {
+    ('lr', False): _np.array([.75, .80, .82, .77, .79]),
+    ('lr', True): _np.array([.82, .88, .81, .87, .86]),
+    ('rf', False): _np.array([.61, .65, .73, .77, .84]),
+    ('rf', True): _np.array([.76, .77, .79, .80, .83]),
+}
+_actual_scores = {}
+_feature_columns = {}
+_real_cv = _selection.cross_val_score
 
-_actual = [need(k) for k in ('lr_gain', 'rf_gain', 'rf_std')]
-def _matches(expected):
-    return all(close(a, b) for a, b in zip(_actual, expected))
-_standard = _expected(False)
-if not _matches(_standard):
-    _alternate = _expected(True)
-    assert _matches(_alternate), 'Сверьте три показателя для одного и того же порядка столбцов. В обоих опытах используйте одни и те же строки обучения и фолды kf; для rf_std возьмите пять AUC исходного леса.'
+def _record_cv(estimator, X, y=None, **kwargs):
+    assert isinstance(estimator, _Pipeline) and isinstance(X, _pd.DataFrame), 'Передайте весь конвейер и таблицу обучающих строк в cross_val_score.'
+    model = estimator[-1]
+    if isinstance(model, _LR):
+        assert model.max_iter == 2000, 'Укажите max_iter=2000 у логистической регрессии.'
+        assert any(isinstance(step, _Scaler) for step in estimator.get_params().values()), (
+            'Добавьте StandardScaler() в конвейер логистической регрессии после кодировщика.'
+        )
+        name = 'lr'
+    else:
+        assert isinstance(model, _RF) and model.n_estimators == 50 and model.random_state == 0, 'Для леса нужны n_estimators=50 и random_state=0.'
+        name = 'rf'
+    expanded = set(X.columns) == set(_extended.columns)
+    sample = _extended if expanded else _train
+    try:
+        _pd.testing.assert_frame_equal(X.reset_index(drop=True), sample.reindex(columns=X.columns).reset_index(drop=True), check_dtype=False)
+    except AssertionError:
+        raise AssertionError('Сверьте значения признаков и порядок обучающих строк из train_test_split.') from None
+    assert set(X.columns) == set(sample.columns) and _np.array_equal(y, _target), 'Сверьте список признаков и передайте целевой столбец обучающей части.'
+    cv = kwargs.get('cv')
+    assert cv is not None and kwargs.get('scoring') == 'roc_auc', 'Нужны cv=kf и scoring="roc_auc".'
+    folds = list(cv.split(X, y) if hasattr(cv, 'split') else cv)
+    assert len(folds) == len(_folds) and all(
+        _np.array_equal(train, tr) and _np.array_equal(valid, va)
+        for (train, valid), (tr, va) in zip(folds, _folds)
+    ), 'Используйте те же пять фолдов kf в обоих опытах.'
+    key = (name, expanded)
+    if key not in _actual_scores:
+        # Сопоставляем фактические столбцы после подготовки независимо от их имён.
+        prepared = _clone(estimator[:-1]).fit_transform(X, y)
+        if hasattr(prepared, 'toarray'):
+            prepared = prepared.toarray()
+        _feature_columns[key] = [tuple(col) for col in _np.asarray(prepared, dtype=float).round(8).T]
+        _actual_scores[key] = _real_cv(estimator, X, y, **dict(kwargs, cv=folds))
+    return _sample_scores[key].copy()
+
+_names = ('lr_gain', 'rf_gain', 'rf_std')
+_submitted = [need(key) for key in _names]
+with _patch.object(_selection, 'cross_val_score', _record_cv):
+    _replayed = rerun_with()
+assert _actual_scores.keys() == _sample_scores.keys(), 'Посчитайте AUC обеих моделей на исходной и на расширенной таблицах.'
+for _model in ('lr', 'rf'):
+    _base = _feature_columns[_model, False]
+    _base_set = set(_base)
+    _shared = [col for col in _feature_columns[_model, True] if col in _base_set]
+    assert _shared == _base, 'Сохраните один порядок общих признаков после подготовки в обоих опытах.'
+
+def _summaries(scores):
+    lr_gain = scores['lr', True].mean() - scores['lr', False].mean()
+    rf_gain = scores['rf', True].mean() - scores['rf', False].mean()
+    return (round(lr_gain, 3), round(rf_gain, 3), round(scores['rf', False].std(), 3))
+
+for _name, _submitted_value, _actual, _sample in zip(
+    _names, _submitted, _summaries(_actual_scores), _summaries(_sample_scores)
+):
+    assert close(_submitted_value, _actual) and close(_replayed.get(_name), _sample), (
+        f'Проверьте {_name} также на других значениях AUC. '
+        'Прирост — новые минус исходные неокруглённые средние. Для rf_std возьмите пять AUC исходного леса.'
+    )
 ```
 
 ### hint
@@ -677,8 +725,6 @@ new["log_days"] = np.log1p(new["days_since_last"])
 
 def scores(df):
     X = df.drop(columns=["guest_id", "churned", "card_blocked"]).fillna({"avg_check": 0})
-    if "recency" in X:
-        X["recency"] = X["recency"].astype(str)
     X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.25, random_state=42, stratify=y)
     lr = cross_val_score(make_pipeline(guest_encoder(), StandardScaler(), LogisticRegression(max_iter=2000)), X_train, y_train, cv=kf, scoring="roc_auc")
     rf = cross_val_score(make_pipeline(guest_encoder(), RandomForestClassifier(n_estimators=50, random_state=0)), X_train, y_train, cv=kf, scoring="roc_auc")

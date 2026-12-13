@@ -555,13 +555,17 @@
         });
         var main = D.chapterTestScore(chapter, true);
         var full = D.chapterTestScore(chapter, false);
-        renderRouteScore(box, main, 'core', 'Основной путь');
-        if (!coreOnly) renderRouteScore(box, full, 'full', 'Полный путь');
+        var sameQuestions = main.total === full.total;
+        if (sameQuestions) renderRouteScore(box, main, 'all', 'Итоговый тест');
+        else {
+          renderRouteScore(box, main, 'core', 'Основной путь');
+          if (!coreOnly) renderRouteScore(box, full, 'full', 'Полный путь');
+        }
         var selected = coreOnly ? main : full;
         if (selected.answered === selected.total) {
           appendTestReview(box, visible);
           appendRetake(box, Math.round(100 * main.correct / main.total),
-            full.answered === full.total ? Math.round(100 * full.correct / full.total) : null);
+            !sameQuestions && full.answered === full.total ? Math.round(100 * full.correct / full.total) : null);
         }
         return;
       }
@@ -983,10 +987,13 @@
     var map = {}; links.forEach(function (a) { map[a.getAttribute('href').slice(1)] = a; });
     var sections = Object.keys(map).map(function (id) { return document.getElementById(id); }).filter(Boolean);
     var spots = sections.concat($$('.task')).sort(function (a, b) { return a.compareDocumentPosition(b) & 2 ? 1 : -1; });
-    var lastSaved = '', saveT, routeAware = D.routeChapter(LESSON.lesson);
+    var lastSaved = '', saveT, scrollHash, scrollPlaceTime, routeAware = D.routeChapter(LESSON.lesson);
     function save() {
       clearTimeout(saveT);
       saveT = null;
+      if (Pages && (!routeAware || !Pages.allSections())) return;
+      // Явный переход мог сохранить более новую позицию, пока ожидала запись прокрутки.
+      if (routeAware && (scrollHash !== location.hash || scrollPlaceTime !== (P.state.last && P.state.last.t))) return;
       P.rememberPlace(LESSON.lesson, lastSaved);
     }
     function update() {
@@ -998,6 +1005,8 @@
       var anchor = spot && window.scrollY > 200 ? spot.id : '';
       if (anchor !== lastSaved) {
         lastSaved = anchor; clearTimeout(saveT);
+        scrollHash = location.hash;
+        scrollPlaceTime = P.state.last && P.state.last.t;
         saveT = setTimeout(save, 1200);
       }
     }
