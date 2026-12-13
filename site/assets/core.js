@@ -50,7 +50,7 @@
     return lesson + '#' + id + (attempt > 1 ? '/' + attempt : '');
   };
   D.coreOnly = function () { return document.body.classList.contains('core-only'); };
-  var routeChapters = COURSE.filter(function (ch) { return ch.routeAware; });
+  var routeChapters = COURSE.filter(function (ch) { return ch.routeAware || ch.specialization; });
   D.routeChapter = function (lessonId) {
     var chapterId = lessonId && lessonId.split('/')[0];
     return routeChapters.find(function (ch) { return ch.id === chapterId; });
@@ -288,7 +288,11 @@
   function routeBookmark(chapter, last) {
     if (!last) return null;
     var entry = D.lessonEntry(last.lesson);
-    if (entry && entry.ch === chapter && !entry.ls.core) return { lesson: last.lesson, anchor: last.anchor, t: last.t };
+    var specializationPage = chapter.specialization &&
+      (last.lesson === chapter.id + '/_intro' || last.lesson === chapter.id + '/test');
+    if (specializationPage || entry && entry.ch === chapter && !entry.ls.core) {
+      return { lesson: last.lesson, anchor: last.anchor, t: last.t };
+    }
     return last[chapter.id + 'Deep'] || null;
   }
   P.rememberPlace = function (lesson, anchor) {
@@ -353,7 +357,7 @@
       total.done += Number(progress.complete);
       total.tasks += progress.count;
       total.solved += progress.all;
-      if (D.coreOnly() && !ls.core) return;
+      if (D.coreOnly() && !ch.specialization && !ls.core) return;
       route.total++;
       route.done += Number(progress.complete);
       route.tasks += progress.total;
@@ -415,7 +419,8 @@
       var ch = D.routeChapter(meter.dataset.routeProgress);
       var progress = D.chapterProgress(ch), route = progress.route, total = progress.total;
       var required = route.tasks % 10 === 1 && route.tasks % 100 !== 11 ? ' обязательной задачи' : ' обязательных задач';
-      $('[data-progress-route]', meter).textContent = (D.coreOnly() ? 'Основной путь' : 'Полный путь') + ' · ' +
+      var label = ch.specialization ? 'Специализация' : D.coreOnly() ? 'Основной путь' : 'Полный путь';
+      $('[data-progress-route]', meter).textContent = label + ' · ' +
         route.done + ' из ' + route.total + ' уроков, ' + route.solved + ' из ' + route.tasks + required;
       $('[data-progress-total]', meter).textContent = 'Вся глава · ' + total.done + ' из ' + total.lessons + ' уроков, ' +
         total.solved + ' из ' + total.tasks + ' карточек';
@@ -427,13 +432,21 @@
     $$('[data-route-bookmark]', scope).forEach(function (box) {
       var ch = D.routeChapter(box.dataset.routeBookmark);
       var last = P.state.last, bookmark = routeBookmark(ch, last), entry = bookmark && D.lessonEntry(bookmark.lesson);
+      var step = entry && entry.ls;
+      if (bookmark && ch.specialization && bookmark.lesson === ch.id + '/_intro') {
+        step = { url: ch.intro, title: ch.title };
+      }
+      if (bookmark && ch.specialization && bookmark.lesson === ch.id + '/test') {
+        step = D.chapterTestStep(ch);
+      }
       var home = document.body.dataset.page === 'home';
-      var alreadyInResume = home && (!last || D.routeChapter(last.lesson) !== ch || (bookmark && last.lesson === bookmark.lesson));
-      box.hidden = !entry || D.coreOnly() || alreadyInResume || location.pathname.endsWith('/' + entry.ls.url);
+      var alreadyInResume = home && (!last || (bookmark && last.lesson === bookmark.lesson) ||
+        (!ch.specialization && D.routeChapter(last.lesson) !== ch));
+      box.hidden = !step || (D.coreOnly() && !ch.specialization) || alreadyInResume || location.pathname.endsWith('/' + step.url);
       if (box.hidden) return;
       var link = $('a', box);
-      link.href = ROOT + entry.ls.url + (bookmark.anchor ? '#' + bookmark.anchor : '');
-      link.textContent = 'Вернуться к углублению · ' + entry.ls.title;
+      link.href = ROOT + step.url + (bookmark.anchor ? '#' + bookmark.anchor : '');
+      link.textContent = (ch.specialization ? 'Вернуться к специализации · ' : 'Вернуться к углублению · ') + step.title;
     });
   }
   D.examEntry = function (id) {
@@ -461,7 +474,7 @@
     $$('[data-ctest]', scope).forEach(function (a) {
       var id = a.dataset.ctest + '/test', n = +a.dataset.n || 0, att = ((P.state && P.state.exam[id]) || {}).n || 1;
       var routeChapter = D.routeChapter(a.dataset.ctest);
-      if (routeChapter && P.state) {
+      if (routeChapter && routeChapter.routeAware && P.state) {
         var score = D.chapterTestScore(routeChapter, D.coreOnly());
         a.dataset.done = score.answered === score.total && score.correct / score.total >= 0.8 ? 'all' : (score.answered ? 'part' : '');
         var routeCount = $('[data-p]', a);

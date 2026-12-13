@@ -25,11 +25,14 @@ CONTENT = ROOT / 'content'
 SITE = ROOT / 'site'
 CHECKS = ROOT / 'tools' / 'checks'
 ROUTE_CHAPTERS = {'ch02', 'ch04', 'ch07', 'ch08'}
+SPECIALIZATION_CHAPTER = 'ch09'
 
 CH08_PROJECTS = {
     '06-project': ('Выбор города для автоматов', 'ch08-sites-template.ipynb', 'подготовка блокнота с письмом'),
     '07-final-project': ('Рекомендация по подписке', 'ch08-subscription-template.ipynb', 'подготовка блокнота, списка адресатов и README'),
 }
+FAMILY_PROJECT = ('Прогноз трат (специализация)', 'ch09-family-template.ipynb',
+                  'подготовка блокнота, комплекта для демонстрации и описи')
 
 LEVELS = {
     'warmup': 'Разминка',
@@ -81,8 +84,10 @@ def make_md() -> MarkdownIt:
             attr = f' data-lesson="{html.escape(ref)}"' if ref else ''
             title = f'Вопрос {env["quiz"]}' if env.get('test') else 'Проверьте себя'
             qid = f'c{env["quiz"]}'
+            if env.get('test_anchors') or env.get('route_questions'):
+                attr += f' id="{qid}"'
             if env.get('route_questions'):
-                attr += f' id="{qid}" data-core="{int(ref in env["route_questions"])}"'
+                attr += f' data-core="{int(ref in env["route_questions"])}"'
             revision = env.get('quiz_revisions', {}).get(qid)
             if revision:
                 qid += '-' + revision
@@ -447,6 +452,8 @@ def parse_chapter_extra(ch: dict) -> dict:
                 body = body[first_quiz.start():]
         core_questions = None
         if name == 'test':
+            if ch['id'] == SPECIALIZATION_CHAPTER:
+                env['test_anchors'] = True
             lessons = {ls['id'] for ls in ch.get('lessons', [])}
             refs = re.findall(r'^::: quiz[ \t]+(\S+)', body, re.M)
             for ref in refs:
@@ -501,6 +508,8 @@ def _nb_tools(root: str, cid: str = '') -> str:
                            for title, template, _ in CH08_PROJECTS.values())
         return (f'<p>Шаблоны проектов: {links}. '
                 f'<a href="{root}notebooks/check_notebook.py" download>Самопроверка блокнота</a>.</p>')
+    if cid == SPECIALIZATION_CHAPTER:
+        return f'<p><a href="{root}notebooks/{FAMILY_PROJECT[1]}" download>Скачать шаблон проекта</a>.</p>'
     outlines = {'ch02': 'цель → данные → гипотезы или вопросы → выводы',
                 'ch03': 'цель → данные → журнал очистки → качество данных → портрет гостей',
                 'ch04': 'главный вывод → журнал очистки → графики → проверка рекомендаций',
@@ -572,7 +581,7 @@ def jupyter_home_block(root: str, index_data: list) -> str:
 
 
 def chapter_meter(ch: dict) -> str:
-    if ch['id'] not in ROUTE_CHAPTERS:
+    if ch['id'] not in ROUTE_CHAPTERS and ch['id'] != SPECIALIZATION_CHAPTER:
         return '<div class="meter" id="chapter-meter"><i></i></div>'
     return f'''<div class="chapter-route-progress" data-{ch['id']}-progress data-route-progress="{ch['id']}" hidden>
   <div data-progress-route></div>
@@ -608,6 +617,12 @@ def chapter_route_note(chapter, next_core=None) -> str:
                 f'<a id="{chapter}-leave-deep" href="{href}">Далее по основному пути · {html.escape(title)}</a></p>')
     return (f'<p class="route-note" id="{chapter}-deep-bookmark" data-route-bookmark="{chapter}" hidden>'
             f'<a id="{chapter}-return-deep"></a></p>')
+
+
+def specialization_route_note(root: str) -> str:
+    return ('<p class="route-note route-note-core">Сейчас открыта специализация «Табличные модели». '
+            f'<a id="{SPECIALIZATION_CHAPTER}-leave-deep" href="{root}ch15/01-artifact.html">'
+            'Далее по основному пути · подготовить модель к передаче</a></p>')
 
 
 def project_review(checks, description, colleague, prefix='project', review_status='', practice=False,
@@ -710,6 +725,17 @@ def business_project_review(lesson: str) -> str:
         heading='Готовность проекта')
 
 
+def family_project_review() -> str:
+    return project_review([
+        ('prepared', '<span>Подготовил <code>family.ipynb</code>, <code>family.py</code>, README, <code>split.csv</code>, <code>compare.csv</code> и три CSV в папке <code>demo</code>.</span>'),
+        ('run', 'Выполнил блокнот из чистой папки и повторил расчёт с новой анкетой без правок кода. Сверил прогнозы по ID с допуском 10⁻⁸ тыс. ₽.'),
+        ('conclusions', 'Сверил имена и поля файлов с описью и проверил, при каких условиях выдачу нужно остановить.'),
+    ], f'Скачайте <a href="../notebooks/{FAMILY_PROJECT[1]}" download>шаблон проекта</a> и отметьте выполненные проверки.',
+        'Коллега запустил блокнот по README, заменил вход и сверил прогнозы и состав комплекта.',
+        review_status='Нет данных о ревью.', practice=True, preparation_status='files',
+        heading='Готовность проекта')
+
+
 def chapter_route_facts(chapter: dict) -> tuple[str, str]:
     lessons = [ls for ls in chapter['lessons'] if ls['status'] in ('ready', 'draft')]
     times, facts = [], []
@@ -789,6 +815,7 @@ def write_chapter_pages(course, ch, extra, index_data):
     next_ch = chs[k + 1] if k + 1 < len(chs) else None
     ready = [ls for ls in ch.get('lessons', []) if ls.get('status') in ('ready', 'draft')]
     route_aware = ch['id'] in ROUTE_CHAPTERS
+    specialization = ch['id'] == SPECIALIZATION_CHAPTER
     side = (f'<div class="side-head"><div class="eyebrow">Глава {ch["n"]}</div>'
             f'<div class="side-title">{html.escape(ch["title"])}</div>'
             f'{chapter_meter(ch)}</div>')
@@ -800,6 +827,8 @@ def write_chapter_pages(course, ch, extra, index_data):
     def shell(page_id, title, eyebrow, inner, pager, lesson_json=None):
         tree = course_tree(root, index_data, ch['id'], page_id)
         note = '\n    ' + chapter_route_note(ch['id']) if route_aware else ''
+        if specialization:
+            note = '\n    ' + specialization_route_note(root)
         body = f'''<a class="skip" href="#main">К содержанию</a>
 {topbar(root, crumbs, True)}
 <div class="layout">
@@ -835,7 +864,8 @@ def write_chapter_pages(course, ch, extra, index_data):
         learn = ''.join(f'<li>{inline(x)}</li>' for x in learn_items)
         rows = []
         for ls in ready:
-            rows.append(f'<li{core_attr(ls)}><a class="row" href="{ls["id"]}.html" data-lesson="{ch["id"]}/{ls["id"]}"><span class="dot"></span>'
+            route_attr = '' if specialization else core_attr(ls)
+            rows.append(f'<li{route_attr}><a class="row" href="{ls["id"]}.html" data-lesson="{ch["id"]}/{ls["id"]}"><span class="dot"></span>'
                         f'<span class="num">{ls["n"]}</span><span class="t">{html.escape(ls["title"])}{deep_tag(ls)}</span>'
                         f'<span class="m">{ls.get("minutes", "?")} мин</span><span class="p" data-p></span></a></li>')
             for ex in ch.get('exams', []):
@@ -966,6 +996,7 @@ def build(check_only: bool = False, export_path: Path | None = None) -> int:
         index_data.append({
             'id': ch['id'], 'n': ch['n'], 'title': ch['title'], 'goal': ch.get('goal', ''),
             **({'routeAware': True} if ch['id'] in ROUTE_CHAPTERS else {}),
+            **({'specialization': True} if ch['id'] == SPECIALIZATION_CHAPTER else {}),
             'lessons': [{
                 'id': ls['id'], 'n': ls['n'], 'title': ls['title'], 'minutes': ls.get('minutes'),
                 'status': ls.get('status', 'planned'), 'url': lesson_url(ch, ls),
@@ -1124,7 +1155,8 @@ def course_tree(root: str, index_data: list, cur_ch: str | None = None, cur_id: 
             key = f'{ch["id"]}/{x["id"]}'
             cur = ' aria-current="page"' if ch['id'] == cur_ch and x['id'] == cur_id else ''
             if x in ready:
-                items.append(f'<li{core_attr(x)}><a href="{root}{x["url"]}"{cur} data-lesson="{key}"><span class="dot"></span>'
+                route_attr = '' if ch.get('specialization') and ch['id'] == cur_ch else core_attr(x)
+                items.append(f'<li{route_attr}><a href="{root}{x["url"]}"{cur} data-lesson="{key}"><span class="dot"></span>'
                              f'<span class="num">{x["n"]}</span><span class="t">{html.escape(x["title"])}</span>{deep_tag(x)}</a></li>')
             else:
                 items.append(f'<li class="soon"><span class="dot"></span><span class="num">{x["n"]}</span>'
@@ -1163,6 +1195,8 @@ def write_lesson(course, ch, ls, L, avail, index_data):
     is_exam = bool(ls.get('exam'))
     project_chapter = ch['id'] if ls['id'] == '09-project' else None
     business_project = ch['id'] == 'ch08' and ls['id'] in CH08_PROJECTS
+    specialization = ch['id'] == SPECIALIZATION_CHAPTER
+    family_project = specialization and ls['id'] == '05-project'
     route_aware = ch['id'] in ROUTE_CHAPTERS
     theory_html, toc = with_toc(L['theory'])
     n_sections = len(toc)
@@ -1191,6 +1225,8 @@ def write_lesson(course, ch, ls, L, avail, index_data):
     transfer_id = 'после-проекта'
     transfer_review = {'ch03': crm_project_review, 'ch05': experiment_project_review,
                        'ch06': churn_project_review, 'ch07': catering_project_review}.get(project_chapter)
+    if family_project:
+        transfer_review = family_project_review
     if transfer_review or business_project:
         theory_html, heading, transfer = theory_html.partition(f'<h2 id="{transfer_id}">')
         theory_html += (business_project_review(ls['id']) if business_project else transfer_review()) + '\n'
@@ -1239,6 +1275,8 @@ def write_lesson(course, ch, ls, L, avail, index_data):
             transfer_label = 'откройте разбор выбора города'
         else:
             transfer_task = 'fp-honest'
+    if family_project and after_practice_html:
+        transfer_task, optional_step = 'tree-hidden', ' Карточку о составе комплекта можно выполнить по желанию.'
     for i, t in enumerate(L['tasks'], 1):
         after_task = ''
         next_section = ''
@@ -1283,7 +1321,7 @@ def write_lesson(course, ch, ls, L, avail, index_data):
         return (f'<a class="{cls}" href="{x["id"]}.html"><span class="pl">{label}</span>'
                 f'<span class="pt">{num}{html.escape(x["title"])}</span></a>')
     extra = ch.get('_extra', {})
-    note = ''
+    note = '\n      ' + specialization_route_note(root) if specialization else ''
     if ls.get('core_next'):
         core_ls = next((item for item in avail[pos + 1:] if item['id'] == ls['core_next'] and item.get('core')), None)
         if core_ls is None:
@@ -1318,7 +1356,7 @@ def write_lesson(course, ch, ls, L, avail, index_data):
 
     n_base = len(L['tasks']) if is_exam else sum(1 for t in L['tasks'] if t['level'] != 'star')
     meter_label = f'<span>0 из {n_base}</span>'
-    if (ch['id'] == 'ch01' or route_aware) and not is_exam:
+    if (ch['id'] == 'ch01' or route_aware or specialization) and not is_exam:
         counts = []
         if n_sections:
             counts.append(f'Теория <span data-meter="read">0</span> из {n_sections}')
@@ -1422,7 +1460,7 @@ def stats_inner() -> str:
     <p id="forecast"></p><p id="project-forecast" hidden></p><p id="delivery-project-forecast" hidden></p>
     <p id="experiment-project-forecast" hidden></p><p id="churn-project-forecast" hidden></p>
     <p id="catering-project-forecast" hidden></p>
-    {business_project_forecasts()}
+    {project_forecasts()}
   </section>
   <section class="panel"><h2>По главам</h2><div id="chapters"></div></section>
   <section class="panel"><div id="hard"></div></section>
@@ -1560,11 +1598,13 @@ def stage_three(index_data: list) -> str:
   </section>'''
 
 
-def business_project_forecasts() -> str:
+def project_forecasts() -> str:
+    projects = [(f'ch08/{lesson}', project) for lesson, project in CH08_PROJECTS.items()]
+    projects.append((f'{SPECIALIZATION_CHAPTER}/05-project', FAMILY_PROJECT))
     return '\n'.join(
-        f'<p hidden data-project-forecast="ch08/{lesson}" data-title="{html.escape(title)}" '
+        f'<p hidden data-project-forecast="{lesson}" data-title="{html.escape(title)}" '
         f'data-preparation="{html.escape(preparation)}"></p>'
-        for lesson, (title, _, preparation) in CH08_PROJECTS.items()
+        for lesson, (title, _, preparation) in projects
     )
 
 
@@ -1596,7 +1636,7 @@ def write_index(course, index_data):
         body = (f'<ol class="lesson-rows">{"".join(rows)}</ol>' if ch['lessons'] else
                 '<p class="muted">Глава в плане.</p>')
         state = 'open' if n_ready else ''
-        meter = '\n  ' + chapter_meter(ch) if ch['id'] in ROUTE_CHAPTERS else ''
+        meter = '\n  ' + chapter_meter(ch) if ch.get('routeAware') or ch.get('specialization') else ''
         chapters.append(f'''<details class="chapter" id="{ch["id"]}" {state}>
   <summary><span class="ch-num">{ch["n"]:02d}</span><span class="ch-title">{html.escape(ch["title"])}</span>
   <span class="ch-meta" data-ch="{ch["id"]}">{n_ready and f"{n_ready} из {len(ch['lessons'])} уроков готовы" or "в плане"}</span></summary>
@@ -1616,7 +1656,7 @@ def write_index(course, index_data):
       <div><div class="eyebrow" id="resume-label">Продолжить</div><div class="resume-title" id="resume-title"></div><div class="resume-where muted" id="resume-where"></div></div>
       <a class="btn primary" id="resume-link" href="#">Открыть урок</a>
     </div>
-    {''.join(chapter_route_note(ch['id']) for ch in index_data if ch.get('routeAware'))}
+    {''.join(chapter_route_note(ch['id']) for ch in index_data if ch.get('routeAware') or ch.get('specialization'))}
     <div class="stats" id="stats"></div>
     {core_path_block(index_data)}
   </section>

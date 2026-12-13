@@ -486,6 +486,7 @@
     var ordersTest = LESSON.lesson === 'ch01/test';
     var chapter = TEST && D.COURSE.find(function (c) { return c.id + '/test' === LESSON.lesson; });
     var routeTest = chapter && chapter.routeAware;
+    var rememberTest = chapter && (routeTest || chapter.specialization);
     var coreQuestions = chapter && chapter.test.coreQuestions;
     var attempt = TEST ? ((P.state.exam[LESSON.lesson] || {}).n || 1) : 1;
     $$('.quiz-c').forEach(function (q) {
@@ -521,7 +522,7 @@
         q.dataset.answered = i === correct ? 'ok' : 'fail';
         if (fresh && !P.state.quiz[key]) {
           P.state.quiz[key] = { ok: i === correct, a: i, t: u.now() };
-          if (routeTest) P.rememberPlace(LESSON.lesson, q.id);
+          if (rememberTest) P.rememberPlace(LESSON.lesson, q.id);
           else P.save();
         }
         if (TEST) testResult();
@@ -644,7 +645,7 @@
         state = Object.assign({}, state, { n: attempt + 1, t: u.now(), best: Math.max(pct, state.best || 0) });
         if (fullPct != null) state.bestFull = Math.max(fullPct, state.bestFull || 0);
         P.state.exam[LESSON.lesson] = state;
-        if (routeTest) P.rememberPlace(LESSON.lesson, '');
+        if (rememberTest) P.rememberPlace(LESSON.lesson, '');
         else P.save();
         if (P.push) P.push();
         setTimeout(function () { location.hash = ''; location.reload(); }, 300);

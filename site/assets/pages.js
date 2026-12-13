@@ -63,12 +63,12 @@
       var routeChapter = last && D.routeChapter(last.lesson);
       var isIntro = routeChapter && last.lesson === routeChapter.id + '/_intro';
       var isTest = routeChapter && last.lesson === routeChapter.id + '/test';
-      var resumeCore = D.coreOnly() && routeChapter && e && e.ls && !e.ls.core;
+      var resumeCore = D.coreOnly() && routeChapter && routeChapter.routeAware && e && e.ls && !e.ls.core;
       var anchor = last && last.anchor;
       if (isIntro) step = { title: routeChapter.title, url: routeChapter.intro };
       if (isTest) {
         step = D.chapterTestStep(routeChapter);
-        if (D.coreOnly() && !routeChapter.test.coreQuestions.includes(anchor)) anchor = '';
+        if (D.coreOnly() && routeChapter.routeAware && !routeChapter.test.coreQuestions.includes(anchor)) anchor = '';
       }
       if (resumeCore) {
         step = D.nextCoreStep(routeChapter, e.ls);
@@ -231,7 +231,7 @@
       // главы
       var chHost = $('#chapters'); chHost.innerHTML = '';
       D.COURSE.forEach(function (ch) {
-        if (ch.routeAware) {
+        if (ch.routeAware || ch.specialization) {
           var row = el('div', 'ch-row ch-row-route');
           var link = el('a', 'ch-name', ch.n + '. ' + ch.title);
           link.href = ch.intro;

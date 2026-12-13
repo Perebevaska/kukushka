@@ -1,6 +1,6 @@
 ---
 title: "Своя модель: класс с fit и predict"
-lead: "Формула весов уже есть — осталось упаковать её так, как это делает sklearn: в класс с методами `fit` и `predict`. Если вы делали свой трансформер в главе 7, вам знакома эта схема. Если класс встречается впервые, начните со справки о `self` под первым примером. Делаем свою регрессию и модели-правила, которые работают в `cross_val_score` и `Pipeline`."
+lead: "Формула весов уже есть — осталось упаковать её так, как это делает sklearn: в класс с методами `fit` и `predict`. Если вы делали свой трансформер в главе 7, вам знакома эта схема. Если класс встречается впервые, опирайтесь на объяснение `self` перед первым примером. Делаем свою регрессию и модели-правила, которые работают в `cross_val_score` и `Pipeline`."
 files: [deliveries.csv]
 recap:
   - "Своя модель — класс с методами `fit(self, X, y)` (учит, сохраняет выученное в атрибуты `self.coef_`, возвращает `self`) и `predict(self, X)` (читает атрибуты). `self` — сам объект."
@@ -22,6 +22,8 @@ recap:
 
 - после `fit` хранить `intercept_ = 0.5` и `coef_ = [2.2]`;
 - для заказа на 5 км выдать 0.5 + 2.2 · 5 = **11.5** минуты, для 0 км — **0.5**.
+
+В вызове `model.fit(X, y)` Python передаёт в метод три значения в порядке `model, X, y`. Первое получает параметр `self`. Запись `self.coef_ = ...` сохраняет результат в объекте `model`, где его потом прочитает `model.predict(...)`.
 
 ```python
 import numpy as np
@@ -73,7 +75,9 @@ print(model.predict(np.array([[5.0], [0.0]])).round(2))
 
 ### Совместимость со sklearn
 
-`cross_val_score`, `GridSearchCV` и `Pipeline` перед обучением **копируют** модель, чтобы на каждом фолде учить чистую копию. Для копии нужен метод `get_params`, а для оценки по умолчанию — метод `score`. Писать их самим не нужно — их дают родители, как у трансформера в главе 7: `BaseEstimator` — `get_params`, `RegressorMixin` — `score`, то есть R² из главы 6. Миксин первым, `BaseEstimator` последним — тот же порядок, что в главе 7.
+`cross_val_score` создаёт фолды и на каждом обучает свежую копию всей переданной модели. Если передать конвейер, на обучающей части фолда он заново обучит и подготовку признаков, и регрессию. `GridSearchCV` тоже использует фолды и копии при подборе параметров. Обычный вызов `pipe.fit(X, y)` обучает конвейер один раз на переданных данных.
+
+Для копии нужен метод `get_params`, а для оценки по умолчанию — метод `score`. Писать их самим не нужно: `BaseEstimator` даёт `get_params`, `RegressorMixin` — `score`, который считает R² из главы 6. Миксин первым, `BaseEstimator` последним — тот же порядок, что в главе 7.
 
 ::: deep Почему порядок родителей важен
 Миксин сообщает sklearn, что это регрессия. Если поставить `BaseEstimator` первым, Python раньше найдёт его служебные «теги», и `sklearn.base.is_regressor` ответит `False`: модель обучится, но инструменты, которые по-разному ведут себя для регрессии и классификации, её не узнают.
@@ -123,18 +127,18 @@ print("MAE по фолдам, sklearn:", cv_sk.round(2))
 ::: quiz
 Создали две модели: `a = MyLinearRegression()` и `b = MyLinearRegression()`, затем обучили только одну: `a.fit(X, y)`. Что будет при вызове `b.predict(X)`?
 
-- [x] Ошибка `AttributeError`: у `b` нет атрибута `coef_`, ведь `fit` для неё не вызывали
+- [x] `b` выдаст ошибку, потому что у него нет `coef_`
   > Атрибуты живут в своём объекте. `a.fit` записал `coef_` в `a`, а `b` — отдельная «машина», и её никто не настраивал.
-- [ ] `b` выдаст те же прогнозы, что `a`: класс один и тот же
+- [ ] `b` выдаст прогнозы `a`, потому что класс у них общий
   > Класс общий, это чертёж. Выученные веса хранятся в каждом объекте отдельно.
-- [ ] `b` выдаст нули: веса по умолчанию нулевые
+- [ ] `b` выдаст нули, используя начальные веса
   > В нашем классе нет весов по умолчанию. Атрибут `coef_` появляется только внутри `fit`.
-- [ ] `b.predict` сам вызовет `fit` на тех же данных
+- [ ] `b.predict` сам вызовет `fit` на тех же данных, что и у `a`
   > `predict` не знает, на каких данных учиться, и ничего не вызывает сам. Он только читает `coef_` и `intercept_`.
 :::
 
 ::: warn Типичные ошибки
-- **Забыли `self` в определении метода.** `def fit(X, y):` → при вызове `model.fit(X, y)` ошибка `TypeError: ... fit() takes 2 positional arguments but 3 were given`: Python передал объект третьим аргументом, а места для него нет.
+- **Забыли `self` в определении метода.** При `def fit(X, y):` вызов `model.fit(X, y)` даёт `TypeError: ... fit() takes 2 positional arguments but 3 were given`. Python передал объект первым аргументом, затем `X` и `y`, а метод принимает только два аргумента.
 - **Веса записали в обычную переменную.** `coef_ = w[1:]` вместо `self.coef_ = w[1:]` → `predict` падает с `AttributeError: 'MyLinearRegression' object has no attribute 'coef_'`. Переменная исчезла вместе с концом `fit`.
 - **`predict` до `fit`.** Та же `AttributeError`. У моделей sklearn в этом случае своя ошибка `NotFittedError`, смысл тот же.
 - **Нет родителя `BaseEstimator`.** `cross_val_score` падает с длинной ошибкой: в ней есть слова `Make sure to inherit from BaseEstimator`. Добавьте родителей `(RegressorMixin, BaseEstimator)` в этом порядке.
@@ -173,6 +177,8 @@ print(m.mean_, m.predict(X), round(m.score(X, y), 3))
 - `score` пришёл от `RegressorMixin` и дал R² = 0.0 — так и должно быть: R² из главы 6 как раз и сравнивает модель со средним. Положительный R² значит «лучше, чем всем среднее».
 
 Правило может учить и больше одного числа: среднее по группам (`groupby` в `fit`, `map` в `predict`) или «минут на километр». Главное — всё выученное хранить в атрибутах с `_`, а в `predict` только читать их. В sklearn для простых ориентиров есть готовый `DummyRegressor`, но своё правило бизнеса за вас никто не напишет.
+
+Для незнакомого типа курьера `map` вернёт пропуск. Согласуем запасной прогноз: среднее по всем заказам, которые получил этот вызов `fit`. Обучающая таблица из трёх строк «пеший — 20 мин, пеший — 40 мин, авто — 60 мин» даёт средние 30 и 60 минут по группам, а общее среднее — 40. Если на проверку пришли «вело, пеший», модель выдаст 40 и 30 минут в этом порядке. Для нового фолда вычислите эти числа заново на его обучающих строках.
 
 {{practice: mean-model, group-mean}}
 
@@ -455,9 +461,12 @@ print(cv_mean.round(2), cv_lin.round(2), gain)
 
 ## task: group-mean | Правило «как обычно у этого курьера» | base
 
-Диспетчер обещает время по типу курьера: «как обычно у пеших», «как обычно у авто». Оформите это правило моделью `CourierMean(RegressorMixin, BaseEstimator)`: `fit(X, y)` запоминает в `self.means_` среднее время по значениям столбца `courier` таблицы `X`, `predict(X)` подставляет каждому заказу среднее его типа курьера (массив чисел). В этих пяти фолдах каждый тип курьера из проверочной части уже встречался в обучающей. Средние берите только по заказам обучающей части каждого фолда. Для типа, которого модель ещё не видела, групповое среднее не определено.
+Диспетчер обещает время по типу курьера: «как обычно у пеших», «как обычно у авто». Оформите это правило моделью `CourierMean(RegressorMixin, BaseEstimator)`.
 
-В заготовке `Xc` — таблица из одного столбца `courier`, `y` — минуты. Сохраните `cv_courier` — MAE на 5 фолдах (со сменой знака), `cv_courier_mean` — их среднее (2 знака), `walk_mean` — выученное среднее для пеших на всех данных (1 знак) и `beats_mean` — обыгрывает ли правило «всем среднее» (8.24 минуты из прошлой задачи): `True/False`.
+- `fit(X, y)` запоминает в `self.means_` среднее время по типам курьера из столбца `courier` и отдельно запоминает общее среднее всех переданных минут. Верните `self`.
+- `predict(X)` возвращает массив минут в порядке входных строк. Знакомому типу курьера подставьте его среднее. Новому типу подставьте общее среднее, сохранённое в `fit`.
+
+В заготовке `Xc` — таблица из одного столбца `courier`, `y` — минуты. Получите `cv_courier` — MAE на 5 фолдах со сменой знака на плюс. И общую, и групповые средние на каждом фолде берите только по его обучающим заказам. Сохраните `cv_courier_mean` — среднее MAE (2 знака), `walk_mean` — выученное среднее для пеших после отдельного обучения на всех данных (1 знак) и `beats_mean` — меньше ли средняя MAE, чем 8.24 минуты у правила «всем среднее» (`True/False`).
 
 ### setup
 ```python
@@ -479,7 +488,13 @@ from sklearn.model_selection import cross_val_score
 # готово, как в теории: Xc (столбец courier), y (минуты)
 
 class CourierMean(RegressorMixin, BaseEstimator):
-    ...
+    def fit(self, X, y):
+        # Сохраните средние по типам и общее среднее обучающих минут.
+        ...
+
+    def predict(self, X):
+        # Подставьте запасной прогноз, если типа курьера нет в means_.
+        ...
 
 ```
 
@@ -487,23 +502,26 @@ class CourierMean(RegressorMixin, BaseEstimator):
 ```python
 import numpy as _np, pandas as _pd
 from sklearn.base import BaseEstimator as _BE
-from sklearn.model_selection import cross_val_score as _cvs
+from sklearn.model_selection import KFold as _KF
 C = need('CourierMean')
 assert issubclass(C, _BE), 'Добавьте родителей: class CourierMean(RegressorMixin, BaseEstimator).'
-_tx = _pd.DataFrame({'courier': ['а', 'б', 'а', 'б']}); _ty = _pd.Series([10.0, 30.0, 20.0, 50.0])
-_m = C().fit(_tx, _ty)
+_tx = _pd.DataFrame({'courier': ['а', 'б', 'а', 'б', 'а']})
+_ty = _pd.Series([10.0, 30.0, 20.0, 50.0, 30.0])
+_m = C()
+assert _m.fit(_tx, _ty) is _m, 'В конце fit верните саму модель: return self.'
 assert hasattr(_m, 'means_'), 'После fit должен появиться атрибут means_: self.means_ = ...'
-_p = _np.asarray(_m.predict(_pd.DataFrame({'courier': ['б', 'а']})), dtype=float)
-assert _np.allclose(_p, [40.0, 15.0]), f'На игрушке (а: 10 и 20, б: 30 и 50) predict для [б, а] должен дать [40.0, 15.0], а дал {_p.tolist()}.'
-X0, y0 = need('Xc'), _np.asarray(need('y'), dtype=float)
-def _ref_cv():
-    out = []
-    from sklearn.model_selection import KFold as _KF
-    for tr, te in _KF(5).split(X0):
-        mm = _pd.Series(y0[tr]).groupby(X0['courier'].values[tr]).mean()
-        out.append(_np.abs(X0['courier'].iloc[te].map(mm).values - y0[te]).mean())
-    return _np.array(out)
-ref = _ref_cv()
+_p = _np.asarray(_m.predict(_pd.DataFrame({'courier': ['б', 'новый', 'а']})), dtype=float)
+assert _p.shape == (3,) and _np.allclose(_p, [40.0, 28.0, 20.0]), f'На обучении: а — 10, 20 и 30 минут, б — 30 и 50 минут. Для [б, новый, а] нужны [40.0, 28.0, 20.0]. Для нового типа возьмите среднее всех пяти обучающих заказов. Сейчас {_p.tolist()}.'
+_deliveries = _pd.read_csv('deliveries.csv')
+_training = _deliveries[_deliveries['actual_min'].between(1, 299)]
+X0 = _training[['courier']]
+y0 = _training['actual_min'].to_numpy(dtype=float)
+_errors = []
+for _train, _test in _KF(5).split(X0):
+    _means = _pd.Series(y0[_train]).groupby(X0['courier'].values[_train]).mean()
+    _pred = X0['courier'].iloc[_test].map(_means).fillna(y0[_train].mean())
+    _errors.append(_np.abs(_pred.to_numpy() - y0[_test]).mean())
+ref = _np.array(_errors)
 cc = _np.asarray(need('cv_courier'), dtype=float)
 assert cc.shape == (5,) and (cc > 0).all(), f'cv_courier — пять положительных MAE, сейчас {cc.round(2).tolist()}.'
 assert _np.allclose(cc, ref), f'cv_courier = {cc.round(2).tolist()}, а нужно {ref.round(2).tolist()}.'
@@ -514,10 +532,10 @@ assert bool(need('beats_mean')) == bool(ref.mean() < 8.24), 'beats_mean: мен�
 ```
 
 ### hint
-В `fit`: `self.means_ = pd.Series(np.asarray(y, dtype=float), index=X.index).groupby(X["courier"]).mean()` — среднее `y` по группам курьера (Series с ключами «авто», «вело», «пеший»). `return self`.
+В `fit` сначала создайте `minutes = pd.Series(np.asarray(y, dtype=float), index=X.index)`. Сохраните `self.means_ = minutes.groupby(X["courier"]).mean()` и отдельно `self.default_ = minutes.mean()`. Закончите метод строкой `return self`.
 
 ### hint
-В `predict`: `X["courier"].map(self.means_).to_numpy(dtype=float)` — каждому заказу его среднее. Затем `cv_courier = -cross_val_score(CourierMean(), Xc, y, cv=5, scoring="neg_mean_absolute_error")`, `walk_mean = round(float(CourierMean().fit(Xc, y).means_["пеший"]), 1)`.
+В `predict` подставьте групповые средние через `X["courier"].map(self.means_)`, замените пропуски через `.fillna(self.default_)` и верните `.to_numpy(dtype=float)`. Затем `cv_courier = -cross_val_score(CourierMean(), Xc, y, cv=5, scoring="neg_mean_absolute_error")`, `walk_mean = round(float(CourierMean().fit(Xc, y).means_["пеший"]), 1)`.
 
 ### solution
 ```python
@@ -530,20 +548,23 @@ class CourierMean(RegressorMixin, BaseEstimator):
     def fit(self, X, y):
         y = pd.Series(np.asarray(y, dtype=float), index=X.index)
         self.means_ = y.groupby(X["courier"]).mean()
+        self.default_ = float(y.mean())
         return self
 
     def predict(self, X):
-        return X["courier"].map(self.means_).to_numpy(dtype=float)
+        return X["courier"].map(self.means_).fillna(self.default_).to_numpy(dtype=float)
 
 cv_courier = -cross_val_score(CourierMean(), Xc, y, cv=5, scoring="neg_mean_absolute_error")
 cv_courier_mean = round(float(cv_courier.mean()), 2)
 walk_mean = round(float(CourierMean().fit(Xc, y).means_["пеший"]), 1)
-beats_mean = bool(cv_courier_mean < 8.24)
+beats_mean = bool(cv_courier.mean() < 8.24)
 print(cv_courier.round(2), cv_courier_mean, walk_mean, beats_mean)
 ```
 
 ### explain
 Правило выучило три числа: около 32.7 минуты у авто, 33.1 у вело и 39.9 у пеших. Среднее MAE по фолдам — 8.07 минуты: «всем среднее» (8.24) оно обыгрывает, но совсем немного, а линейная регрессия с расстоянием (5.91) — заметно точнее. Вывод для «Зерна»: тип курьера сам по себе почти ничего не объясняет, главное — расстояние. `pd.Series(..., index=X.index)` в `fit` нужен, чтобы `groupby` сопоставил минуты и курьеров по строкам: на каждом фолде `cross_val_score` подаёт свой кусок таблицы.
+
+Во всех пяти фолдах типы курьеров из проверочной части встречаются на обучении. Запасной прогноз понадобится, когда придёт заказ с новым типом. Он уже хранится в модели, как и групповые средние, поэтому для прогноза не нужны фактические минуты новых заказов.
 
 ## task: class-cv | Своя модель в инструментах sklearn | plus
 
@@ -553,6 +574,8 @@ print(cv_courier.round(2), cv_courier_mean, walk_mean, beats_mean)
 - `same_cv` — совпадают ли они (`np.allclose`);
 - `pipe` — конвейер `make_pipeline(StandardScaler(), MyLinearRegression())`, обученный на всех `X`, `y`, и `r2_pipe` — его `score` на тех же данных (4 знака);
 - `top_feature` — имя признака с наибольшим по модулю весом внутри конвейера (`pipe[-1].coef_`).
+
+В `pipe` храните весь обученный конвейер. Его `predict` принимает строки в исходных единицах, а масштабирование выполняет первый шаг. Сравнение по фолдам выше и этот отдельный `fit` отвечают на разные вопросы.
 
 ### starter
 ```python
@@ -589,7 +612,7 @@ import numpy as _np, pandas as _pd
 from sklearn.base import BaseEstimator as _BE
 from sklearn.linear_model import LinearRegression as _LR
 from sklearn.model_selection import cross_val_score as _cvs
-from sklearn.pipeline import make_pipeline as _mp
+from sklearn.pipeline import Pipeline as _Pipeline, make_pipeline as _mp
 from sklearn.preprocessing import StandardScaler as _SS
 C = need('MyLinearRegression')
 assert issubclass(C, _BE), 'Класс должен наследовать BaseEstimator: class MyLinearRegression(RegressorMixin, BaseEstimator).'
@@ -604,17 +627,29 @@ assert _np.allclose(cm, ref, atol=1e-6), f'cv_mine = {cm.round(3)}, а у Linear
 assert _np.allclose(need('cv_sklearn'), ref, atol=1e-6), f'cv_sklearn = {_np.round(need("cv_sklearn"), 3)}, а нужно {ref.round(3)}.'
 assert bool(need('same_cv')) is True, 'same_cv должно быть True: сравните cv_mine и cv_sklearn через np.allclose.'
 p = need('pipe')
-assert isinstance(p[-1], C) and hasattr(p[-1], 'coef_'), 'pipe — конвейер из StandardScaler и вашего класса, обученный на X и y.'
+assert isinstance(p, _Pipeline) and len(p.steps) == 2, 'В pipe сохраните весь конвейер из двух шагов: StandardScaler и MyLinearRegression.'
+assert isinstance(p[0], _SS), 'Первым шагом pipe должен быть StandardScaler. Передайте его первым в make_pipeline.'
+assert isinstance(p[-1], C), 'Последним шагом pipe должен быть экземпляр вашего класса MyLinearRegression.'
+assert hasattr(p[0], 'n_features_in_') and hasattr(p[-1], 'coef_'), 'Обучите весь конвейер: pipe.fit(X, y).'
 pr = _mp(_SS(), _LR()).fit(X0, y0)
-assert close(need('r2_pipe'), round(pr.score(X0, y0), 4), 1e-4), f'r2_pipe = {need("r2_pipe")}, а нужно {round(pr.score(X0, y0), 4)}.'
-assert need('top_feature') == X0.columns[int(_np.abs(pr[-1].coef_).argmax())], f'top_feature = {need("top_feature")!r}. Ищите наибольший |вес| в pipe[-1].coef_.'
+_new = _pd.DataFrame([[2.5, 3, 0, 700], [7, 1, 1, 500]], columns=X0.columns)
+_scaled = p[0].transform(_new)
+assert _np.allclose(_scaled, pr[0].transform(_new)), 'StandardScaler должен быть обучен на всех четырёх столбцах X, с центрированием и делением на стандартное отклонение.'
+_rows = _pd.concat([X0, _new], ignore_index=True)
+_pred = _np.asarray(p.predict(_rows), dtype=float)
+assert _pred.shape == (len(_rows),) and _np.allclose(_pred, pr.predict(_rows)), 'Проверьте pipe.predict на исходных строках: нужен один верный прогноз на доставку, в порядке входных строк.'
+_score = round(p.score(X0, y0), 4)
+assert close(_score, round(pr.score(X0, y0), 4), 1e-4), 'Метод score конвейера должен считать R² по прогнозам и y.'
+assert close(need('r2_pipe'), _score, 1e-4), f'r2_pipe = {need("r2_pipe")}, а нужно {_score}. Используйте score обученного pipe.'
+_top = X0.columns[int(_np.abs(p[-1].coef_).argmax())]
+assert need('top_feature') == _top, f'top_feature = {need("top_feature")!r}. Ищите наибольший |вес| в pipe[-1].coef_.'
 ```
 
 ### hint
 Родители пишутся в скобках после имени класса: `class MyLinearRegression(RegressorMixin, BaseEstimator):`. Методы `fit` и `predict` менять не нужно.
 
 ### hint
-`cv_mine = -cross_val_score(MyLinearRegression(), X, y, cv=5, scoring="neg_mean_absolute_error")`, то же с `LinearRegression()`. Конвейер обучите через `.fit(X, y)`, `r2_pipe = round(pipe.score(X, y), 4)`.
+`cv_mine = -cross_val_score(MyLinearRegression(), X, y, cv=5, scoring="neg_mean_absolute_error")`, то же с `LinearRegression()`. Отдельно обучите `pipe = make_pipeline(StandardScaler(), MyLinearRegression()).fit(X, y)` и возьмите `r2_pipe = round(pipe.score(X, y), 4)`.
 
 ### hint
 Веса внутри конвейера — `pipe[-1].coef_`. Номер наибольшего по модулю — `np.abs(...).argmax()`, имя — `X.columns[номер]`.
