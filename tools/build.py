@@ -25,14 +25,18 @@ CONTENT = ROOT / 'content'
 SITE = ROOT / 'site'
 CHECKS = ROOT / 'tools' / 'checks'
 ROUTE_CHAPTERS = {'ch02', 'ch04', 'ch07', 'ch08'}
-SPECIALIZATION_CHAPTER = 'ch09'
+SPECIALIZATION_CHAPTERS = {'ch09', 'ch10'}
 
 CH08_PROJECTS = {
     '06-project': ('Выбор города для автоматов', 'ch08-sites-template.ipynb', 'подготовка блокнота с письмом'),
     '07-final-project': ('Рекомендация по подписке', 'ch08-subscription-template.ipynb', 'подготовка блокнота, списка адресатов и README'),
 }
-FAMILY_PROJECT = ('Прогноз трат (специализация)', 'ch09-family-template.ipynb',
-                  'подготовка блокнота, комплекта для демонстрации и описи')
+SPECIALIZATION_PROJECTS = {
+    'ch09/05-project': ('Прогноз трат (специализация)', 'ch09-family-template.ipynb',
+                        'подготовка блокнота, комплекта для демонстрации и описи'),
+    'ch10/05-project': ('Прогноз дневной выручки (специализация)', 'ch10-project-template.ipynb',
+                        'подготовка блокнота, письма и комплекта для повторного выпуска'),
+}
 
 LEVELS = {
     'warmup': 'Разминка',
@@ -452,7 +456,7 @@ def parse_chapter_extra(ch: dict) -> dict:
                 body = body[first_quiz.start():]
         core_questions = None
         if name == 'test':
-            if ch['id'] == SPECIALIZATION_CHAPTER:
+            if ch['id'] in SPECIALIZATION_CHAPTERS:
                 env['test_anchors'] = True
             lessons = {ls['id'] for ls in ch.get('lessons', [])}
             refs = re.findall(r'^::: quiz[ \t]+(\S+)', body, re.M)
@@ -508,8 +512,9 @@ def _nb_tools(root: str, cid: str = '') -> str:
                            for title, template, _ in CH08_PROJECTS.values())
         return (f'<p>Шаблоны проектов: {links}. '
                 f'<a href="{root}notebooks/check_notebook.py" download>Самопроверка блокнота</a>.</p>')
-    if cid == SPECIALIZATION_CHAPTER:
-        return f'<p><a href="{root}notebooks/{FAMILY_PROJECT[1]}" download>Скачать шаблон проекта</a>.</p>'
+    if cid == 'ch09':
+        _, template, _ = SPECIALIZATION_PROJECTS['ch09/05-project']
+        return f'<p><a href="{root}notebooks/{template}" download>Скачать шаблон проекта</a>.</p>'
     outlines = {'ch02': 'цель → данные → гипотезы или вопросы → выводы',
                 'ch03': 'цель → данные → журнал очистки → качество данных → портрет гостей',
                 'ch04': 'главный вывод → журнал очистки → графики → проверка рекомендаций',
@@ -581,7 +586,7 @@ def jupyter_home_block(root: str, index_data: list) -> str:
 
 
 def chapter_meter(ch: dict) -> str:
-    if ch['id'] not in ROUTE_CHAPTERS and ch['id'] != SPECIALIZATION_CHAPTER:
+    if ch['id'] not in ROUTE_CHAPTERS | SPECIALIZATION_CHAPTERS:
         return '<div class="meter" id="chapter-meter"><i></i></div>'
     return f'''<div class="chapter-route-progress" data-{ch['id']}-progress data-route-progress="{ch['id']}" hidden>
   <div data-progress-route></div>
@@ -619,9 +624,9 @@ def chapter_route_note(chapter, next_core=None) -> str:
             f'<a id="{chapter}-return-deep"></a></p>')
 
 
-def specialization_route_note(root: str) -> str:
+def specialization_route_note(root: str, chapter: str) -> str:
     return ('<p class="route-note route-note-core">Сейчас открыта специализация «Табличные модели». '
-            f'<a id="{SPECIALIZATION_CHAPTER}-leave-deep" href="{root}ch15/01-artifact.html">'
+            f'<a id="{chapter}-leave-deep" href="{root}ch15/01-artifact.html">'
             'Далее по основному пути · подготовить модель к передаче</a></p>')
 
 
@@ -726,12 +731,28 @@ def business_project_review(lesson: str) -> str:
 
 
 def family_project_review() -> str:
-    return project_review([
+    return specialization_project_review('ch09/05-project', [
         ('prepared', '<span>Подготовил <code>family.ipynb</code>, <code>family.py</code>, README, <code>split.csv</code>, <code>compare.csv</code> и три CSV в папке <code>demo</code>.</span>'),
         ('run', 'Выполнил блокнот из чистой папки и повторил расчёт с новой анкетой без правок кода. Сверил прогнозы по ID с допуском 10⁻⁸ тыс. ₽.'),
         ('conclusions', 'Сверил имена и поля файлов с описью и проверил, при каких условиях выдачу нужно остановить.'),
-    ], f'Скачайте <a href="../notebooks/{FAMILY_PROJECT[1]}" download>шаблон проекта</a> и отметьте выполненные проверки.',
-        'Коллега запустил блокнот по README, заменил вход и сверил прогнозы и состав комплекта.',
+    ], 'Коллега запустил блокнот по README, заменил вход и сверил прогнозы и состав комплекта.')
+
+
+def sales_project_review() -> str:
+    return specialization_project_review('ch10/05-project', [
+        ('prepared', '<span>Подготовил <code>project.ipynb</code>, <code>README.md</code>, письмо, <code>forecast.py</code>, '
+                     '<code>data/daily_sales.csv</code>, <code>history.csv</code>, <code>request.csv</code>, '
+                     '<code>plan.csv</code> и <code>model.joblib</code>.</span>'),
+        ('run', 'Выполнил блокнот с чистого ядра. Запустил команды из README и сверил два плана по дате выпуска, дате прогноза и кофейне.'),
+        ('conclusions', 'Сверил уникальность и покрытие ключей, обе MAE июльского выпуска на общих строках и цифры в письме.'),
+    ], 'Коллега повторил выпуск по README и сверил ключи, прогнозы и выводы письма.')
+
+
+def specialization_project_review(lesson: str, checks, colleague: str) -> str:
+    _, template, _ = SPECIALIZATION_PROJECTS[lesson]
+    return project_review(checks,
+        f'Скачайте <a href="../notebooks/{template}" download>шаблон проекта</a> и отметьте выполненные проверки.',
+        colleague,
         review_status='Нет данных о ревью.', practice=True, preparation_status='files',
         heading='Готовность проекта')
 
@@ -815,7 +836,7 @@ def write_chapter_pages(course, ch, extra, index_data):
     next_ch = chs[k + 1] if k + 1 < len(chs) else None
     ready = [ls for ls in ch.get('lessons', []) if ls.get('status') in ('ready', 'draft')]
     route_aware = ch['id'] in ROUTE_CHAPTERS
-    specialization = ch['id'] == SPECIALIZATION_CHAPTER
+    specialization = ch['id'] in SPECIALIZATION_CHAPTERS
     side = (f'<div class="side-head"><div class="eyebrow">Глава {ch["n"]}</div>'
             f'<div class="side-title">{html.escape(ch["title"])}</div>'
             f'{chapter_meter(ch)}</div>')
@@ -828,7 +849,7 @@ def write_chapter_pages(course, ch, extra, index_data):
         tree = course_tree(root, index_data, ch['id'], page_id)
         note = '\n    ' + chapter_route_note(ch['id']) if route_aware else ''
         if specialization:
-            note = '\n    ' + specialization_route_note(root)
+            note = '\n    ' + specialization_route_note(root, ch['id'])
         body = f'''<a class="skip" href="#main">К содержанию</a>
 {topbar(root, crumbs, True)}
 <div class="layout">
@@ -996,7 +1017,7 @@ def build(check_only: bool = False, export_path: Path | None = None) -> int:
         index_data.append({
             'id': ch['id'], 'n': ch['n'], 'title': ch['title'], 'goal': ch.get('goal', ''),
             **({'routeAware': True} if ch['id'] in ROUTE_CHAPTERS else {}),
-            **({'specialization': True} if ch['id'] == SPECIALIZATION_CHAPTER else {}),
+            **({'specialization': True} if ch['id'] in SPECIALIZATION_CHAPTERS else {}),
             'lessons': [{
                 'id': ls['id'], 'n': ls['n'], 'title': ls['title'], 'minutes': ls.get('minutes'),
                 'status': ls.get('status', 'planned'), 'url': lesson_url(ch, ls),
@@ -1195,8 +1216,8 @@ def write_lesson(course, ch, ls, L, avail, index_data):
     is_exam = bool(ls.get('exam'))
     project_chapter = ch['id'] if ls['id'] == '09-project' else None
     business_project = ch['id'] == 'ch08' and ls['id'] in CH08_PROJECTS
-    specialization = ch['id'] == SPECIALIZATION_CHAPTER
-    family_project = specialization and ls['id'] == '05-project'
+    specialization = ch['id'] in SPECIALIZATION_CHAPTERS
+    specialization_project = f'{ch["id"]}/{ls["id"]}'
     route_aware = ch['id'] in ROUTE_CHAPTERS
     theory_html, toc = with_toc(L['theory'])
     n_sections = len(toc)
@@ -1225,8 +1246,8 @@ def write_lesson(course, ch, ls, L, avail, index_data):
     transfer_id = 'после-проекта'
     transfer_review = {'ch03': crm_project_review, 'ch05': experiment_project_review,
                        'ch06': churn_project_review, 'ch07': catering_project_review}.get(project_chapter)
-    if family_project:
-        transfer_review = family_project_review
+    transfer_review = {'ch09/05-project': family_project_review,
+                       'ch10/05-project': sales_project_review}.get(specialization_project, transfer_review)
     if transfer_review or business_project:
         theory_html, heading, transfer = theory_html.partition(f'<h2 id="{transfer_id}">')
         theory_html += (business_project_review(ls['id']) if business_project else transfer_review()) + '\n'
@@ -1275,8 +1296,11 @@ def write_lesson(course, ch, ls, L, avail, index_data):
             transfer_label = 'откройте разбор выбора города'
         else:
             transfer_task = 'fp-honest'
-    if family_project and after_practice_html:
-        transfer_task, optional_step = 'tree-hidden', ' Карточку о составе комплекта можно выполнить по желанию.'
+    if after_practice_html:
+        transfer_task, optional_step = {
+            'ch09/05-project': ('tree-hidden', ' Карточку о составе комплекта можно выполнить по желанию.'),
+            'ch10/05-project': ('compare', ' Карточку об августовском выпуске можно выполнить по желанию.'),
+        }.get(specialization_project, (transfer_task, optional_step))
     for i, t in enumerate(L['tasks'], 1):
         after_task = ''
         next_section = ''
@@ -1321,7 +1345,7 @@ def write_lesson(course, ch, ls, L, avail, index_data):
         return (f'<a class="{cls}" href="{x["id"]}.html"><span class="pl">{label}</span>'
                 f'<span class="pt">{num}{html.escape(x["title"])}</span></a>')
     extra = ch.get('_extra', {})
-    note = '\n      ' + specialization_route_note(root) if specialization else ''
+    note = '\n      ' + specialization_route_note(root, ch['id']) if specialization else ''
     if ls.get('core_next'):
         core_ls = next((item for item in avail[pos + 1:] if item['id'] == ls['core_next'] and item.get('core')), None)
         if core_ls is None:
@@ -1600,7 +1624,7 @@ def stage_three(index_data: list) -> str:
 
 def project_forecasts() -> str:
     projects = [(f'ch08/{lesson}', project) for lesson, project in CH08_PROJECTS.items()]
-    projects.append((f'{SPECIALIZATION_CHAPTER}/05-project', FAMILY_PROJECT))
+    projects.extend(SPECIALIZATION_PROJECTS.items())
     return '\n'.join(
         f'<p hidden data-project-forecast="{lesson}" data-title="{html.escape(title)}" '
         f'data-preparation="{html.escape(preparation)}"></p>'

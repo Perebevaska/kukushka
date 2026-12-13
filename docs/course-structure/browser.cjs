@@ -38,7 +38,7 @@ server.listen(0,'127.0.0.1',async () => {
       await page.locator('main').waitFor();
     };
     const firstKey=chapter+'/'+rows[0].lesson;
-    const project=rows.at(-2);
+    const project=chapter==='ch10'?rows.find(row=>row.lesson==='05-project'):rows.at(-2);
     const projectKey=chapter+'/'+project.lesson;
     const taskKey=firstKey+'/'+rows[0].tasks[0];
     const draftKey=projectKey+'/'+project.tasks[0];
@@ -83,6 +83,9 @@ server.listen(0,'127.0.0.1',async () => {
     if(process.env.SAVE_PROFILE){
       fs.writeFileSync(process.env.SAVE_PROFILE,JSON.stringify(restored));
       return;
+    }
+    if(chapter==='ch10'){
+      await require('./ch10/routes.cjs')({page,rows,open,go,profile,toggle,shot});
     }
     if(chapter==='ch09'){
       await require('./ch09/routes.cjs')({page,rows,open,go,profile,toggle,shot});
@@ -154,7 +157,7 @@ server.listen(0,'127.0.0.1',async () => {
     }
     console.log('Переходы',rows.length);
     const summary=page.locator('.test-questions summary');
-    if(chapter==='ch06'||chapter==='ch07'||chapter==='ch08'||chapter==='ch09') {
+    if(['ch06','ch07','ch08','ch09','ch10'].includes(chapter)) {
       assert.equal(await page.locator('.test-questions').evaluate(node=>node.open),false);
       assert.equal(await page.locator('.quiz-c .qopt:visible').count(),0);
     }
@@ -188,7 +191,7 @@ server.listen(0,'127.0.0.1',async () => {
     await open('test');
     assert.equal(await page.locator('.quiz-c .picked').count(),n);
     await page.setViewportSize({width:390,height:844});
-    for(const lesson of ['index',first,rows.at(-2).lesson,'test']){
+    for(const lesson of ['index',first,project.lesson,'test']){
       await open(lesson);
       await page.waitForTimeout(200);
       assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),lesson);

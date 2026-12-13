@@ -5,7 +5,7 @@ files: [deliveries.csv]
 recap:
   - "CatBoost, LightGBM и XGBoost — тот же градиентный бустинг, интерфейс как у sklearn (`fit`, `predict`). В поставке браузера нет CatBoost; LightGBM есть в версии 4.6, а показанный API 4.7+ запускаем в своём Jupyter. Браузерная карточка использует sklearn; шпаргалка по параметрам — в начале урока."
   - "Для ранней остановки нужна отдельная валидация — последний период обучающих данных, не тест: три части `fit`, `val`, `test`."
-  - "Модели сравнивают одной таблицей «модель | RMSE | деревьев | fit, с | predict, мс»; время меряют `time.perf_counter()` вплотную вокруг `fit` и `predict`, в одном запуске на одном компьютере."
+  - "Модели сравнивают одной таблицей «модель | RMSE | деревьев | подбор, с | финальный fit, с | predict, мс». Повторите замеры на одной машине при том же числе потоков."
   - "Сравнивайте библиотеки при одной дате выпуска и одной информации о погоде. Выигрыш в RMSE и затраты времени берите из одной таблицы собственного прогона."
 ---
 
@@ -33,7 +33,7 @@ recap:
 
 Данные — из проекта: выручка кофеен по дням. Признаки те же, что в функции `prep` (шаг 2 проекта), только кофейня и формат остаются строками, без `get_dummies`. Разбиение по времени, как в шаге 6: `fit` — до апреля 2025, `val` — апрель–июнь для ранней остановки, `test` — второе полугодие.
 
-Сначала — как CatBoost превращает категорию в число, на игрушке. Упрощённо: каждая строка получает среднюю выручку **предыдущих** строк той же кофейни. Для первой строки кофейни предыдущих нет, и ставится заглушка, возьмём 50. Пять дней по порядку:
+На учебном примере посмотрим, как кодировать категорию, сохраняя порядок строк. Каждая строка получает среднюю выручку предыдущих строк той же кофейни. Для первой строки возьмём 50. В таблице пять дней по порядку.
 
 | день | кофейня | выручка | предыдущие строки этой кофейни | число для модели |
 |---|---|---|---|---|
@@ -65,7 +65,7 @@ print(toy)
 - `g.cumcount()` — номер строки внутри кофейни, начиная с 0. Это и есть число предыдущих строк.
 - Для первой строки кофейни получается 0 / 0, то есть `NaN`, и `fillna(50)` ставит заглушку.
 
-Настоящий CatBoost устроен сложнее: перемешивает строки несколько раз и смешивает среднее с общим уровнем. Но идея та же, и делать это руками не нужно: достаточно перечислить категории в `cat_features`.
+Среднее по предшествующим строкам здесь иллюстрирует принцип. В CatBoost есть разные способы кодирования категорий, включая статистики на перестановках обучающих строк. Для вызова модели достаточно передать имена столбцов в `cat_features`.
 
 ```python static
 from catboost import CatBoostRegressor
@@ -86,7 +86,7 @@ pred = cb.predict(X[test])
 **Что здесь происходит:**
 
 - `iterations=3000` — верхняя граница числа деревьев. Реально их будет меньше: остановит ранняя остановка.
-- `cat_features` — имена столбцов-категорий. CatBoost заменяет категорию средним ответом по ней, посчитанным только по «предыдущим» строкам. Так ответ строки не подсказывает сам себе, и модель меньше переобучается на редких категориях.
+- `cat_features` — имена столбцов-категорий для CatBoost.
 - `early_stopping_rounds=100` — если 100 деревьев подряд не улучшили ошибку на `eval_set`, обучение останавливается. `use_best_model=True` обрезает модель до лучшего числа деревьев.
 - `verbose=0` — без отчёта на каждом дереве (по умолчанию CatBoost печатает много).
 
@@ -123,17 +123,17 @@ pred = lg.predict(X_c[test])
 
 ### Сравнение: качество и время
 
-Пример прогона с scikit-learn 1.8.0, CatBoost 1.2.10 и LightGBM 4.7.0. При подготовке апрельского и июльского выпусков для будущей погоды использованы средние из доступной на тот момент истории. После ранней остановки модель обучена с выбранным числом деревьев на всех данных до июля. Три колонки времени измерены на одном компьютере при одинаковом числе потоков.
+Подбирайте число деревьев на апреле–июне. Затем выполните финальный `fit` с этим числом на всех данных до июля. Засеките отдельно три операции.
 
-| Модель | RMSE, тыс. ₽ | Деревья | Подбор и финальный fit, с | Только финальный fit, с | Пакетный predict, мс |
-|---|---:|---:|---:|---:|---:|
-| CatBoost | 9.02 | 225 | 0.75 | 0.31 | 0.69 |
-| HGB, категории | 9.12 | 56 | 0.63 | 0.04 | 2.19 |
-| HGB, get_dummies | 9.13 | 67 | 0.77 | 0.06 | 1.39 |
-| LightGBM | 12.65 | 120 | 0.08 | 0.02 | 2.42 |
-| LightGBM, 7 листьев | 13.26 | 330 | 0.05 | 0.02 | 3.65 |
+| Замер | Что входит |
+|---|---|
+| Подбор, с | Обучение пробной модели и выбор числа деревьев по валидации |
+| Финальный fit, с | Обучение на всей доступной истории с выбранным числом деревьев |
+| Пакетный predict, мс | Один прогноз на всех строках июля–декабря из июльского выпуска |
 
-В этом полугодии ошибка CatBoost и обеих версий HGB близка. Уменьшение числа листьев LightGBM на этом наборе увеличило ошибку. Для планирования ночного запуска важна длительность подбора и повторного обучения, а для ежедневной выдачи — время прогноза на одинаковом пакете. Повторите замер в своём окружении.
+Чтобы узнать стоимость обучения от подбора до готовой модели, сложите первые два интервала один раз. Например, подбор за 0,60 с и финальный fit за 0,04 с вместе занимают 0,64 с. При повторном обучении с уже выбранным числом деревьев измеряется только финальный fit.
+
+Запустите локальный блокнот целиком дважды на одной машине. Сохраните обе таблицы, версии библиотек, число потоков, число строк пакета и настройки. Сравните отдельно лидеров по RMSE и времени обучения и отметьте, повторился ли порядок. Для прогнозов сравнивайте время на одном и том же пакете.
 
 ::: quiz
 Для ранней остановки CatBoost нужен `eval_set`. Какие данные туда передать в прогнозе выручки по дням?
@@ -157,37 +157,45 @@ pred = lg.predict(X_c[test])
 
 {{practice: speed-table}}
 
-В локальном блокноте запишите фактические версии CatBoost/LightGBM, доступность каждой библиотеки и отдельно время подбора/ранней остановки и финального fit. Сравнивайте одинаковую операцию, горизонт и доступные признаки; отсутствие библиотеки отмечается как пропущенный запуск, а не как нулевая длительность.
+В браузерной карточке на доставках используйте sklearn. Если локально библиотека недоступна, отметьте её в своём отчёте как пропущенную.
 
 ## Практика
 
 ## task: speed-table | Таблица «качество и время» | base
 
-Соберите в браузере такую же таблицу, как в блокноте с CatBoost и LightGBM, для трёх моделей sklearn на доставках. Модели и разбиение уже в заготовке. Для каждой модели вызовите `fit_s = timed_fit(name, model, X_tr, y_tr)`, затем `pred, predict_ms = timed_predict(name, model, X_te)`. Эти готовые функции сами вызывают fit/predict и измеряют интервал через `time.perf_counter()` непосредственно вокруг вызова: `fit_s` — секунды, `predict_ms` — миллисекунды. Сохраните возвращённые интервалы без округления; посчитайте RMSE на тесте (`rmse`, 3 знака). Сохраните DataFrame `table`: индекс — названия моделей из словаря `models`, столбцы `rmse`, `fit_s`, `predict_ms`, строки отсортированы по `rmse` от лучшей. Ещё сохраните `best` — название модели с наименьшей ошибкой и `fastest_fit` — название модели, которая обучилась быстрее всех.
+Соберите в браузере такую же таблицу, как в блокноте с CatBoost и LightGBM, для трёх моделей sklearn на доставках. Сохраните разбиение из заготовки (`random_state=42`). Для оценщиков можете выбрать своё зерно `random_state`. Для каждой модели вызовите `fit_s = timed_fit(name, model, X_tr, y_tr)`, затем `pred, predict_ms = timed_predict(name, model, X_te)`. Эти готовые функции сами вызывают fit/predict и измеряют интервал через `time.perf_counter()` непосредственно вокруг вызова: `fit_s` — секунды, `predict_ms` — миллисекунды. Сохраните возвращённые интервалы без округления; посчитайте RMSE на тесте (`rmse`, 3 знака). Сохраните DataFrame `table`: индекс — названия моделей из словаря `models`, столбцы `rmse`, `fit_s`, `predict_ms`, строки отсортированы по `rmse` от лучшей. Ещё сохраните `best` — название модели с наименьшей ошибкой и `fastest_fit` — название модели, которая обучилась быстрее всех.
 
 
 
-Для замера используйте процедуры из заготовки. Допустима своя обёртка, если её fit и predict действительно вызывают соответствующие операции входящих в процедуру оценщиков. Обучение до секундомера с возвратом готовой модели внутри timed_fit не является замером обучения.
+Используйте три модели с настройками из заготовки. Если добавите свою обёртку, она должна внутри замера обучить нужную модель на этих строках и вернуть её пакетный прогноз. RMSE считайте по прогнозу из `timed_predict`.
 
 ### setup
 ```python
 from time import perf_counter as _measurement_clock
+
+import numpy as _np
+import pandas as _pd
+from sklearn.linear_model import LinearRegression as _LR
+from sklearn.ensemble import GradientBoostingRegressor as _GB
+from sklearn.ensemble import HistGradientBoostingRegressor as _H
+from sklearn.ensemble import RandomForestRegressor as _RF
+
 _measurements = {}
+
 def _timed_estimator_call(method, operation):
-    # Install and remove observers outside the measured interval. A delegating
-    # wrapper may call any of the supplied estimators; returning a cache is not fit.
-    from sklearn.linear_model import LinearRegression
-    from sklearn.ensemble import (RandomForestRegressor, GradientBoostingRegressor,
-                                  HistGradientBoostingRegressor)
-    classes = (LinearRegression, RandomForestRegressor,
-               GradientBoostingRegressor, HistGradientBoostingRegressor)
+    # Следим за вызовами sklearn и внутри делегирующих обёрток.
+    classes = (_LR, _RF, _GB, _H)
     originals = [(cls, getattr(cls, method), method in cls.__dict__) for cls in classes]
     calls = []
+
     def observe(original):
-        def wrapped(estimator, *args, **kwargs):
-            calls.append(estimator)
-            return original(estimator, *args, **kwargs)
+        def wrapped(estimator, X, *args, **kwargs):
+            result = original(estimator, X, *args, **kwargs)
+            target = args[0] if method == 'fit' and args else kwargs.get('y')
+            calls.append((estimator, X, target, result))
+            return result
         return wrapped
+
     try:
         for cls, original, _owned in originals:
             setattr(cls, method, observe(original))
@@ -200,25 +208,75 @@ def _timed_estimator_call(method, operation):
                 setattr(cls, method, original)
             else:
                 delattr(cls, method)
-    assert calls, ('Внутри timed_' + method + ' должен выполняться настоящий ' +
-                   method + ' оценщика из процедуры. Возврат заранее готового ' +
-                   'результата не измеряет эту операцию; обёртка должна делегировать вызов.')
-    return result, elapsed
+    assert calls, (f'Внутри timed_{method} вызовите {method} оценщика из процедуры. '
+                   'Возврат готового результата не измеряет эту операцию.')
+    return result, elapsed, calls
 
 def timed_fit(name, model, features, target):
-    """Обучить модель; вернуть длительность вызова fit в секундах."""
-    _, elapsed = _timed_estimator_call('fit', lambda: model.fit(features, target))
-    _measurements[name] = dict(model=model, train=features.copy(), target=target.copy(), fit_s=elapsed)
+    """Обучить модель и вернуть длительность fit в секундах."""
+    train, actual = features.copy(), target.copy()
+    _, elapsed, calls = _timed_estimator_call('fit', lambda: model.fit(features, target))
+    _measurements[name] = dict(model=model, train=train, target=actual, fit_s=elapsed, fits=calls)
     return elapsed
 
 def timed_predict(name, model, features):
-    """Вернуть (пакетный прогноз, длительность predict в миллисекундах)."""
-    prediction, elapsed = _timed_estimator_call('predict', lambda: model.predict(features))
-    elapsed_ms = elapsed * 1000
-    record = _measurements[name]
+    """Вернуть пакетный прогноз и длительность predict в миллисекундах."""
+    record = _measurements.get(name)
+    assert record is not None, f'{name}: сначала вызовите timed_fit.'
     assert record['model'] is model, 'Передайте в timed_predict ту же модель, что в timed_fit.'
-    record.update(test=features.copy(), predict_ms=elapsed_ms)
+    test = features.copy()
+    prediction, elapsed, calls = _timed_estimator_call('predict', lambda: model.predict(features))
+    elapsed_ms = elapsed * 1000
+    record.update(test=test, predict_ms=elapsed_ms, predicts=calls, prediction=_np.asarray(prediction).copy())
     return prediction, elapsed_ms
+
+def _same_input(actual, expected):
+    if isinstance(actual, (_pd.Series, _pd.DataFrame)):
+        return type(actual) is type(expected) and actual.equals(expected)
+    return _np.array_equal(_np.asarray(actual), _np.asarray(expected))
+
+def _same_values(actual, expected):
+    a, b = _np.asarray(actual), _np.asarray(expected)
+    return a.shape == b.shape and _np.allclose(a, b, rtol=1e-10, atol=1e-10)
+
+def _check_times(name, table, train, target, test):
+    record = _measurements.get(name)
+    assert record is not None, f'{name}: вызовите timed_fit для финального обучения.'
+    assert 'predict_ms' in record, f'{name}: вызовите timed_predict после timed_fit.'
+    assert _same_input(record['train'], train) and _same_input(record['target'], target), f'{name}: передайте в timed_fit признаки и ответы из финальной обучающей части.'
+    assert _same_input(record['test'], test), f'{name}: передайте в timed_predict весь финальный тест.'
+    for column in ('fit_s', 'predict_ms'):
+        value = table.loc[name, column]
+        assert _np.isfinite(value) and _np.isclose(value, record[column], rtol=0, atol=1e-9), f'{name}: запишите в {column} измеренный интервал без округления.'
+    return record
+
+def _check_estimator(name, fit, predict, template, train, target, test, *, allow_seed=False):
+    estimator, fit_x, fit_y, _ = fit
+    assert isinstance(estimator, type(template)), f'{name}: замерьте обучение оценщика {type(template).__name__}.'
+    params = template.get_params()
+    if allow_seed:
+        params.pop('random_state', None)
+    actual_params = estimator.get_params()
+    assert all(actual_params.get(key) == value for key, value in params.items()), f'{name}: сохраните настройки оценщика из заготовки.'
+    pred_estimator, pred_x, _, prediction = predict
+    assert pred_estimator is estimator, f'{name}: замерьте прогноз того же оценщика, который обучался внутри timed_fit.'
+    assert _same_input(fit_x, train) and _same_values(fit_y, target), f'{name}: внутри обёртки обучайте оценщик на тех же признаках и ответах.'
+    assert _same_input(pred_x, test), f'{name}: внутри обёртки прогнозируйте на тех же строках теста.'
+    return prediction
+
+from sklearn.model_selection import train_test_split as _split
+
+_delivery = _pd.read_csv("deliveries.csv", parse_dates=["created"])
+_valid_delivery = _delivery.loc[_delivery["actual_min"].between(1, 299)].copy()
+_valid_delivery["hour"] = _valid_delivery["created"].dt.hour
+_delivery_features = _pd.get_dummies(
+    _valid_delivery[["distance_km", "items", "hour", "courier", "weather", "shop_id"]],
+    dtype=int,
+)
+_delivery_train, _delivery_test, _delivery_y, _delivery_actual = _split(
+    _delivery_features, _valid_delivery["actual_min"], test_size=0.25, random_state=42,
+)
+
 ```
 
 ### starter
@@ -247,30 +305,32 @@ models = {
 
 ### check
 ```python
-import numpy as _np, pandas as _pd
-from sklearn.ensemble import GradientBoostingRegressor as _GB, HistGradientBoostingRegressor as _H, RandomForestRegressor as _RF
 from sklearn.metrics import mean_squared_error as _mse
-ref = {}
-for k, m in {'GradientBoosting': _GB(n_estimators=200, max_depth=3, random_state=0), 'HistGradientBoosting': _H(max_iter=200, max_depth=3, random_state=0),
-             'RandomForest': _RF(n_estimators=100, min_samples_leaf=5, random_state=0)}.items():
-    ref[k] = round(float(_np.sqrt(_mse(y_te, m.fit(X_tr, y_tr).predict(X_te)))), 3)
+
+_ref = {
+    'GradientBoosting': _GB(n_estimators=200, max_depth=3, random_state=0),
+    'HistGradientBoosting': _H(max_iter=200, max_depth=3, random_state=0),
+    'RandomForest': _RF(n_estimators=100, min_samples_leaf=5, random_state=0),
+}
 t = need('table', _pd.DataFrame)
-assert set(t.index) == set(ref), f'Индекс table — названия моделей {sorted(ref)}, а сейчас {list(t.index)}.'
-assert {'rmse', 'fit_s', 'predict_ms'} <= set(t.columns), f'Нужны столбцы rmse, fit_s, predict_ms, а сейчас {list(t.columns)}.'
-for k in ref:
-    assert close(t.loc[k, 'rmse'], ref[k], 0.0011), f'{k}: rmse = {t.loc[k, "rmse"]}, а нужно {ref[k]}. RMSE — корень из mean_squared_error на тесте.'
+assert set(t.index) == set(_ref), f'Индекс table — названия моделей {list(_ref)}, а сейчас {list(t.index)}.'
 assert t.index.is_unique, 'Названия моделей в table не должны повторяться.'
-for _name in t.index:
-    assert _name in _measurements, f'{_name}: вызовите timed_fit для финального обучения.'
-    _record = _measurements[_name]
-    assert 'predict_ms' in _record, f'{_name}: вызовите timed_predict после timed_fit.'
-    assert _record['train'].equals(X_tr) and _record['target'].equals(y_tr), f'{_name}: timed_fit должен обучать на финальной тренировочной части.'
-    assert _record['test'].equals(X_te), f'{_name}: timed_predict должен получать весь финальный тест.'
-    for _col in ('fit_s', 'predict_ms'):
-        assert _np.isfinite(t.loc[_name, _col]) and close(t.loc[_name, _col], _record[_col], 1e-9), f'{_name}: {_col} не совпало с фактическим интервалом. Запишите результат timed_fit/timed_predict без подмены и округления.'
-assert list(t.index) == list(t.sort_values('rmse').index), 'Строки table должны идти по возрастанию rmse: .sort_values("rmse").'
+assert {'rmse', 'fit_s', 'predict_ms'} <= set(t.columns), 'Нужны столбцы rmse, fit_s, predict_ms.'
+
+for _name, _template in _ref.items():
+    _record = _check_times(_name, t, _delivery_train, _delivery_y, _delivery_test)
+    _fits, _predictions = _record['fits'], _record['predicts']
+    assert len(_fits) == len(_predictions) == 1, f'{_name}: замерьте один fit и один predict этой модели.'
+    _pred = _check_estimator(_name, _fits[0], _predictions[0], _template,
+                             _delivery_train, _delivery_y, _delivery_test, allow_seed=True)
+    assert _same_values(_record['prediction'], _pred), f'{_name}: верните прогноз измеренной модели.'
+    _rmse = round(float(_np.sqrt(_mse(_delivery_actual, _pred))), 3)
+    assert close(t.loc[_name, 'rmse'], _rmse, 0.00051), f'{_name}: рассчитайте RMSE в минутах по прогнозу из timed_predict. Для этого запуска ожидается {_rmse}.'
+
+assert t['rmse'].is_monotonic_increasing, 'Строки table должны идти по возрастанию rmse: .sort_values("rmse").'
 assert need('best') == t['rmse'].idxmin(), f'best = {need("best")!r}, а меньше всего ошибка у {t["rmse"].idxmin()!r}.'
 assert need('fastest_fit') == t['fit_s'].idxmin(), f'fastest_fit = {need("fastest_fit")!r}, а по вашей же таблице быстрее всех обучилась {t["fit_s"].idxmin()!r}.'
+
 ```
 
 ### hint
@@ -328,4 +388,4 @@ print("лучший:", best, "| быстрее всех обучился:", fast
 ```
 
 ### explain
-Лучшая ошибка у классического `GradientBoosting` (RMSE 4.907), чуть хуже `HistGradientBoosting` (5.053) с теми же 200 деревьями глубины 3, у леса — 5.811. Время — ваше собственное: проверка связывает строки таблицы с интервалами, возвращёнными timed_fit/timed_predict, и сравнивает fastest_fit с минимумом этой таблицы. В браузере у нас быстрее всех обучился `HistGradientBoosting`, но на 1400 строках разница — доли секунды (у нас 0.2 с против 0.4–0.5 с). Его преимущество растёт с размером данных: он ищет пороги только между 255 интервалами каждого признака, а не перебирает все значения. Если в таблицу попали секунды вместо миллисекунд для прогноза, числа будут вида 0.03 вместо 30 — это видно сразу, поэтому единицы измерения пишут прямо в названии столбца.
+Лучшая ошибка у классического `GradientBoosting` (RMSE 4.907), чуть хуже `HistGradientBoosting` (5.053) с теми же 200 деревьями глубины 3, у леса — 5.811. Это пример с `random_state=0` в оценщиках. В вашей таблице проверка сверяет время и ошибку с фактически измеренными вызовами и прогнозами. `fastest_fit` берётся из вашей таблицы. В браузере у нас быстрее всех обучился `HistGradientBoosting`, но на 1400 строках разница — доли секунды (у нас 0.2 с против 0.4–0.5 с). Его преимущество растёт с размером данных: он ищет пороги только между 255 интервалами каждого признака, а не перебирает все значения. Если в таблицу попали секунды вместо миллисекунд для прогноза, числа будут вида 0.03 вместо 30 — это видно сразу, поэтому единицы измерения пишут прямо в названии столбца.

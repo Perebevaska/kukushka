@@ -1,14 +1,14 @@
 ---
 title: "Проект: прогноз дневной выручки"
 files: [daily_sales.csv]
-lead: "Финал главы. Управляющие кофейнями планируют смены и закупки по ощущениям. Строим прогноз выручки каждой кофейни на каждый день: честная проверка «по времени», простые ориентиры, линейная модель с ручными взаимодействиями, бустинг с подбором по валидации — и ловушка, которую деревья не видят: рост бизнеса."
+lead: "Сделайте план дневной выручки для шести кофеен. Выберите процедуру на апреле–июне, выпустите план на второе полугодие и сравните его с последней кассой того же дня недели."
 recap:
   - "Данные во времени проверяют «по времени»: обучаемся на прошлом, проверяем на будущем. Случайное разбиение подглядывает в будущее."
   - "Для разового плана ориентир строится только по истории до выпуска; lag7 с будущими фактами допустим лишь при обновлении прогноза."
   - "Линейная модель не видит взаимодействий (выходной × формат кофейни), пока их не добавить вручную. Бустинг находит их сам."
   - "Валидацию для подбора гиперпараметров тоже берут из последнего периода обучающих данных."
   - "Деревья не продолжают тренд: за пределами обучающих данных прогноз «застывает». Тренд снимают отдельно (делят на него ответ), а бустинг учит остальное."
-  - "Модели сравнивают одной таблицей «модель | RMSE | MAE | fit, с | predict, мс». Время — `time.perf_counter()` вплотную вокруг `fit` и `predict`; CatBoost и LightGBM добавляют в ту же таблицу в своём Jupyter."
+  - "Модели сравнивают одной таблицей «модель | RMSE | MAE | fit, с | predict, мс». Время — `time.perf_counter()` вплотную вокруг `fit` и `predict`."
 ---
 
 ## Задача
@@ -38,29 +38,45 @@ recap:
 
 **Допущение проекта.** Для каждого из двух выпусков считаем значения `holiday` и `promo` на весь горизонт утверждённым к утру выпуска календарём. Эта учебная копия плана совпадает с колонками CSV. Файл не содержит даты утверждения или журнала изменений. Если позже акция была отменена, при исторической оценке используйте сохранённый план её выпуска. Для нового выпуска нужен его собственный календарь.
 
+## Ваш план перед расчётом
+
+Запишите дату каждого выпуска, последний день доступной истории и первый и последний дни горизонта. Укажите, какие столбцы известны из календаря и из каких строк будете получать сценарий погоды. Для выбора процедуры используйте апрель–июнь. Июльские и более поздние факты оставьте закрытыми до выпуска плана.
+
+До просмотра фактов июля–декабря запишите выбранную процедуру, её точные настройки и неокруглённый апрельский RMSE. Сравните пять процедур из шага 8:
+
+| Процедура | Настройки |
+|---|---|
+| Линейная | `LinearRegression()` |
+| Лес | `RandomForestRegressor(n_estimators=100, min_samples_leaf=3, random_state=0)` |
+| GradientBoosting | `GradientBoostingRegressor(random_state=0)` |
+| HistGradientBoosting | `HistGradientBoostingRegressor(random_state=0)` |
+| Тренд + бустинг | `LinearRegression()` для логарифма выручки по `day_n`, затем `HistGradientBoostingRegressor(random_state=0)` для отношения выручки к уровню тренда, без `day_n` |
+
 ## Что передать управляющему и коллеге
 
-После расчётов самостоятельно напишите короткое письмо директору. Укажите дату выпуска, горизонт и источник погоды. Сравните выбранную процедуру с недельным ориентиром по одной метрике на тех же датах. Поясните, что означает ошибка в тысячах рублей дневной выручки одной кофейни. Предложите пилот против действующего правила планирования: какие решения будут принимать управляющие и по каким данным о стоимости смен, нехватке персонала и списаниях вы оцените результат?
+В письме директору укажите дату выпуска, горизонт и источник погоды. Приведите обе MAE в тыс. ₽ дневной выручки на одну кофейню. Сравните выбранную процедуру с недельным ориентиром на одних и тех же ключах `date, shop_id`. Предложите пилот. Какие решения управляющие будут принимать по прогнозу? Как вы оцените стоимость смен, нехватку персонала и списания?
 
-Для передачи проекта соберите папку с README, кодом запуска, доступной историей, календарём запроса, сохранённой моделью с подготовкой признаков и рассчитанным планом. В README укажите версии и команды из корня папки. Используйте относительные пути. У запроса нужны дата, кофейня и известные на выпуск признаки. В плане сохраните дату выпуска, дату прогноза, кофейню и дневную выручку в тыс. ₽. Покажите коллеге два запуска:
+Соберите проект в одной папке. Включите `project.ipynb`, `README.md`, письмо, `forecast.py` и файлы `data/daily_sales.csv`, `history.csv`, `request.csv`, `plan.csv`. В `history.csv` оставьте строки строго до выпуска. В `request.csv` нужны столбцы `date, shop_id, city, format, holiday, promo`. В плане сохраните `as_of, date, shop_id, pred_k, weekly_k` с обоими прогнозами в тыс. ₽ без округления.
 
-1. Загрузить сохранённую модель, подать `request.csv` и повторить `plan.csv` по ключу «дата, кофейня».
-2. Выпустить новый план на другой период. Предусмотрите открытый параметр даты выпуска (например, `--as-of 2025-08-01`), входной запрос и путь результата. Команда должна пересобрать доступную историю, сценарий погоды и модель по зафиксированному рецепту без редактирования ячеек. Проверьте, что подмена будущих фактов при неизменном календаре сохраняет выданные прогнозы.
+Укажите в README версии среды и команды из папки проекта. Первый запуск обучает модель по записанному рецепту. Сохраните свою обученную модель вместе с подготовкой признаков и справочником недельного ориентира. Второй запуск повторяет план без обучения. Загружайте только файл, полученный в своём запуске.
 
-**Перенос.** Энергосбыт 1 февраля выпускает сразу квартальный план для нескольких районов. Какую информацию о погоде он может использовать для весеннего дня? Запишите дату выпуска и последнюю доступную дату наблюдений. Объясните, как проверить происхождение данных и оценить план по окончании квартала.
+```sh
+python forecast.py --as-of 2025-07-01 --data history.csv --request request.csv --out plan.csv --save model.joblib
+python forecast.py --load model.joblib --request request.csv --out repeat.csv
+```
 
-## План
+Сверьте оба плана по `as_of, date, shop_id`. Для выпуска на другом периоде `--data` также принимает полную таблицу. Код должен сам ограничивать историю датами строго до `--as-of` и строить сценарий погоды и недельный ориентир заново.
 
-До просмотра итогового полугодия запишите критерий выбора — минимум RMSE на апреле–июне — и пять процедур шага 8: простая линейная регрессия, лес, GradientBoosting, HistGradientBoosting с настройками по умолчанию и версия с трендом. Дату начала `day_n` и схему индикаторов кофейни и формата сохраняйте для одиночного прогноза.
+## Ход работы
 
 1. По истории до апреля изучите выручку по формату и дню недели.
-2. Подготовьте признаки с учётом даты выпуска и разметьте границу июльского выпуска.
-3. Оцените недельный ориентир и линейную модель на апреле–июне из выпуска 1 апреля.
+2. Подготовьте признаки и разметьте границу июльского выпуска.
+3. Оцените недельный ориентир и линейную модель на апреле–июне из выпуска 1 апреля. Недельный ориентир берёт выручку последнего такого же дня недели этой кофейни до выпуска.
 4. Исследуйте взаимодействия в линейной модели.
 5. Сравните ансамбли на той же валидации.
-6. В отдельной лабораторной работе подберите бустинг по MAE. Этот эксперимент и линейные взаимодействия помогают изучить методы. В управленческом сравнении участвуют пять процедур из шага 8.
+6. В отдельном эксперименте подберите бустинг по MAE.
 7. Проверьте вариант с трендом на апреле–июне.
-8. Выберите одну из пяти процедур по апрельской валидации. Затем переобучите их с теми же параметрами на истории до июля и откройте факты июля–декабря для отчёта. Для письма пересчитайте и недельный ориентир по истории до 1 июля. В дополнительном Jupyter-практикуме сравните библиотеки.
+8. Сравните пять процедур по неокруглённому RMSE апреля–июня. Запишите выбор. Переобучите процедуры с теми же настройками на истории до июля, соберите июльский план и сохраните прогноз выбранной процедуры и пересчитанный недельный ориентир. Проверьте уникальность и покрытие ключей `date, shop_id`. Затем откройте факты июля–декабря и посчитайте обе MAE на этих ключах.
 
 При подготовке признаков используйте температуру, дождь, праздник, акцию, день недели, месяц, выходной, номер дня от 2024-01-01 и индикаторы кофейни и формата.
 
@@ -79,17 +95,35 @@ recap:
 ::: quiz
 Прогноз дневной выручки: почему разбиение на train и test делают по времени, а не случайно?
 
-- [x] Модель будут применять к будущим дням; при случайном разбиении она «подсматривает» соседние дни и тренд из будущего
-  > Честная проверка повторяет работу: учимся на прошлом, проверяем на следующем периоде.
-- [ ] Так тест получается больше
+- [x] Чтобы учиться на прошлом и проверять на будущем
+  > Честная проверка повторяет рабочий выпуск. При случайном разбиении в обучении окажутся дни, которые на дату выпуска ещё впереди.
+- [ ] Чтобы в тесте было больше строк с выручкой
   > Размер теста задают отдельно.
-- [ ] Случайное разбиение не работает с датами
-  > Работает технически, но даёт завышенную оценку.
-- [ ] Чтобы train был меньше
-  > Размер train тут ни при чём — важен порядок во времени.
+- [ ] Чтобы модель могла использовать дату как признак
+  > Признак можно построить при любом разбиении. При случайном разбиении часть будущих фактов попадёт в обучение.
+- [ ] Чтобы в обучении было поровну будней и выходных
+  > Хронологическое разбиение сохраняет календарный порядок. Число дней каждого типа зависит от выбранных дат.
 :::
 
-Августовскую тренировку «Одна строка прогноза» выполняйте после шага 8 и итогового июльского отчёта. Это следующий выпуск с другой границей доступных фактов; для апрельского выбора его данные не используются.
+## После проекта
+
+### Проверка от коллеги
+
+Коллега просит новый план на 1–31 августа 2025 года из состояния на утро 1 августа. До разбора запишите порядок действий и проверьте его своим кодом.
+
+1. Воспроизведите одну строку недельного ориентира в [августовской карточке](#task-release-row). Затем выпустите весь августовский план. Сохраните модель и оба прогноза до открытия августовской выручки.
+2. Сверьте уникальность и покрытие ключей `date, shop_id` в запросе, плане и фактах за август. Рассчитайте MAE модели и недельного ориентира в тыс. ₽ на кофейню за день.
+3. В копии полной таблицы измените `temp`, `rain` и `revenue_k` с 1 августа. Сохраните исходный календарь и повторите выпуск. Сверьте оба прогноза по ключам. Для расчёта ошибок оставьте исходные факты.
+4. Энергосбыт 1 февраля 2025 года выпускает план на февраль–апрель для нескольких районов. Запишите последнюю дату наблюдавшейся погоды и источник сценария для 15 апреля. Как вы проверите качество плана к концу квартала?
+
+<details>
+<summary>Сверить записку после своей проверки</summary>
+
+В августе ожидается 186 ключей. Изменение фактов с 1 августа не меняет ни сценарий из истории, ни последнюю доступную кассу, ни обучающие строки. Оба прогноза должны совпасть по ключам. Если один ключ потерялся, сначала исправьте покрытие. Сравнение ошибок на неполной таблице может дать другую картину.
+
+У энергосбыта доступны наблюдения по 31 января. Для 15 апреля подходит прогноз погоды, выпущенный к 1 февраля, если он сохранён в архиве, или сценарий из доступной на 1 февраля истории. После горизонта соедините сохранённые планы и факты по дате и району и сравните обе процедуры на одних строках.
+
+</details>
 
 ## task: look | Шаг 1. Формат и выходные | base
 
@@ -700,7 +734,7 @@ mae_after = round(mean_absolute_error(y[~tr], p_after), 2)
 | Выбор процедуры | 1 апреля 2025 | до 1 апреля | апрель–июнь 2025 |
 | Финальный отчёт | 1 июля 2025 | до 1 июля | июль–декабрь 2025 |
 
-В словаре `models` заготовки заданы пять процедур и их параметры. Для независимых экземпляров апрельского и июльского выпусков подходит `copy.deepcopy(model)`, включая учебный TrendBoost. Используйте эти же определения при июльском переобучении. Взаимодействия шага 4 и MAE-настройка шага 6 были отдельными экспериментами. Для апрельского выпуска получите признаки через `prep(s, as_of="2025-04-01")`: погода после даты выпуска известна только как сценарий. Обучите каждую процедуру на истории до апреля, на апреле–июне рассчитайте `val_rmse` с полной точностью и выберите `best` по минимуму. Затем переобучите все процедуры на истории до июля: таблица `X` уже подготовлена для июльского выпуска. Один раз оцените их на июле–декабре. Сохраните `table` с индексом по названию процедуры, отсортированную по `val_rmse`. Округляйте `val_rmse` только при печати.
+В словаре `models` заготовки заданы пять процедур и их параметры. Для независимых экземпляров апрельского и июльского выпусков подходит `copy.deepcopy(model)`, включая учебный TrendBoost. Используйте эти же определения при июльском переобучении. Взаимодействия шага 4 и MAE-настройка шага 6 были отдельными экспериментами. Для апрельского выпуска получите признаки через `prep(s, as_of="2025-04-01")`: погода после даты выпуска известна только как сценарий. Обучите каждую процедуру на истории до апреля, на апреле–июне рассчитайте `val_rmse` с полной точностью и выберите `best` по минимуму. Запишите этот выбор до открытия выручки июля–декабря. Затем переобучите все процедуры на истории до июля: таблица `X` уже подготовлена для июльского выпуска. Один раз оцените их на июле–декабре. Сохраните `table` с индексом по названию процедуры, отсортированную по `val_rmse`. Округляйте `val_rmse` только при печати.
 
 Для каждой строки сохраните `rmse` и `mae` финального периода в тыс. ₽ (2 знака). Финальное обучение выполните через `fit_s = timed_fit(name, model, X[tr], y[tr])`, пакетный прогноз — через `pred, predict_ms = timed_predict(name, model, X[~tr])`. Готовые функции сами вызывают модель и замеряют интервал непосредственно вокруг fit/predict: первая возвращает секунды, вторая — прогноз и миллисекунды. Сохраните возвращённые интервалы без округления. Апрельский выбор можно считать обычными fit/predict; замеры нужны для финального прохода.
 
@@ -711,22 +745,30 @@ mae_after = round(mean_absolute_error(y[~tr], p_after), 2)
 ### setup
 ```python
 from time import perf_counter as _measurement_clock
+
+import numpy as _np
+import pandas as _pd
+from sklearn.linear_model import LinearRegression as _LR
+from sklearn.ensemble import GradientBoostingRegressor as _GB
+from sklearn.ensemble import HistGradientBoostingRegressor as _H
+from sklearn.ensemble import RandomForestRegressor as _RF
+
 _measurements = {}
+
 def _timed_estimator_call(method, operation):
-    # Install and remove observers outside the measured interval. A delegating
-    # wrapper may call any of the supplied estimators; returning a cache is not fit.
-    from sklearn.linear_model import LinearRegression
-    from sklearn.ensemble import (RandomForestRegressor, GradientBoostingRegressor,
-                                  HistGradientBoostingRegressor)
-    classes = (LinearRegression, RandomForestRegressor,
-               GradientBoostingRegressor, HistGradientBoostingRegressor)
+    # Следим за вызовами sklearn и внутри делегирующих обёрток.
+    classes = (_LR, _RF, _GB, _H)
     originals = [(cls, getattr(cls, method), method in cls.__dict__) for cls in classes]
     calls = []
+
     def observe(original):
-        def wrapped(estimator, *args, **kwargs):
-            calls.append(estimator)
-            return original(estimator, *args, **kwargs)
+        def wrapped(estimator, X, *args, **kwargs):
+            result = original(estimator, X, *args, **kwargs)
+            target = args[0] if method == 'fit' and args else kwargs.get('y')
+            calls.append((estimator, X, target, result))
+            return result
         return wrapped
+
     try:
         for cls, original, _owned in originals:
             setattr(cls, method, observe(original))
@@ -739,25 +781,61 @@ def _timed_estimator_call(method, operation):
                 setattr(cls, method, original)
             else:
                 delattr(cls, method)
-    assert calls, ('Внутри timed_' + method + ' должен выполняться настоящий ' +
-                   method + ' оценщика из процедуры. Возврат заранее готового ' +
-                   'результата не измеряет эту операцию; обёртка должна делегировать вызов.')
-    return result, elapsed
+    assert calls, (f'Внутри timed_{method} вызовите {method} оценщика из процедуры. '
+                   'Возврат готового результата не измеряет эту операцию.')
+    return result, elapsed, calls
 
 def timed_fit(name, model, features, target):
-    """Обучить модель; вернуть длительность вызова fit в секундах."""
-    _, elapsed = _timed_estimator_call('fit', lambda: model.fit(features, target))
-    _measurements[name] = dict(model=model, train=features.copy(), target=target.copy(), fit_s=elapsed)
+    """Обучить модель и вернуть длительность fit в секундах."""
+    train, actual = features.copy(), target.copy()
+    _, elapsed, calls = _timed_estimator_call('fit', lambda: model.fit(features, target))
+    _measurements[name] = dict(model=model, train=train, target=actual, fit_s=elapsed, fits=calls)
     return elapsed
 
 def timed_predict(name, model, features):
-    """Вернуть (пакетный прогноз, длительность predict в миллисекундах)."""
-    prediction, elapsed = _timed_estimator_call('predict', lambda: model.predict(features))
-    elapsed_ms = elapsed * 1000
-    record = _measurements[name]
+    """Вернуть пакетный прогноз и длительность predict в миллисекундах."""
+    record = _measurements.get(name)
+    assert record is not None, f'{name}: сначала вызовите timed_fit.'
     assert record['model'] is model, 'Передайте в timed_predict ту же модель, что в timed_fit.'
-    record.update(test=features.copy(), predict_ms=elapsed_ms)
+    test = features.copy()
+    prediction, elapsed, calls = _timed_estimator_call('predict', lambda: model.predict(features))
+    elapsed_ms = elapsed * 1000
+    record.update(test=test, predict_ms=elapsed_ms, predicts=calls, prediction=_np.asarray(prediction).copy())
     return prediction, elapsed_ms
+
+def _same_input(actual, expected):
+    if isinstance(actual, (_pd.Series, _pd.DataFrame)):
+        return type(actual) is type(expected) and actual.equals(expected)
+    return _np.array_equal(_np.asarray(actual), _np.asarray(expected))
+
+def _same_values(actual, expected):
+    a, b = _np.asarray(actual), _np.asarray(expected)
+    return a.shape == b.shape and _np.allclose(a, b, rtol=1e-10, atol=1e-10)
+
+def _check_times(name, table, train, target, test):
+    record = _measurements.get(name)
+    assert record is not None, f'{name}: вызовите timed_fit для финального обучения.'
+    assert 'predict_ms' in record, f'{name}: вызовите timed_predict после timed_fit.'
+    assert _same_input(record['train'], train) and _same_input(record['target'], target), f'{name}: передайте в timed_fit признаки и ответы из финальной обучающей части.'
+    assert _same_input(record['test'], test), f'{name}: передайте в timed_predict весь финальный тест.'
+    for column in ('fit_s', 'predict_ms'):
+        value = table.loc[name, column]
+        assert _np.isfinite(value) and _np.isclose(value, record[column], rtol=0, atol=1e-9), f'{name}: запишите в {column} измеренный интервал без округления.'
+    return record
+
+def _check_estimator(name, fit, predict, template, train, target, test, *, allow_seed=False):
+    estimator, fit_x, fit_y, _ = fit
+    assert isinstance(estimator, type(template)), f'{name}: замерьте обучение оценщика {type(template).__name__}.'
+    params = template.get_params()
+    if allow_seed:
+        params.pop('random_state', None)
+    actual_params = estimator.get_params()
+    assert all(actual_params.get(key) == value for key, value in params.items()), f'{name}: сохраните настройки оценщика из заготовки.'
+    pred_estimator, pred_x, _, prediction = predict
+    assert pred_estimator is estimator, f'{name}: замерьте прогноз того же оценщика, который обучался внутри timed_fit.'
+    assert _same_input(fit_x, train) and _same_values(fit_y, target), f'{name}: внутри обёртки обучайте оценщик на тех же признаках и ответах.'
+    assert _same_input(pred_x, test), f'{name}: внутри обёртки прогнозируйте на тех же строках теста.'
+    return prediction
 
 import pandas as pd
 s = pd.read_csv("daily_sales.csv", parse_dates=["date"]).sort_values(["shop_id", "date"]).reset_index(drop=True)
@@ -781,6 +859,13 @@ def prep(s, as_of="2025-07-01"):
 X = prep(s)
 y = s["revenue_k"]
 tr = s["date"] < "2025-07-01"
+
+_final_train, _final_y, _final_test, _final_actual = X[tr], y[tr], X[~tr], y[~tr]
+_april_X = prep(s, as_of='2025-04-01')
+_before_april = s['date'] < '2025-04-01'
+_april_validation = ~_before_april & tr
+_april_train, _april_y = _april_X[_before_april], y[_before_april]
+_april_test, _april_actual = _april_X[_april_validation], y[_april_validation]
 
 import numpy as np
 from sklearn.linear_model import LinearRegression
@@ -822,41 +907,49 @@ models = {
 
 ### check
 ```python
-import numpy as _np, pandas as _pd
-from sklearn.linear_model import LinearRegression as _LR
-from sklearn.ensemble import GradientBoostingRegressor as _GB, HistGradientBoostingRegressor as _H, RandomForestRegressor as _RF
 from sklearn.metrics import mean_absolute_error as _mae, mean_squared_error as _mse
-ref = {}
-for k, m in {'линейная': _LR(), 'лес': _RF(n_estimators=100, min_samples_leaf=3, random_state=0),
-             'GradientBoosting': _GB(random_state=0), 'HistGradientBoosting': _H(random_state=0), 'тренд + бустинг': TrendBoost()}.items():
-    p = m.fit(X[tr], y[tr]).predict(X[~tr])
-    ref[k] = (round(float(_np.sqrt(_mse(y[~tr], p))), 2), round(float(_mae(y[~tr], p)), 2))
+
+_ref = {
+    'линейная': _LR(),
+    'лес': _RF(n_estimators=100, min_samples_leaf=3, random_state=0),
+    'GradientBoosting': _GB(random_state=0),
+    'HistGradientBoosting': _H(random_state=0),
+    'тренд + бустинг': TrendBoost(),
+}
 t = need('table', _pd.DataFrame)
-assert set(t.index) == set(ref), f'Индекс table — названия моделей {sorted(ref)}, а сейчас {list(t.index)}.'
-assert {'val_rmse', 'rmse', 'mae', 'fit_s', 'predict_ms'} <= set(t.columns), f'Нужны столбцы val_rmse, rmse, mae, fit_s, predict_ms, а сейчас {list(t.columns)}.'
-for k, (r, a) in ref.items():
-    assert close(t.loc[k, 'rmse'], r, 0.011), f'{k}: rmse = {t.loc[k, "rmse"]}, а нужно {r}. Обучение на tr, ошибка на ~tr.'
-    assert close(t.loc[k, 'mae'], a, 0.011), f'{k}: mae = {t.loc[k, "mae"]}, а нужно {a}.'
+assert set(t.index) == set(_ref), f'Индекс table — названия моделей {list(_ref)}, а сейчас {list(t.index)}.'
 assert t.index.is_unique, 'Названия моделей в table не должны повторяться.'
-for _name in t.index:
-    assert _name in _measurements, f'{_name}: вызовите timed_fit для финального обучения.'
-    _record = _measurements[_name]
-    assert 'predict_ms' in _record, f'{_name}: вызовите timed_predict после timed_fit.'
-    assert _record['train'].equals(X[tr]) and _record['target'].equals(y[tr]), f'{_name}: timed_fit должен обучать на финальной тренировочной части.'
-    assert _record['test'].equals(X[~tr]), f'{_name}: timed_predict должен получать весь финальный тест.'
-    for _col in ('fit_s', 'predict_ms'):
-        assert _np.isfinite(t.loc[_name, _col]) and close(t.loc[_name, _col], _record[_col], 1e-9), f'{_name}: {_col} не совпало с фактическим интервалом. Запишите результат timed_fit/timed_predict без подмены и округления.'
-assert list(t.index) == list(t.sort_values('val_rmse').index), 'Строки table должны идти по возрастанию val_rmse.'
-assert need('best') == t['val_rmse'].idxmin(), f'best = {need("best")!r}.'
+assert {'val_rmse', 'rmse', 'mae', 'fit_s', 'predict_ms'} <= set(t.columns), 'Нужны столбцы val_rmse, rmse, mae, fit_s, predict_ms.'
+
+for _name, _template in _ref.items():
+    _record = _check_times(_name, t, _final_train, _final_y, _final_test)
+    _fits, _predictions = _record['fits'], _record['predicts']
+    if _name == 'тренд + бустинг':
+        assert len(_fits) == len(_predictions) == 2, f'{_name}: замерьте обе части процедуры, тренд и бустинг.'
+        _train_days, _test_days = _final_train[['day_n']], _final_test[['day_n']]
+        _log_level = _check_estimator(_name, _fits[0], _predictions[0], _LR(), _train_days, _np.log(_final_y), _test_days)
+        _level = _np.exp(_fits[0][0].predict(_train_days))
+        _ratio = _check_estimator(_name, _fits[1], _predictions[1], _H(random_state=0),
+                                  _final_train.drop(columns='day_n'), _final_y / _level,
+                                  _final_test.drop(columns='day_n'))
+        _pred = _np.exp(_log_level) * _ratio
+    else:
+        assert len(_fits) == len(_predictions) == 1, f'{_name}: замерьте один fit и один predict этой процедуры.'
+        _pred = _check_estimator(_name, _fits[0], _predictions[0], _template, _final_train, _final_y, _final_test)
+    assert _same_values(_record['prediction'], _pred), f'{_name}: верните прогноз измеренной процедуры.'
+    _r = round(float(_np.sqrt(_mse(_final_actual, _pred))), 2)
+    _a = round(float(_mae(_final_actual, _pred)), 2)
+    assert close(t.loc[_name, 'rmse'], _r, 0.0051), f'{_name}: RMSE измеренной процедуры должна быть {_r}.'
+    assert close(t.loc[_name, 'mae'], _a, 0.0051), f'{_name}: MAE измеренной процедуры должна быть {_a}.'
+    _vp = _template.fit(_april_train, _april_y).predict(_april_test)
+    _val_rmse = float(_np.sqrt(_mse(_april_actual, _vp)))
+    assert close(t.loc[_name, 'val_rmse'], _val_rmse, 1e-6), f'{_name}: подготовьте признаки через prep(s, as_of="2025-04-01"), обучитесь до апреля и запишите val_rmse апреля–июня без округления.'
+
+assert t['val_rmse'].is_monotonic_increasing, 'Строки table должны идти по возрастанию val_rmse.'
+assert need('best') == t['val_rmse'].idxmin(), f'best = {need("best")!r}. Выберите минимум столбца val_rmse.'
 g = round(float(t.loc['линейная', 'rmse'] - t.loc[need('best'), 'rmse']), 2)
-assert close(need('gain_vs_linear'), g, 0.011), f'gain_vs_linear = {need("gain_vs_linear")}, а по таблице {g}: RMSE линейной минус RMSE лучшей.'
+assert close(need('gain_vs_linear'), g, 0.011), f'gain_vs_linear = {need("gain_vs_linear")}, а по таблице {g}. Вычтите RMSE выбранной процедуры из RMSE линейной.'
 assert need('nightly_ok') == bool((t['fit_s'] < 60).all()), f'nightly_ok = {need("nightly_ok")}: все ли fit_s меньше 60 секунд по вашей таблице?'
-_vX = prep(s, as_of='2025-04-01')
-_vtrain = s['date'] < '2025-04-01'
-_val = (s['date'] >= '2025-04-01') & tr
-for _name, _model in {'линейная': _LR(), 'лес': _RF(n_estimators=100,min_samples_leaf=3,random_state=0), 'GradientBoosting': _GB(random_state=0), 'HistGradientBoosting': _H(random_state=0), 'тренд + бустинг': TrendBoost()}.items():
-    _vp = _model.fit(_vX[_vtrain],y[_vtrain]).predict(_vX[_val])
-    assert close(t.loc[_name,'val_rmse'],float(_np.sqrt(_mse(y[_val],_vp))),1e-6), f'{_name}: проверьте апрельский выпуск. Готовьте признаки для обучения и валидации через prep(s, as_of="2025-04-01"), обучайтесь до апреля и оценивайте апрель–июнь. Записывайте val_rmse без округления.'
 
 ```
 
@@ -920,7 +1013,7 @@ print(best, gain_vs_linear, nightly_ok)
 
 В апрельской валидации строка решения выглядит так: **выпуск 1 апреля → последние доступные касса и фактическая погода 31 марта → на будущую дату можно взять календарь и исторический сценарий погоды**. До просмотра августовских фактов запишите такую же строку для нового выпуска. Какую последнюю пятницу уже можно использовать? При использовании календарного ориентира фактическая погода 8 августа ему не нужна.
 
-Напишите функцию `baseline_at(sales, as_of, target, shop_id)`. Она получает таблицу с датами pandas и возвращает пару «дата источника, выручка в тыс. ₽» для последнего доступного такого же дня недели в этой кофейне. `as_of` — утро выпуска; факты самого дня ещё не поступили. Достаточно решения для случаев, когда в истории есть подходящий день. В заготовке доступна только история до выпуска. Проверка также передаст таблицу с более поздними строками и покажет, изменился ли уже выданный прогноз.
+Напишите функцию `baseline_at(sales, as_of, target, shop_id)`. Она получает таблицу с датами pandas и возвращает пару «дата источника, выручка в тыс. ₽» для последнего доступного такого же дня недели в этой кофейне. `as_of` — утро выпуска; факты самого дня ещё не поступили. Достаточно решения для случаев, когда в истории есть подходящий день. В заготовке доступна только история до выпуска. Проверка также передаст более поздние строки и историю, в которой пропущена одна неделя.
 
 ### setup
 ```python
@@ -944,17 +1037,27 @@ print(baseline_at(sales, "2025-08-01", "2025-08-08", "PRM-1"))
 import pandas as _pd
 _forecast = need('baseline_at')
 _original = _pd.read_csv('daily_sales.csv', parse_dates=['date'])
-for _release, _target, _shop in [('2025-08-01', '2025-08-08', 'PRM-1'), ('2025-06-04', '2025-06-11', 'KZN-1'), ('2025-08-01', '2025-08-09', 'PRM-1')]:
-    _history = _original.loc[_original.date < _release].copy()
+_gap = (_original.shop_id == 'PRM-1') & (_original.date == '2025-07-25')
+for _release, _target, _shop, _data in [
+    ('2025-08-01', '2025-08-08', 'PRM-1', _original),
+    ('2025-08-01', '2025-08-22', 'PRM-1', _original),
+    ('2025-08-01', '2025-08-08', 'PRM-1', _original.loc[~_gap]),
+    ('2025-06-04', '2025-06-11', 'KZN-1', _original),
+    ('2025-08-01', '2025-08-09', 'PRM-1', _original),
+]:
+    _history = _data.loc[_data.date < _release].copy()
     _known = _history.loc[(_history.shop_id == _shop) & (_history.date.dt.weekday == _pd.Timestamp(_target).weekday())]
     _last = _known.loc[_known.date.idxmax()]
-    _revised = _original.copy()
+    _revised = _data.copy()
     _future = _revised.date >= _release
     _revised.loc[_future, 'revenue_k'] += 100
     _revised.loc[_future, 'temp'] += 10
     _revised.loc[_future, 'rain'] = 1 - _revised.loc[_future, 'rain']
     for _frame in (_history, _revised, _history.iloc[::-1]):
-        _result = _forecast(_frame.copy(), _release, _target, _shop)
+        try:
+            _result = _forecast(_frame.copy(), _release, _target, _shop)
+        except (IndexError, ValueError, KeyError) as _error:
+            raise AssertionError(f'Выпуск {_release}, цель {_target}, кофейня {_shop}. Подходящая касса есть. Если пропущена неделя, ищите последнюю доступную дату во всей истории до выпуска.') from _error
         assert isinstance(_result, (list, tuple)) and len(_result) == 2, 'Верните дату последнего доступного такого же дня недели и выручку этой кофейни.'
         _day, _value = _result
         assert _pd.Timestamp(_day) == _last.date, f'Выпуск {_release}, кофейня {_shop}. Возьмите день недели целевой даты и найдите самую позднюю подходящую дату строго до выпуска, независимо от порядка строк.'
@@ -962,7 +1065,7 @@ for _release, _target, _shop in [('2025-08-01', '2025-08-08', 'PRM-1'), ('2025-0
 ```
 
 ### hint
-Сначала ограничьте строки по кофейне и дате строго раньше выпуска. Затем оставьте день недели целевой даты и выберите самую позднюю из оставшихся строк.
+Сначала ограничьте строки по кофейне и дате строго раньше выпуска. Затем оставьте день недели целевой даты и выберите самую позднюю из оставшихся строк. Если выборка пуста, укажите, что в истории нет такого дня недели этой кофейни.
 
 ### solution
 ```python
@@ -972,6 +1075,8 @@ def baseline_at(sales, as_of, target, shop_id):
     weekday = pd.Timestamp(target).weekday()
     known = sales[(sales["shop_id"] == shop_id) & (sales["date"] < pd.Timestamp(as_of))]
     same_day = known[known["date"].dt.weekday == weekday]
+    if same_day.empty:
+        raise ValueError(f"{shop_id}: до {as_of} нет кассы за нужный день недели.")
     last = same_day.loc[same_day["date"].idxmax()]
     return last["date"], float(last["revenue_k"])
 
@@ -979,4 +1084,4 @@ print(baseline_at(sales, "2025-08-01", "2025-08-08", "PRM-1"))
 ```
 
 ### explain
-К утру 1 августа известны касса и фактическая погода по 31 июля. Последняя известная пятница для PRM-1 — 25 июля. Касса этого дня даёт календарный прогноз 69,6 тыс. ₽ на 8 августа. Позднее можно сравнить его с фактом и посчитать ошибку. Время выпуска задаёт ту же границу и для модели с погодой.
+К утру 1 августа известны касса и фактическая погода по 31 июля. Последняя известная пятница для PRM-1 — 25 июля. Касса этого дня даёт календарный прогноз 69,6 тыс. ₽ на 8 и 22 августа. Если строки за 25 июля нет, берём 18 июля и 55,1 тыс. ₽. Позднее можно сравнить его с фактом и посчитать ошибку. Время выпуска задаёт ту же границу и для модели с погодой.
