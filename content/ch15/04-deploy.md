@@ -636,13 +636,16 @@ def _score(path):
     df = pd.read_csv(path)
     p = MODEL.predict_proba(df[CARD["features"]])[:, 1]
     return pd.DataFrame({"guest_id": df["guest_id"], "proba": p.round(4), "in_campaign": p >= CARD["threshold"]})
+_file_runs, _append_runs = [], []
 def run_batch(input_path, out_dir, date):
     os.makedirs(out_dir, exist_ok=True)
     _score(input_path).to_csv(f"{out_dir}/scores_{date}.csv", index=False)
+    _file_runs.append((os.path.abspath(input_path), os.path.abspath(out_dir), date))
 def run_batch_append(input_path, out_dir, date):
     os.makedirs(out_dir, exist_ok=True)
     path = f"{out_dir}/all_scores.csv"
     _score(input_path).assign(date=date).to_csv(path, mode="a", header=not os.path.exists(path), index=False)
+    _append_runs.append((os.path.abspath(input_path), os.path.abspath(out_dir), date))
 ```
 
 ### starter
@@ -654,6 +657,9 @@ import pandas as pd
 
 ### check
 ```python
+_args = (os.path.abspath('export_14.csv'), os.path.abspath('out'), '2026-12-14')
+assert _file_runs.count(_args) == 2, 'Вызовите run_batch дважды для export_14.csv, каталога out и даты 2026-12-14. После каждого вызова прочитайте файл заново.'
+assert _append_runs.count(_args) == 2, 'После удаления общего файла вызовите run_batch_append дважды с теми же аргументами.'
 assert need('rows_after_1') == 200 and need('rows_after_2') == 200, f'rows_after_1 = {need("rows_after_1")}, rows_after_2 = {need("rows_after_2")}: после повтора должно остаться 200.'
 assert need('rows_append') == 400, f'rows_append = {need("rows_append")}: два запуска с дозаписью дают 400 строк (удалите all_scores.csv перед опытом).'
 assert need('dup_guests') == 200, f'dup_guests = {need("dup_guests")}.'
@@ -703,11 +709,11 @@ print(rows_after_1, rows_after_2, rows_append, dup_guests)
 ```
 
 ### explain
-Идемпотентная версия после повтора даёт те же 200 строк. Версия с дозаписью — 400, и каждый гость в списке дважды. В CRM это превратится в два письма и два бонуса каждому. Если общий файл всё же нужен (например, для истории), перед дозаписью удаляют строки за ту же дату — это то самое `DELETE ... WHERE date = ...` перед `INSERT`.
+Файл за дату после повтора содержит по одному прогнозу для каждого из 200 гостей. Дозапись даёт 400 строк, и каждый гость попадает в список дважды. Если CRM обработает обе строки на гостя, он может получить два письма и два бонуса. Если прогнозы хранятся в общей таблице, замените строки нужной даты в одной транзакции. Строки за соседние даты сохранятся.
 
 ## task: parse-log | Журнал в таблицу | base
 
-Прочитайте `service_log.jsonl` в DataFrame `log` (столбец `ts` — дата-время). Отдельно разложите входы в `payload_df` (`pd.json_normalize`). Сохраните `n_requests`, `status_share` — словарь `{статус: доля}` (3 знака), `clients` — отсортированный список клиентов и `period` — кортеж `(первая дата, последняя дата)` строками `"ГГГГ-ММ-ДД"`.
+Прочитайте `service_log.jsonl` в DataFrame `log`. Преобразуйте `ts` в дату-время и сохраните `model_version` как текст из файла. В том же порядке, что и строки `log`, разложите входы в `payload_df` (`pd.json_normalize`). Сохраните `n_requests`, `status_share` — словарь `{статус: доля}` (3 знака), `clients` — отсортированный список клиентов и `period` — кортеж `(первая дата, последняя дата)` строками `"ГГГГ-ММ-ДД"`.
 
 ### starter
 ```python
@@ -723,6 +729,7 @@ import pandas as _pd
 L = _pd.DataFrame([_j.loads(x) for x in open('service_log.jsonl', encoding='utf-8')])
 l = need('log', _pd.DataFrame)
 assert len(l) == len(L) and _pd.api.types.is_datetime64_any_dtype(l['ts']), 'log — все строки журнала; ts — дата-время (pd.to_datetime).'
+assert {'request_id', 'model_version'} <= set(l.columns) and dict(zip(l['request_id'], l['model_version'])) == dict(zip(L['request_id'], L['model_version'])), 'Сохраните model_version как исходный текст для каждого запроса, например "1.0". При pd.read_json укажите dtype={"model_version": str}.'
 p = need('payload_df', _pd.DataFrame)
 assert len(p) == len(L) and 'visits_90d' in p.columns, 'payload_df — pd.json_normalize(log["payload"].tolist()).'
 assert need('n_requests') == len(L), f'n_requests = {need("n_requests")}.'
@@ -731,7 +738,7 @@ gs = {int(k): v for k, v in need('status_share', dict).items()}
 assert all(close(gs[k], ws[k], 0.0011) for k in ws.index), f'status_share = {gs}.'
 assert need('clients', list) == sorted(L['client'].unique()), f'clients = {need("clients")}.'
 assert tuple(need('period')) == ('2026-11-02', '2026-11-08'), f'period = {need("period")}.'
-_expected_payload = _pd.json_normalize(L['payload'].tolist())
+_expected_payload = _pd.json_normalize(L.set_index('request_id').loc[l['request_id'], 'payload'].tolist())
 assert set(p.columns)==set(_expected_payload.columns), 'payload_df должна сохранять все поля входных payload, без выдуманных или потерянных.'
 try:
     _pd.testing.assert_frame_equal(p.loc[:,_expected_payload.columns].reset_index(drop=True), _expected_payload.reset_index(drop=True), check_dtype=False, rtol=1e-12, atol=1e-12)
@@ -763,7 +770,7 @@ print(n_requests, status_share, clients, period)
 ```
 
 ### explain
-За неделю около 94 % ответов — 200, около 5 % — 500 и около 1 % — 422. Пять процентов падений сервиса — много: это каждый двадцатый гость, которому приложение не смогло показать предложение. Но «в среднем за неделю» скрывает, когда именно это началось. Следующая задача — разложить по дням.
+За неделю около 94 % ответов — 200, около 5 % — 500 и около 1 % — 422. Примерно один из двадцати запросов завершился ошибкой сервиса. Чтобы узнать число затронутых гостей и пропущенных показов, нужны данные приложения. Следующая задача — разложить ошибки по дням.
 
 ## task: latency-hours | Время ответа и нагрузка | base
 

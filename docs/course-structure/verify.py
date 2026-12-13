@@ -60,7 +60,7 @@ for row in baseline:
     links = re.findall('<a class="([^"]+)" href="([^"]+)"', nav)
     pager = [href for cls, href in links if '-core' not in cls]
     assert pager == row['pager'],(name,pager,row['pager'])
-    if chapter_id in ('ch04', 'ch07', 'ch08') and name != 'test':
+    if chapter_id in ('ch04', 'ch07', 'ch08', 'ch15') and name != 'test':
         pos = order.index(name)
         prev_core = next((x for x in reversed(order[:pos]) if x in core), 'index')
         next_core = next((x for x in order[pos+1:] if x in core), 'test')
@@ -78,12 +78,12 @@ for row in baseline:
     assert Counter(re.findall('data-q="([^"]+)"',html)) == Counter(row['questions']) == Counter(x for n,x in keys if n==name),name
     if name=='test':
         assert Counter(re.findall(r'class="quiz-c"[^>]*data-lesson="([^"]+)"',html))==Counter(re.findall(r'^::: quiz[ \t]+(\S+)',(src/'test.md').read_text(),re.M))
-        if chapter_id == 'ch08':
+        if chapter_id in ('ch08', 'ch15'):
             questions = re.findall(r'class="quiz-c" data-q="([^"]+)" data-lesson="([^"]+)" id="\1" data-core="([01])"', html)
             assert [qid for qid, _, _ in questions] == row['questions']
             assert [ref for _, ref, _ in questions] == row['sources']
             assert [ref for _, ref, flag in questions if flag == '1'] == [ref for ref in row['sources'] if ref in core]
-            assert len(questions) == 15 and sum(flag == '1' for _, _, flag in questions) == 9
+            assert (len(questions), sum(flag == '1' for _, _, flag in questions)) == ((17, 5) if chapter_id=='ch15' else (15, 9))
     for task in page['tasks']:
         code = f'{chapter_id}/{name}/{task["id"]}'
         for field in ('starter','solution','setup','check'):
@@ -94,10 +94,20 @@ assert sum(map(lambda r:len(r['tasks']),baseline))==len(nb)
 print('HTML, экспорт, блокнот и ID совпали.',len(cards),'карточек,',len(shown),'ячеек,',len(keys),'вопросов.')
 if '--site' in sys.argv:
     sys.exit(0)
-attempts = [json.loads(line) for line in (folder/'student/attempts.jsonl').read_text().splitlines()]
+profile = 'student'
+if chapter_id == 'ch15':
+    profile = 'core' if '--core' in sys.argv else 'full'
+    if profile == 'core':
+        baseline = [r for r in baseline if r['core'] or r['lesson']=='test']
+        test = baseline[-1]
+        test['questions'] = [q for q, src_id in zip(test['questions'], test['sources']) if src_id in core]
+        order = [r['lesson'] for r in baseline]
+attempts = [json.loads(line) for line in (folder/profile/'attempts.jsonl').read_text().splitlines()]
 expected = {(r['lesson'],tid) for r in baseline for tid in r['questions']+r['tasks']}
 received = {(a['name'],a['id']) for a in attempts}
 assert expected==received,(expected-received,received-expected)
+if chapter_id == 'ch15' and profile == 'core':
+    keys = {k:v for k,v in keys.items() if k in expected}
 for a in attempts:
     k = a['name'],a['id']
     if k in keys:

@@ -242,6 +242,10 @@ with open("card.json", encoding="utf-8") as f:
 
 ## Контрольный набор
 
+Коллега открыл сохранённую модель, отсортировал клиентов по городу и получил другие первые три числа. Как понять, поменялась ли модель? Сначала найдите тех же клиентов. До сохранения запишите их исходные признаки и вероятности полной точности. В новом процессе загрузите модель и сопоставьте ответы по ID. Если один офис присутствует на нескольких датах, в ключ входит и дата.
+
+Для двух строк можно проверить себя на бумаге. У А прогноз 0,18, у Б — 0,42. После сортировки первой стала строка Б с ответом 0,42. Это нормально. Если у Б теперь 0,18, остановите выпуск и проверьте соответствие строк. ID нужен для сверки. В модель передавайте только признаки из паспорта. В ближайшем примере вход и эталон лежат в одной строке CSV, поэтому перемешивать их можно только вместе.
+
 Паспорт говорит, *какая* это модель. Но как проверить, что загруженный файл отвечает **так же**, как модель в момент обучения? Сохранить несколько строк входных данных вместе с ответами — **контрольный набор** (golden set). После любой загрузки — на сервере, у коллеги, через год — прогоняем эти строки и сравниваем ответы.
 
 ::: tip Аналогия
@@ -294,7 +298,7 @@ print("наибольшее расхождение:", np.abs(got - gold["expecte
 Два момента жизни контрольного набора: при выпуске ответы модели записывают рядом со строками, после любой загрузки те же строки прогоняют снова и сравнивают наибольшее расхождение с порогом.
 :::
 
-**Что получилось:** расхождение практически нулевое — модель загрузилась корректно. Если бы файл открыли другой версией sklearn и она посчитала иначе, расхождение было бы заметным — например, 0.01 и больше. Порог «нормального» расхождения задают с запасом: например, 1e-9.
+**Что получилось:** расхождение практически нулевое — модель загрузилась корректно. При смене версии sklearn величину расхождения заранее не узнать. Для нашего выпуска договоримся о допуске 1e-9 и проверим каждую строку. Совпадение на 20 примерах говорит только об этих входах.
 
 ::: quiz
 Зачем вместе с файлом модели хранить «контрольный набор» — несколько строк с ожидаемыми прогнозами?
@@ -374,6 +378,7 @@ print("плохая выгрузка:", check_input(bad))
 ```python
 # шапка та же, что в разделе «Модель, которую выпускаем»
 import pandas as pd
+from sklearn.base import clone
 from sklearn.model_selection import train_test_split
 from sklearn.compose import ColumnTransformer
 from sklearn.pipeline import Pipeline, make_pipeline
@@ -390,10 +395,10 @@ NUM = ["tenure_months", "app", "visits_90d", "days_since_last", "avg_check", "de
 CAT = ["city", "fav_category"]
 pre = ColumnTransformer([("num", make_pipeline(SimpleImputer(strategy="median"), StandardScaler()), NUM),
                          ("cat", OneHotEncoder(handle_unknown="ignore"), CAT)])
-v10 = Pipeline([("prep", pre), ("model", LogisticRegression(max_iter=2000))]).fit(X_train, y_train)
+v10 = Pipeline([("prep", clone(pre)), ("model", LogisticRegression(max_iter=2000))]).fit(X_train, y_train)
 
 # ↓ новое в этом примере: версия 1.1 — лес на тех же данных
-v11 = Pipeline([("prep", pre), ("model", RandomForestClassifier(300, min_samples_leaf=5, random_state=0))]).fit(X_train, y_train)
+v11 = Pipeline([("prep", clone(pre)), ("model", RandomForestClassifier(300, min_samples_leaf=5, random_state=0))]).fit(X_train, y_train)
 
 p10, p11 = v10.predict_proba(X_test)[:, 1], v11.predict_proba(X_test)[:, 1]
 in10, in11 = p10 >= 1 / 3, p11 >= 1 / 3
@@ -404,7 +409,7 @@ print("решение изменилось у", round((in10 != in11).mean() * 10
 
 **Что здесь происходит:**
 
-- Один и тот же `pre` вставлен в оба конвейера — sklearn при `fit` обучит его копию в каждом заново, так что модели независимы.
+- `clone(pre)` создаёт для каждой версии отдельную копию настроек подготовки данных. При обучении одна версия может запомнить, например, среднее число визитов 4, другая — 7. Если передать им один объект `pre`, повторное обучение второго конвейера может изменить и прогнозы первого.
 - `in10 != in11` — поэлементное сравнение двух массивов `True/False`: `True` там, где версии решили по-разному.
 
 **Что получилось:** AUC леса выше (около 0.92 против 0.90), но при том же пороге лес отправляет в акцию заметно больше гостей — у него вероятности по-другому распределены. Решение меняется примерно у каждого одиннадцатого гостя. Значит, перед выпуском 1.1 порог нужно пересчитать (как в главе 8), а маркетинг — предупредить, что бюджет акции изменится.
@@ -740,7 +745,7 @@ print(same)
 
 ## task: golden | Контрольный набор | base
 
-Модель `model` и тест `X_test` — в заготовке. Сохраните контрольный набор `golden.csv`: первые 20 строк `X_test` и столбец `expected` с вероятностью ухода. Сохраните модель в `model.joblib`, загрузите в `loaded` и посчитайте `max_diff` — наибольшую абсолютную разницу между ответами `loaded` на строки из `golden.csv` и столбцом `expected`. В `passed` — `max_diff < 1e-9`.
+Модель `model` и тест `X_test` — в заготовке. Сохраните контрольный набор `golden.csv`: первые 20 строк `X_test` и столбец `expected` с вероятностью ухода. Можно менять порядок строк, если каждый ответ остаётся рядом со своими признаками. Сохраните модель в `model.joblib`, загрузите в `loaded` и посчитайте `max_diff` — наибольшую абсолютную разницу между ответами `loaded` на строки из `golden.csv` и столбцом `expected`. В `passed` — `max_diff < 1e-9`.
 
 ### setup
 ```python
@@ -777,19 +782,22 @@ import joblib as _jl
 _gd = _pd.read_csv('golden.csv')
 _Xt = need('X_test')
 _fields = list(_Xt.columns)
-assert len(_gd) == 20 and list(_gd.columns) == [*_fields, 'expected'], 'golden.csv: первые20 строк X_test, все признаки в прежнем порядке и expected; index=False.'
+assert len(_gd) == 20 and list(_gd.columns) == [*_fields, 'expected'], 'golden.csv: первые 20 строк X_test, все признаки в прежнем порядке и expected; index=False.'
 try:
-    _pd.testing.assert_frame_equal(_gd[_fields].reset_index(drop=True), _Xt.head(20).reset_index(drop=True), check_dtype=False, rtol=1e-12, atol=1e-12)
+    _pd.testing.assert_frame_equal(
+        _gd[_fields].sort_values(_fields).reset_index(drop=True),
+        _Xt.head(20).sort_values(_fields).reset_index(drop=True),
+        check_dtype=False, rtol=1e-12, atol=1e-12)
 except AssertionError:
-    raise AssertionError('Признаки golden.csv должны совпадать с первыми20 строками X_test: сохраняйте вход и его вероятность вместе.')
+    raise AssertionError('Признаки golden.csv должны совпадать с первыми 20 строками X_test: сохраняйте вход и его вероятность вместе.')
 _loaded = _jl.load('model.joblib')
-_expected = need('model').predict_proba(_Xt.head(20))[:, 1]
+_expected = need('model').predict_proba(_gd[_fields])[:, 1]
 _actual = _loaded.predict_proba(_gd[_fields])[:, 1]
-assert _np.isfinite(_gd.expected).all() and _np.allclose(_gd.expected, _expected, rtol=0, atol=1e-9), 'expected — вероятности ухода исходной модели на сохранённых20 строках, до округления.'
+assert _np.isfinite(_gd.expected).all() and _np.allclose(_gd.expected, _expected, rtol=0, atol=1e-9), 'expected — вероятности ухода исходной модели на сохранённых 20 строках, до округления.'
 _diff = float(_np.max(_np.abs(_actual - _gd.expected.to_numpy())))
 assert _diff < 1e-9, f'Загруженная из model.joblib модель расходится с golden.csv: max_diff={_diff}. Считайте прогноз на строках из файла.'
 assert close(need('max_diff'), _diff, 1e-12), 'max_diff — фактическая максимальная абсолютная разница loaded на строках golden.csv и expected.'
-assert bool(need('passed')) is (_diff < 1e-9), 'passed — результат сравнения фактического max_diff с1e-9.'
+assert bool(need('passed')) is (_diff < 1e-9), 'passed — результат сравнения фактического max_diff с 1e-9.'
 assert calls('load') >= 1, 'Загрузите сохранённую модель: joblib.load("model.joblib").'
 ```
 
@@ -822,7 +830,7 @@ print(max_diff, passed)
 ```
 
 ### explain
-Почему расхождение не всегда ровно 0: при записи в CSV число превращается в текст с ограниченным числом знаков, и последний знак может округлиться. Это 1e-16 — в миллиард раз меньше, чем любое значимое изменение. А вот если бы модель загрузили с другим препроцессингом или другой версией библиотеки, расхождения были бы на уровне 1e-3 и больше. Типичная ошибка — забыть `index=False` при записи: тогда в CSV появится столбец `Unnamed: 0`, и модель откажется принимать таблицу с лишним столбцом.
+При записи числа в CSV последний знак может округлиться. Например, разница 1e-16 укладывается в наш допуск 1e-9. При смене подготовки данных или библиотеки пересчитайте все 20 вероятностей. Если хотя бы одна разница достигает допуска, найдите эту строку и сверьте входные признаки. Типичная ошибка — забыть `index=False` при записи: тогда в CSV появится столбец `Unnamed: 0`, и модель откажется принимать таблицу с лишним столбцом.
 
 ## task: contract | Проверка входа | base
 
@@ -884,6 +892,13 @@ _valid = o.copy()
 for _col, _values in zip(['city', 'fav_category'], _known):
     _valid[_col] = _values[-1]
 assert f(_valid) == [], 'Известные обученному кодировщику города и категории должны проходить, даже если их не было в ok.'
+for _field in need('model').feature_names_in_:
+    if _field in ('city', 'fav_category'):
+        continue
+    _text = _valid.copy()
+    _text[_field] = 'нет числа'
+    _msgs = f(_text)
+    assert len(_msgs) == 1 and str(_msgs[0]).startswith(f'{_field}: ожидаются числа'), f'В выгрузке поле {_field} стало текстовым. Проверьте тип каждого числового признака.'
 for _columns in [('city',), ('fav_category',), ('city', 'fav_category')]:
     _new = _valid.copy()
     for _col in _columns:
@@ -1021,11 +1036,12 @@ print(campaign.head(), n_in)
 
 ## task: versions | Что изменит новая версия | plus
 
-В заготовке обучены `v10` (логистическая регрессия) и `v11` (лес). Для тестовых гостей посчитайте решения обеих версий при пороге 1/3. Сохраните `auc10`, `auc11` (3 знака), `n10`, `n11` — сколько гостей в акции у каждой версии, `flip` — долю гостей, у которых решение изменилось (3 знака), `newly_in` — сколько гостей попадёт в акцию только в 1.1, и `thr11` — порог для версии 1.1, при котором в акцию попадёт столько же гостей, сколько в 1.0 (возьмите `n10`-ю по величине вероятность версии 1.1, 3 знака).
+В заготовке обучены `v10` (логистическая регрессия) и `v11` (лес). Для тестовых гостей посчитайте решения обеих версий при пороге 1/3. Сохраните `auc10`, `auc11` (3 знака), `n10`, `n11` — сколько гостей в акции у каждой версии, `flip` — долю гостей, у которых решение изменилось (3 знака), `newly_in` — сколько гостей попадёт в акцию только в 1.1, и `thr11` — порог для версии 1.1, при котором в акцию попадёт столько же гостей, сколько в 1.0 (возьмите `n10`-ю по величине вероятность версии 1.1 без округления). Проверьте число гостей по условию `p11 >= thr11`. Округляйте порог только для вывода.
 
 ### setup
 ```python
 import pandas as pd
+from sklearn.base import clone
 from sklearn.model_selection import train_test_split
 from sklearn.compose import ColumnTransformer
 from sklearn.pipeline import Pipeline, make_pipeline
@@ -1040,8 +1056,8 @@ NUM = ["tenure_months", "app", "visits_90d", "days_since_last", "avg_check", "de
 CAT = ["city", "fav_category"]
 pre = ColumnTransformer([("num", make_pipeline(SimpleImputer(strategy="median"), StandardScaler()), NUM),
                          ("cat", OneHotEncoder(handle_unknown="ignore"), CAT)])
-v10 = Pipeline([("prep", pre), ("model", LogisticRegression(max_iter=2000))]).fit(X_train, y_train)
-v11 = Pipeline([("prep", pre), ("model", RandomForestClassifier(300, min_samples_leaf=5, random_state=0))]).fit(X_train, y_train)
+v10 = Pipeline([("prep", clone(pre)), ("model", LogisticRegression(max_iter=2000))]).fit(X_train, y_train)
+v11 = Pipeline([("prep", clone(pre)), ("model", RandomForestClassifier(300, min_samples_leaf=5, random_state=0))]).fit(X_train, y_train)
 ```
 
 ### starter
@@ -1064,8 +1080,9 @@ assert close(need('auc10'), round(_auc(yt, a), 3), 0.0011) and close(need('auc11
 assert need('n10') == int(i10.sum()) and need('n11') == int(i11.sum()), f'n10 = {need("n10")}, n11 = {need("n11")}: число True в решениях.'
 assert close(need('flip'), round(float((i10 != i11).mean()), 3), 0.0011), f'flip = {need("flip")}.'
 assert need('newly_in') == int((i11 & ~i10).sum()), f'newly_in = {need("newly_in")}: в акции у 1.1, но не у 1.0.'
-t = round(float(_np.sort(b)[::-1][int(i10.sum()) - 1]), 3)
-assert close(need('thr11'), t, 0.0011), f'thr11 = {need("thr11")}, а нужно {t}.'
+t = float(_np.sort(b)[-int(i10.sum())])
+assert close(need('thr11'), t, 1e-12), 'В thr11 сохраните исходную вероятность на границе списка. Округление может изменить число гостей.'
+assert int((b >= need('thr11')).sum()) == int(i10.sum()), 'Сверьте число гостей, проходящих порог включительно.'
 ```
 
 ### hint
@@ -1075,7 +1092,7 @@ assert close(need('thr11'), t, 0.0011), f'thr11 = {need("thr11")}, а нужно
 Порог с тем же числом гостей: отсортируйте вероятности 1.1 по убыванию — `np.sort(p11)[::-1]` — и возьмите элемент с номером `n10 - 1` (нумерация с нуля).
 
 ### hint
-`thr11 = round(float(np.sort(p11)[::-1][n10 - 1]), 3)`.
+`thr11 = float(np.sort(p11)[::-1][n10 - 1])`.
 
 ### solution
 ```python
@@ -1089,12 +1106,13 @@ auc10, auc11 = round(roc_auc_score(y_test, p10), 3), round(roc_auc_score(y_test,
 n10, n11 = int(in10.sum()), int(in11.sum())
 flip = round(float((in10 != in11).mean()), 3)
 newly_in = int((in11 & ~in10).sum())
-thr11 = round(float(np.sort(p11)[::-1][n10 - 1]), 3)
-print(auc10, auc11, n10, n11, flip, newly_in, thr11)
+thr11 = float(np.sort(p11)[::-1][n10 - 1])
+print(auc10, auc11, n10, n11, flip, newly_in, round(thr11, 3))
+print("В акции с новым порогом", int((p11 >= thr11).sum()))
 ```
 
 ### explain
-Лес ранжирует гостей лучше (AUC выше), но его вероятности распределены иначе: при том же пороге 1/3 в акцию попадает заметно больше людей, и бюджет вырастет. Если маркетинг хочет прежний размер акции, порог для 1.1 нужно поднять до `thr11`. Это и есть главный вывод: «новая модель лучше по метрике» — не повод молча подменить файл. Новая версия — новый паспорт с новым порогом, и разговор с теми, кто пользуется решениями.
+Лес ранжирует гостей лучше (AUC выше), но его вероятности распределены иначе: при том же пороге 1/3 в акцию попадает заметно больше людей, и бюджет вырастет. Если маркетинг хочет прежний размер акции, порог для 1.1 нужно поднять до `thr11`. На этом наборе граница даёт нужное число гостей. При равных вероятностях на границе одного порога может не хватить. Для строгого лимита заранее согласуйте порядок по ID и отберите первые `n10` строк. Главный вывод: «новая модель лучше по метрике» — не повод молча подменить файл. Новая версия — новый паспорт с новым порогом, и разговор с теми, кто пользуется решениями.
 
 ## task: release | Проверка перед выпуском | star
 
@@ -1152,6 +1170,7 @@ assert set(rg) == {'features', 'golden', 'auc'}, f'Ключи словаря: {s
 assert all(bool(v) for v in rg.values()), f'Для good все проверки должны пройти, а сейчас: {rg}.'
 assert bool(rb['features']) and not bool(rb['golden']), f'retrained: признаки те же, а контрольный набор должен не пройти. Сейчас: {rb}.'
 m, c, Xt, yt = need('good'), dict(need('card')), need('X_test'), need('y_test')
+assert not bool(f(m, c, 'golden.csv', Xt, 1 - yt)['auc']), 'Используйте метки из аргумента y_test. При замене классов проверка AUC должна остановить выпуск.'
 c2 = dict(c, auc_test=0.99)
 assert not bool(f(m, c2, 'golden.csv', Xt, yt)['auc']), 'Проверка auc: AUC на тесте >= card["auc_test"] - 0.01 (с паспортом auc_test=0.99 должна не пройти).'
 c3 = dict(c, features=list(reversed(c['features'])))

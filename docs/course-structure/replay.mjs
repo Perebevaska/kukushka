@@ -10,7 +10,12 @@ const py = await loadPyodide({indexURL:fileURLToPath(base)});
 const tasks = new Map(JSON.parse(read(process.argv[2],'utf8'))
   .filter(t=>t.lesson.startsWith(chapter+'/') && t.kind==='task')
   .map(t=>[t.lesson.slice(5)+'/'+t.id,t]));
-const attempts=read(new URL(chapter+'/student/attempts.jsonl',import.meta.url),'utf8').trim().split('\n').map(s=>JSON.parse(s));
+const profile=chapter==='ch15'?(process.argv.includes('--core')?'core':'full'):'student';
+if(profile==='core'){
+  const core=JSON.parse(read(new URL(chapter+'/before.json',import.meta.url))).filter(r=>r.core).map(r=>r.lesson);
+  for (const id of tasks.keys()) if (!core.includes(id.split('/')[0])) tasks.delete(id);
+}
+const attempts=read(new URL(chapter+'/'+profile+'/attempts.jsonl',import.meta.url),'utf8').trim().split('\n').map(s=>JSON.parse(s));
 const fs=py.FS;
 fs.writeFile('_dsc_harness.py',read(new URL('assets/harness.py',site)));
 const callbacks={messageCallback(){},errorCallback(){}};

@@ -565,7 +565,7 @@ except (AssertionError, KeyError):
 Одна строка-таблица — `pd.DataFrame([run])`. Дописать: `.to_csv(path, mode="a", header=..., index=False)`.
 
 ### hint
-Заголовок нужен только для первой записи: `header=not os.path.exists(path)` — до того, как файл создан, условие истинно.
+Заголовок нужен только при создании файла. Если файл уже есть, прочитайте только его заголовок через `pd.read_csv(path, nrows=0).columns` и расположите поля новой строки в этом порядке.
 
 ### hint
 Подсчёт строк заголовка: `open("journal.csv", encoding="utf-8").read().splitlines()` и `sum(l.startswith("run_id") for l in lines)`.
@@ -913,7 +913,7 @@ print(best_by_n, shrinks)
 
 ## task: reproduce | Повторить запуск по журналу | plus
 
-В заготовке — журнал `journal` (DataFrame) с тремя запусками: у каждого есть `model`, `params` (строка JSON с параметрами), `seed` и `cv_auc_mean`. Напишите `rebuild(row)`, которая по строке журнала создаёт модель: для `"LogReg"` — `LogisticRegression(**params)`, для `"Forest"` — `RandomForestClassifier(**params, random_state=seed)`. Для каждой строки пересчитайте среднее AUC (`make`, `CV` — в заготовке) и сохраните `check_df` — DataFrame со столбцами `run_id`, `logged`, `reproduced` (4 знака) и `ok` (`abs(разница) < 0.0005`). Один из запусков в журнале записан с ошибкой — его `run_id` положите в `broken`.
+В заготовке — журнал `journal` (DataFrame) с тремя запусками: у каждого есть `model`, `params` (строка JSON с параметрами), `seed` и `cv_auc_mean`. Напишите `rebuild(row)`, которая по строке журнала создаёт модель: для `"LogReg"` — `LogisticRegression(**params)`, для `"Forest"` — `RandomForestClassifier(**params, random_state=seed)`. Для каждой строки пересчитайте среднее AUC (`make`, `CV` — в заготовке) и сохраните `check_df` — DataFrame со столбцами `run_id`, `logged`, `reproduced` (4 знака) и `ok` (`abs(разница) < 0.0005`). Для каждого запуска нужна одна строка со своим `run_id`. Порядок строк и столбцов свободный. Сохраните `run_id` запуска с ошибкой в `broken`.
 
 ### setup
 ```python
@@ -964,13 +964,16 @@ def rebuild(row):
 ### check
 ```python
 import pandas as _pd
+import numpy as _np
 c = need('check_df', _pd.DataFrame)
-assert list(c.columns)[:4] == ['run_id', 'logged', 'reproduced', 'ok'], f'Столбцы: {list(c.columns)}.'
-assert list(c['run_id']) == ['run-011', 'run-012', 'run-013'], 'По строке на каждый запуск журнала, в том же порядке.'
-assert list(c['ok']) == [True, True, False], f'ok = {list(c["ok"])}: первые два запуска должны воспроизвестись.'
-assert need('broken') == 'run-013', f'broken = {need("broken")!r}.'
-r = need('rebuild'); j = need('journal')
-assert type(r(j.iloc[1])).__name__ == 'RandomForestClassifier' and r(j.iloc[1]).random_state == 3, 'Для леса передайте random_state=seed из журнала.'
+j = need('journal')
+assert c.columns.is_unique and {'run_id', 'logged', 'reproduced', 'ok'} <= set(c.columns), 'Нужны столбцы run_id, logged, reproduced и ok.'
+assert c['run_id'].is_unique and set(c['run_id']) == set(j['run_id']), 'В check_df нужна одна строка для каждого run_id из журнала.'
+c = c.set_index('run_id')
+r = need('rebuild')
+_forest_row = j.loc[j['run_id'] == 'run-012'].iloc[0]
+_forest = r(_forest_row)
+assert type(_forest).__name__ == 'RandomForestClassifier' and _forest.random_state == _forest_row.seed, 'Для леса передайте random_state=seed из журнала.'
 import json as _json
 from sklearn.model_selection import cross_val_score as _cvs
 from sklearn.linear_model import LogisticRegression as _LR
@@ -979,11 +982,10 @@ for _i, _row in j.iterrows():
     _params = _json.loads(_row['params'])
     _est = _LR(**_params) if _row['model']=='LogReg' else _RF(**_params, random_state=int(_row['seed']))
     _value = round(float(_cvs(make(_est), X_train, y_train, cv=CV, scoring='roc_auc').mean()),4)
-    _actual = c.loc[c.run_id.eq(_row.run_id)]
-    assert len(_actual)==1, 'В check_df нужна одна строка на каждый run_id.'
-    _actual = _actual.iloc[0]
-    assert close(_actual.logged, _row.cv_auc_mean, 1e-10) and close(_actual.reproduced, _value, .000051), f'{_row.run_id}: logged из журнала, reproduced — пересчитанный средний AUC с4 знаками.'
-    assert bool(_actual.ok) == (abs(_value - _row.cv_auc_mean)<.0005), f'{_row.run_id}: ok пересчитывается по abs(reproduced-logged)<0.0005.'
+    _actual = c.loc[_row.run_id]
+    assert close(_actual.logged, _row.cv_auc_mean, 1e-10) and close(_actual.reproduced, _value, .000051), f'{_row.run_id}: logged из журнала, reproduced — пересчитанный средний AUC с 4 знаками.'
+    assert isinstance(_actual.ok, (bool, _np.bool_)) and _actual.ok == (abs(_value - _row.cv_auc_mean) < .0005), f'{_row.run_id}: ok — результат сравнения abs(reproduced - logged) < 0.0005.'
+assert need('broken') == c.index[c['ok'].eq(False)][0], f'broken = {need("broken")!r}: сохраните run_id строки с ok=False.'
 ```
 
 ### hint

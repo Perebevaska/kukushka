@@ -421,8 +421,11 @@ print(results)
 ### check
 ```python
 f, g = need('is_int'), need('is_number')
-assert [f(v) for v in [5, True, 5.0, '5', -2, False, None]] == [True, False, False, False, True, False, False], 'is_int: True только для настоящих целых (не bool, не float, не строк).'
-assert [g(v) for v in [5, 2.5, True, '5', None, -0.1]] == [True, True, False, False, False, True], 'is_number: int или float, но не bool.'
+assert [f(v) for v in [5, True, 5.0, '5', -2, False, None]] == [True, False, False, False, True, False, False], 'is_int: True для целых, False для bool, float, строк и None.'
+assert [g(v) for v in [5, 2.5, True, '5', None, -0.1]] == [True, True, False, False, False, True], 'is_number: True для int и float, False для bool, строк и None.'
+for _value, _int, _number in [(0, True, True), (0.0, False, True), (False, False, False), ('0', False, False)]:
+    assert f(_value) == _int, f'is_int({_value!r}): ожидается {_int}. Проверьте тип значения.'
+    assert g(_value) == _number, f'is_number({_value!r}): ожидается {_number}. Проверьте тип значения.'
 assert need('results', list) == [True, False, False, False, True, False], f'results = {need("results")}.'
 ```
 
@@ -430,7 +433,7 @@ assert need('results', list) == [True, False, False, False, True, False], f'resu
 `isinstance(x, int)` для `True` вернёт `True` — нужно второе условие, которое отсечёт `bool`.
 
 ### hint
-`return isinstance(x, int) and not isinstance(x, bool)`; для чисел — `isinstance(x, (int, float))`.
+Для `is_int` используйте `isinstance(x, int)`, для `is_number` — `isinstance(x, (int, float))`. В обеих функциях добавьте `and not isinstance(x, bool)`. Попробуйте `0`, `0.0`, `False` и `"0"`.
 
 ### solution
 ```python

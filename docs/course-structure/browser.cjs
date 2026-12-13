@@ -84,6 +84,9 @@ server.listen(0,'127.0.0.1',async () => {
       fs.writeFileSync(process.env.SAVE_PROFILE,JSON.stringify(restored));
       return;
     }
+    if(chapter==='ch15'){
+      await require('./ch15/routes.cjs')({page,rows,open,go,profile,toggle,shot});
+    }
     if(chapter==='ch14'){
       await require('./ch14/routes.cjs')({page,rows,open,go,profile,toggle,shot});
     }
@@ -169,7 +172,7 @@ server.listen(0,'127.0.0.1',async () => {
     }
     console.log('Переходы',rows.length);
     const summary=page.locator('.test-questions summary');
-    if(['ch06','ch07','ch08','ch09','ch10','ch11','ch12','ch13','ch14'].includes(chapter)) {
+    if(['ch06','ch07','ch08','ch09','ch10','ch11','ch12','ch13','ch14','ch15'].includes(chapter)) {
       assert.equal(await page.locator('.test-questions').evaluate(node=>node.open),false);
       assert.equal(await page.locator('.quiz-c .qopt:visible').count(),0);
     }
@@ -188,6 +191,11 @@ server.listen(0,'127.0.0.1',async () => {
       assert(await page.locator('#test-result a[href="'+id+'.html"]').count(),id);
     }
     console.log('Вопросы',n,'ссылки на повторение',new Set(errorsByLesson).size);
+    if(chapter==='ch15'){
+      await go(projectKey+'.html#этап-1-договориться-о-решении');
+      await page.locator('[data-project-check="stage-1"]').check();
+      assert((await profile()).projects[projectKey+'/stage-1'].checked);
+    }
     await go('index.html');
     const [download]=await Promise.all([page.waitForEvent('download'),page.locator('#export-btn').click()]);
     const backup=await download.path();
@@ -198,6 +206,7 @@ server.listen(0,'127.0.0.1',async () => {
     await page.locator('#import-file').setInputFiles(backup);
     await page.waitForFunction(()=>Object.keys(window.DSC.Progress.state.notes).length);
     assert.deepEqual((await profile()).quiz,snapshot.quiz);
+    if(chapter==='ch15')assert.deepEqual((await profile()).projects,snapshot.projects);
     await open(first);
     assert.equal(await page.locator('#notes-text').inputValue(),'Вернуться к исходным данным');
     await open('test');

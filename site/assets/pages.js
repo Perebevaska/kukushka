@@ -6,6 +6,10 @@
   var $ = u.$, $$ = u.$$, el = u.el, esc = u.esc, ROOT = D.ROOT;
   var page = document.body.dataset.page;
   var reportChecks = ['run', 'conclusions'];
+  var graduationChecks = ['stage-1', 'stage-2', 'stage-3', 'stage-4', 'stage-5'];
+  function projectChecks(lesson) {
+    return lesson === 'ch15/06-final-project' ? graduationChecks : reportChecks;
+  }
 
   function fmtDate(s) { return new Date(s.length === 10 ? s + 'T00:00' : s).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' }); }
 
@@ -98,10 +102,10 @@
       }
       D.markDots(document);
       D.markAutumnProject(document);
-      ['ii', 'iii'].forEach(function (id) {
+      ['ii', 'iii', 'iv'].forEach(function (id) {
         var stage = $('#stage-' + id);
         var complete = $$('[data-stage-project]', stage).map(function (project) {
-          var progress = D.projectProgress(project.dataset.stageProject, reportChecks);
+          var progress = D.projectProgress(project.dataset.stageProject, projectChecks(project.dataset.stageProject));
           $$('[data-project-status]', project).forEach(function (status) {
             status.textContent = progress[status.dataset.projectStatus];
           });
@@ -225,7 +229,7 @@
       projectForecast($('#catering-project-forecast'), 'ch07/09-project', 'Очереди заявок на кейтеринг', 'подготовка блокнота и комплекта для передачи', reportChecks);
       $$('[data-project-forecast]').forEach(function (host) {
         var data = host.dataset;
-        projectForecast(host, data.projectForecast, data.title, data.preparation, reportChecks);
+        projectForecast(host, data.projectForecast, data.title, data.preparation, projectChecks(data.projectForecast));
       });
 
       // главы

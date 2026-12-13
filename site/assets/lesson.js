@@ -458,7 +458,7 @@
   function initProjectReview() {
     var review = $('#project-review');
     if (!review) return;
-    var fields = $$('[data-project-check]', review);
+    var fields = $$('[data-project-check]', review.hasAttribute('data-graduation') ? document : review);
     var autumn = !fields.length;
     if (autumn) fields = $$('[data-autumn-check]', review);
     var checks = fields.map(function (field) { return field.dataset.projectCheck; })
@@ -466,6 +466,9 @@
     function render() {
       if (autumn) return D.markAutumnProject(review);
       fields.forEach(function (field) { field.checked = D.projectChecked(LESSON.lesson, field.dataset.projectCheck); });
+      $$('[data-stage-mark]', review).forEach(function (marker) {
+        marker.textContent = D.projectChecked(LESSON.lesson, marker.dataset.stageMark) ? '✓ Готово' : '';
+      });
       var progress = D.projectProgress(LESSON.lesson, checks);
       $$('[data-project-status]', review).forEach(function (status) {
         status.textContent = progress[status.dataset.projectStatus];
@@ -490,7 +493,6 @@
     var coreQuestions = chapter && chapter.test.coreQuestions;
     var attempt = TEST ? ((P.state.exam[LESSON.lesson] || {}).n || 1) : 1;
     $$('.quiz-c').forEach(function (q) {
-      if (coreQuestions && !routeTest) $('.predict-title', q).append(coreQuestions.includes(q.dataset.q) ? ' · основной путь' : ' · углубление по желанию');
       var key = TEST ? D.testQuestionKey(LESSON.lesson, q.dataset.q, attempt) : LESSON.lesson + '#' + q.dataset.q;
       var list = $('ul', q); if (!list) return;
       var opts = el('div', 'quiz-opts'), correct = -1, whys = [];
@@ -535,15 +537,11 @@
       if (questions && $('.quiz-c[data-answered]', questions)) questions.open = true;
       testResult();
       if (routeTest) document.addEventListener('course-route-change', testResult);
-      if (LESSON.lesson === 'ch15/test') {
-        $$('[data-core-only]').forEach(function (cb) { cb.addEventListener('change', testResult); });
-      }
     }
 
     // итог теста главы: сколько верно, какие уроки повторить, новая попытка
     function testResult() {
       var box = $('#test-result'); if (!box) return;
-      markChapter15TestRoute();
       var all = $$('.quiz-c'), qs = all;
       box.textContent = '';
       if (routeTest) {
@@ -570,35 +568,16 @@
         }
         return;
       }
-      if (coreQuestions) {
-        qs = all.filter(function (q) { return coreQuestions.includes(q.dataset.q); });
-        var extra = all.filter(function (q) { return !coreQuestions.includes(q.dataset.q); });
-        var tried = extra.filter(function (q) { return q.dataset.answered; });
-        var correct = tried.filter(function (q) { return q.dataset.answered === 'ok'; });
-        box.appendChild(el('p', 'muted', 'Углубления по желанию. Отвечено ' + tried.length + ' из ' + extra.length + ', верно ' + correct.length + '.'));
-      }
       var done = qs.filter(function (x) { return x.dataset.answered; });
       if (done.length < qs.length) {
-        box.appendChild(el('p', 'muted', (coreQuestions ? 'Основной путь. ' : '') + 'Отвечено ' + done.length + ' из ' + qs.length + '. Итог появится, когда ответите на все ' + (coreQuestions ? 'основные ' : '') + 'вопросы.'));
+        box.appendChild(el('p', 'muted', 'Отвечено ' + done.length + ' из ' + qs.length + '. Итог появится, когда ответите на все ' + 'вопросы.'));
         return;
       }
       var ok = qs.filter(function (x) { return x.dataset.answered === 'ok'; }).length, pct = Math.round(100 * ok / qs.length);
       var head = el('div', 'exam-score ' + (pct >= 80 ? 'good' : pct >= 50 ? 'mid' : 'low'));
-      head.appendChild(el('b', '', (coreQuestions ? 'Основной путь · ' : '') + ok + ' из ' + qs.length + (ordersTest ? ' по теории' : '')));
+      head.appendChild(el('b', '', ok + ' из ' + qs.length + (ordersTest ? ' по теории' : '')));
       if (!ordersTest) head.appendChild(el('span', '', pct >= 80 ? ' — глава усвоена. Можно идти дальше.' : pct >= 50 ? ' — неплохо, но стоит повторить темы ниже.' : ' — лучше вернуться к урокам ниже, а потом пройти тест ещё раз.'));
       box.prepend(head);
-      if (coreQuestions && tried.length === extra.length) {
-        if (LESSON.lesson === 'ch15/test') {
-          var fullOk = ok + correct.length, fullPct = Math.round(100 * fullOk / all.length);
-          var fullHead = el('div', 'exam-score ' + (fullPct >= 80 ? 'good' : fullPct >= 50 ? 'mid' : 'low'));
-          fullHead.dataset.routeScore = 'full';
-          fullHead.appendChild(el('b', '', 'Полный путь · ' + fullOk + ' из ' + all.length));
-          fullHead.appendChild(el('span', '', fullPct >= 80 ? ' — полный маршрут усвоен.' : ' — повторите темы полного маршрута ниже.'));
-          box.appendChild(fullHead);
-        } else {
-          box.appendChild(el('p', '', 'Всего верно ' + (ok + correct.length) + ' из ' + all.length + '.'));
-        }
-      }
       appendTestReview(box, all);
       appendRetake(box, pct);
     }
@@ -652,25 +631,6 @@
       };
       box.appendChild(again);
     }
-  }
-
-  // У главы15 основной и полный тест имеют независимые результаты по тем же ответам.
-  function markChapter15TestRoute() {
-    if (LESSON.lesson !== 'ch15/test' || !P.state) return;
-    var chapter = D.COURSE.find(function (c) { return c.id === 'ch15'; });
-    if (!chapter || !chapter.test.coreQuestions) return;
-    var main = document.body.classList.contains('core-only');
-    var keys = main ? chapter.test.coreQuestions : Array.from({ length: chapter.test.n }, function (_, i) { return 'c' + (i + 1); });
-    var attempt = ((P.state.exam[LESSON.lesson] || {}).n || 1), answered = 0, right = 0;
-    keys.forEach(function (key) {
-      var answer = P.state.quiz[D.testQuestionKey(LESSON.lesson, key, attempt)];
-      if (answer) { answered++; if (answer.ok) right++; }
-    });
-    $$('[data-ctest="ch15"]').forEach(function (a) {
-      a.dataset.done = answered >= keys.length && keys.length ? (right / keys.length >= 0.8 ? 'all' : 'part') : (answered ? 'part' : '');
-      var count = $('[data-p]', a);
-      if (count) count.textContent = answered ? right + '/' + keys.length + (main ? ' осн.' : ' полный') : '';
-    });
   }
 
   // ---------- «Предскажите вывод» ----------
@@ -956,7 +916,6 @@
       var cm = $('#chapter-meter i'); if (cm) cm.style.width = (chTotal ? 100 * chDone / chTotal : 0) + '%';
     }
     D.markDots(document);
-    markChapter15TestRoute();
     $$('.pager .next').forEach(function (next) { next.classList.toggle('ready', p.done >= p.total); });
     var nowComplete = LESSON.mode === 'lesson' ? p.complete : p.done >= p.total;
     if (!EXAM && lastComplete === false && nowComplete && (p.total || p.secs)) toast('Урок пройден! Задачи со звёздочкой — по желанию.', 3500);

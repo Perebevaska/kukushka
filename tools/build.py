@@ -24,7 +24,7 @@ ROOT = Path(__file__).resolve().parent.parent
 CONTENT = ROOT / 'content'
 SITE = ROOT / 'site'
 CHECKS = ROOT / 'tools' / 'checks'
-ROUTE_CHAPTERS = {'ch02', 'ch04', 'ch07', 'ch08'}
+ROUTE_CHAPTERS = {'ch02', 'ch04', 'ch07', 'ch08', 'ch15'}
 SPECIALIZATION_CHAPTERS = {'ch09', 'ch10', 'ch11', 'ch12', 'ch13', 'ch14'}
 
 CH08_PROJECTS = {
@@ -471,11 +471,10 @@ def parse_chapter_extra(ch: dict) -> dict:
             for ref in refs:
                 if ref not in lessons:
                     raise FormatError(f'{ch["id"]}/test.md: ссылка на урок {ref}, которого нет в главе')
-            if ch['id'] in ROUTE_CHAPTERS | {'ch15'}:
+            if ch['id'] in ROUTE_CHAPTERS:
                 core = {ls['id'] for ls in ch['lessons'] if ls.get('core')}
                 core_questions = [f'c{i}' for i, ref in enumerate(refs, 1) if ref in core]
-                if ch['id'] in ROUTE_CHAPTERS:
-                    env['route_questions'] = core
+                env['route_questions'] = core
         out[name] = {'meta': meta, 'html': render(body, env), 'n': n}
         if name == 'test':
             out[name]['opening'] = opening
@@ -641,15 +640,15 @@ def specialization_route_note(root: str, chapter: str) -> str:
 
 
 def project_review(checks, description, colleague, prefix='project', review_status='', practice=False,
-                   preparation_status='', heading='Готовность отчёта') -> str:
+                   preparation_status='', heading='Готовность отчёта', graduation=False, navigation='') -> str:
     fields = ''.join(f'<label><input type="checkbox" data-{prefix}-check="{id_}"> {text}</label>'
                      for id_, text in checks)
     practice_status = '\n  <p data-project-status="practice" class="muted small"></p>' if practice else ''
     prepared = f'\n  <p data-project-status="{preparation_status}" class="muted small"></p>' if preparation_status else ''
-    return f'''<section class="report-review" id="project-review" aria-label="{heading}">
+    return f'''<section{' data-graduation' if graduation else ''} class="report-review" id="project-review" aria-label="{heading}">
   <h3>{heading}</h3>{practice_status}
   <p>{description}</p>
-  {fields}{prepared}
+  {navigation}{fields}{prepared}
   <p data-{prefix}-status="selfcheck" class="muted small"></p>
   <details>
     <summary>Отзыв коллеги по желанию</summary>
@@ -657,6 +656,40 @@ def project_review(checks, description, colleague, prefix='project', review_stat
   </details>
   <p data-{prefix}-status="review" class="muted small">{review_status}</p>
 </section>'''
+
+
+def graduation_stages(theory, toc):
+    """Связать пять самостоятельных результатов с разделами урока и учебным профилем."""
+    stops = [
+        'Записал дату, лимит, допущения и расчёт для одного офиса.',
+        'Сохранил срезы и разбиения. Проверил ключи и доступность признаков.',
+        'Зафиксировал модель, правило и июньский список до проверки исходов.',
+        'Сверил затраты и подготовил очередь на следующий квартал.',
+        'Повторил выпуск из чистой папки и подготовил письмо.',
+    ]
+    sections = [(sid, label) for sid, label in toc if re.match(r'^Этап [1-5]\b', label)]
+    if len(sections) != len(stops):
+        raise FormatError('Выпускная работа должна содержать пять этапов')
+    links = []
+    for i, ((sid, label), result) in enumerate(zip(sections, stops), 1):
+        if not label.startswith(f'Этап {i}'):
+            raise FormatError('Проверьте порядок этапов выпускной работы')
+        links.append(f'<li><a href="#{sid}">{html.escape(label)}</a> <span data-stage-mark="stage-{i}"></span></li>')
+        checkpoint = (f'<section class="report-review" aria-label="Результат этапа {i}">'
+                      f'<label><input type="checkbox" data-project-check="stage-{i}"> {result}</label>'
+                      '<a class="small" href="#project-review">К пяти этапам и отметкам</a></section>')
+        marker = FB.format(sid=sid)
+        theory = theory.replace(marker, checkpoint + marker, 1)
+    summary = project_review([
+        ('prepared', 'Подготовил блокнот с выводами, модель с паспортом, контрольные прогнозы, скрипт, списки и README.'),
+    ],
+        'Отмечайте результат в конце каждого этапа. Отметки сохраняются в учебном профиле. '
+        'Файлы проекта сохраняйте у себя.',
+        navigation='<ul>' + ''.join(links) + '</ul><p>'
+                   '<a href="../notebooks/ch15-project-template.ipynb" download>Скачать шаблон выпускной работы</a></p>',
+        colleague='Коллега воспроизвёл выдачу на другой базе и сверил адресатов и суммы.',
+        practice=True, preparation_status='files', heading='Пять этапов выпускной работы', graduation=True)
+    return theory.replace('</h2>', '</h2>' + summary, 1)
 
 
 def autumn_project_review() -> str:
@@ -1296,6 +1329,20 @@ def write_lesson(course, ch, ls, L, avail, index_data):
                        'ch12/05-project': staffing_project_review,
                        'ch13/05-project': feedback_project_review,
                        'ch14/05-project': showcase_project_review}.get(specialization_project, transfer_review)
+    if specialization_project == 'ch15/06-final-project':
+        theory_html = graduation_stages(theory_html, toc)
+        transfer_id = 'перенос-на-выездной-сервис'
+        theory_html, heading, transfer = theory_html.partition(f'<h2 id="{transfer_id}">')
+        after_practice_html = heading + transfer
+        practice_position = next(i for i, (sid, _) in enumerate(toc) if sid == transfer_id)
+    if specialization_project == 'ch15/05-project':
+        theory_html += project_review([
+            ('prepared', 'Сохранил вывод по журналу ноября с примерами запросов.'),
+            ('run', 'Отдельно проверил декабрьский эксперимент и повторил расчёты.'),
+            ('advice', 'Указал, что изменить, как проверить результат и при каких условиях откатить версию.'),
+        ], '<a href="../notebooks/ch15-service-project-template.ipynb" download>Шаблон разбора инцидента</a>',
+        'Коллега воспроизвёл причины и проверил рекомендацию на другом запросе.',
+        practice=True, preparation_status='files', heading='Готовность разбора инцидента')
     if transfer_review or business_project:
         theory_html, heading, transfer = theory_html.partition(f'<h2 id="{transfer_id}">')
         theory_html += (business_project_review(ls['id']) if business_project else transfer_review()) + '\n'
@@ -1346,6 +1393,7 @@ def write_lesson(course, ch, ls, L, avail, index_data):
             transfer_task = 'fp-honest'
     if after_practice_html:
         transfer_task, optional_step = {
+            'ch15/06-final-project': ('profit', ' Карточка package по желанию. Комплект проекта нужен на обоих путях.'),
             'ch09/05-project': ('tree-hidden', ' Карточку о составе комплекта можно выполнить по желанию.'),
             'ch10/05-project': ('compare', ' Карточку об августовском выпуске можно выполнить по желанию.'),
             'ch14/05-project': ('alerts', ' Сценарии допекания можно разобрать по желанию.'),
@@ -1674,8 +1722,30 @@ def stage_three(index_data: list) -> str:
   </section>'''
 
 
+def stage_four(index_data: list) -> str:
+    chapter = next(ch for ch in index_data if ch['id'] == 'ch15')
+    minutes = sum(ls['minutes'] for ls in chapter['lessons'] if ls['core'])
+    minutes += sum(ex['minutes'] for ex in chapter.get('exams', []))
+    return f'''<section class="stage-card" id="stage-iv">
+    <h2>Этап IV. Выпускная работа</h2>
+    <p class="muted small">Глава 15 · ≈ {fmt_minutes(minutes)} на основном пути, без итогового теста.</p>
+    <p>После главы 8 <a href="ch15/01-artifact.html">подготовьте модель к передаче</a>.
+      Затем за пять занятий соберите список звонков по данным CRM и проверьте, как он меняется при другом лимите.</p>
+    <ul class="stage-status">
+      <li data-stage-project="ch15/06-final-project">
+        <a href="ch15/06-final-project.html#project-review">Пять этапов работы и комплект для передачи</a>
+        <div data-project-status="practice"></div>
+        <p><span data-project-status="files"></span> <span data-project-status="selfcheck"></span> <span data-project-status="review"></span></p>
+      </li>
+    </ul>
+    <p>Для завершения отметьте готовность файлов и самопроверку всех пяти этапов. Отзыв коллеги по желанию.</p>
+    <p data-stage-iv-status aria-live="polite"></p>
+  </section>'''
+
+
 def project_forecasts() -> str:
     projects = [(f'ch08/{lesson}', project) for lesson, project in CH08_PROJECTS.items()]
+    projects.append(('ch15/06-final-project', ('Выпускная работа', None, 'подготовка комплекта для передачи')))
     projects.extend(SPECIALIZATION_PROJECTS.items())
     return '\n'.join(
         f'<p hidden data-project-forecast="{lesson}" data-title="{html.escape(title)}" '
@@ -1739,6 +1809,7 @@ def write_index(course, index_data):
   {stage_one(index_data)}
   {stage_two(index_data)}
   {stage_three(index_data)}
+  {stage_four(index_data)}
   {specializations(root, index_data)}
   <div id="review"></div>
   <section class="howto">
