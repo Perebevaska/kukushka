@@ -84,6 +84,9 @@ server.listen(0,'127.0.0.1',async () => {
       fs.writeFileSync(process.env.SAVE_PROFILE,JSON.stringify(restored));
       return;
     }
+    if(chapter==='ch05'){
+      await require('./ch05/routes.cjs')({page,rows,open,go,profile,toggle,shot});
+    }
     if(chapter==='ch04'){
       await require('./ch04/routes.cjs')({page,rows,open,go,profile,toggle,shot});
     }

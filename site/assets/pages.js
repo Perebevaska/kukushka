@@ -5,6 +5,7 @@
   var D = window.DSC, u = D.u, P = D.Progress;
   var $ = u.$, $$ = u.$$, el = u.el, esc = u.esc, ROOT = D.ROOT;
   var page = document.body.dataset.page;
+  var productProjectChecks = ['run', 'conclusions'];
 
   function fmtDate(s) { return new Date(s.length === 10 ? s + 'T00:00' : s).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' }); }
 
@@ -97,6 +98,15 @@
       }
       D.markDots(document);
       D.markAutumnProject(document);
+      var stage = $('#stage-ii');
+      var complete = $$('[data-stage-project]', stage).map(function (project) {
+        var progress = D.projectProgress(project.dataset.stageProject, productProjectChecks);
+        $$('[data-project-status]', project).forEach(function (status) {
+          status.textContent = progress[status.dataset.projectStatus];
+        });
+        return progress.complete;
+      }).every(Boolean);
+      $('[data-stage-ii-status]', stage).textContent = complete ? 'Этап завершён.' : 'Этап ещё в работе.';
       if (D.treeFocus && last && last.lesson) D.treeFocus(last.lesson.split('/')[0]);
       $('#storage-note').textContent = P.mode === 'file'
         ? 'Прогресс и заметки сохраняются в файл progress/progress.json в папке курса.'
@@ -140,7 +150,7 @@
   // ---------- статистика ----------
   function projectForecast(host, lesson, title, preparation, checks) {
     var status = D.projectProgress(lesson, checks);
-    host.hidden = status.prepared && status.remaining === 0;
+    host.hidden = status.complete;
     if (host.hidden) return;
     var link = el('a', '', title);
     link.href = lesson + '.html#project-review';
@@ -207,7 +217,8 @@
           '</b>, до ' + end.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' }) + '.';
       }
       projectForecast($('#project-forecast'), 'ch02/09-project', 'Отчёт по продажам', 'подготовка блокнота и README', D.autumnChecks);
-      projectForecast($('#delivery-project-forecast'), 'ch04/09-project', 'Отчёт по доставкам', 'подготовка блокнота по шагам 1–8', ['run', 'conclusions']);
+      projectForecast($('#delivery-project-forecast'), 'ch04/09-project', 'Отчёт по доставкам', 'подготовка блокнота по шагам 1–8', productProjectChecks);
+      projectForecast($('#experiment-project-forecast'), 'ch05/09-project', 'Решение по эксперименту', 'подготовка блокнота и трёх предложений руководителю', productProjectChecks);
 
       // главы
       var chHost = $('#chapters'); chHost.innerHTML = '';

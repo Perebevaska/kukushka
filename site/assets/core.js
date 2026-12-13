@@ -384,10 +384,13 @@
   };
   D.projectProgress = function (lesson, checks) {
     var practice = D.lessonProgress(lesson, D.lessonEntry(lesson).ls.tasks);
+    var prepared = D.projectChecked(lesson, 'prepared');
     var checked = checks.filter(function (id) { return D.projectChecked(lesson, id); }).length;
     return {
-      prepared: D.projectChecked(lesson, 'prepared'),
+      prepared: prepared,
+      preparedText: prepared ? 'Отчёт подготовлен.' : 'Готовность отчёта ещё не отмечена.',
       remaining: checks.length - checked,
+      complete: prepared && checked === checks.length,
       practice: 'Практика проекта · ' + practice.done + ' из ' + practice.total + ' обязательных карточек',
       selfcheck: checked === checks.length ? 'Самопроверка выполнена.' : 'Самопроверка · ' + checked + ' из ' + checks.length + '.',
       review: D.projectChecked(lesson, 'review') ? 'Отмечено подтверждение коллеги.' : 'Нет данных о ревью.'

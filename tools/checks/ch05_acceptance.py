@@ -102,3 +102,77 @@ p_perm=hypergeom.pmf(counts,len(late),total,n_b)[np.abs(permuted)>=abs(obs)-1e-1
     c.probe('07-ab','ztest',code=source,expected=True)
     c.probe('07-ab','ztest',code=source.replace('p_value = round(p, 4)', 'p_value = p'),expected=True)
     c.probe('07-ab','ztest',code=source+'\np_value=0.07')
+
+    def deliveries(n, first_late, second_late):
+        pd.DataFrame([
+            {
+                'created': f'2026-09-01 {hour}:15',
+                'weather': weather,
+                'shop_id': 'KZN-2',
+                'actual_min': 30 + int(i < late),
+                'promised_min': 30,
+            }
+            for hour, weather, late in [('12', 'дождь', first_late), ('14', 'ясно', second_late)]
+            for i in range(n)
+        ]).to_csv('deliveries.csv', index=False)
+
+    source = c.tasks['04-confidence', 'diff-ci']['solution']
+    # The lower endpoint rounds to 0.0 pp on both sides of zero.
+    c.probe('04-confidence', 'diff-ci', prepare=lambda: deliveries(25, 10, 4), expected=True)
+    c.probe('04-confidence', 'diff-ci', prepare=lambda: deliveries(33, 13, 6), expected=True)
+    c.probe('04-confidence', 'diff-ci', 'zero_inside = lo <= 0 <= hi',
+            prepare=lambda: deliveries(25, 10, 4))
+    c.probe('04-confidence', 'diff-ci',
+            code=source.replace('p1 - p2', 'p2 - p1'), prepare=lambda: deliveries(33, 13, 6))
+
+    source = c.tasks['05-hypotheses', 'many']['solution']
+    c.probe('05-hypotheses', 'many', 'p_any = sum(min(row) < 0.05 for row in p) / 2000',
+            expected=True)
+    c.probe('05-hypotheses', 'many', 'p_any = p_formula')
+    c.probe('05-hypotheses', 'many', 'p_any = (p < 0.05).mean()')
+
+    # The two one-sided p-values round to 0.0500, but only one passes the threshold.
+    c.probe('06-tests', 'alt-rain', prepare=lambda: deliveries(66, 27, 18), expected=True)
+    c.probe('06-tests', 'alt-rain', prepare=lambda: deliveries(75, 37, 27), expected=True)
+    c.probe('06-tests', 'alt-rain', 'add_5min = p_greater < 0.05',
+            prepare=lambda: deliveries(66, 27, 18))
+
+    def add_guest():
+        guests = pd.read_csv('ab_push.csv')
+        guests.loc[len(guests)] = ['U06001', 'B', 'Казань', 0, 0, 0]
+        guests.to_csv('ab_push.csv', index=False)
+
+    source = c.tasks['07-ab', 'boot-arpu']['solution']
+    c.probe('07-ab', 'boot-arpu', prepare=add_guest, expected=True)
+    c.probe('07-ab', 'boot-arpu', code=source.replace(
+        'rng.choice(b, len(b), replace=True).mean() - rng.choice(a, len(a), replace=True).mean()',
+        'b[rng.integers(len(b), size=len(b))].mean() - a[rng.integers(len(a), size=len(a))].mean()',
+    ), prepare=add_guest, expected=True)
+    for group in ('a', 'b'):
+        one_group = source.replace(f'rng.choice({group}, len({group}), replace=True).mean()',
+                                   f'{group}.mean()')
+        c.probe('07-ab', 'boot-arpu', code=one_group, prepare=add_guest)
+
+    def cities(n, first_a, first_b):
+        pd.DataFrame([
+            {'city': city, 'group': group, 'ordered': int(i < ordered)}
+            for city, city_b in [('Казань', first_b), ('Пермь', first_a)]
+            for group, ordered in [('A', first_a), ('B', city_b)]
+            for i in range(n)
+        ]).to_csv('ab_push.csv', index=False)
+
+    c.probe('08-pitfalls', 'segments', prepare=lambda: cities(43, 23, 14), expected=True)
+    c.probe('08-pitfalls', 'segments', prepare=lambda: cities(50, 6, 1), expected=True)
+    c.probe('08-pitfalls', 'segments', 'raw_sig = sorted(c for c, p in p_city.items() if p < .05)',
+            prepare=lambda: cities(43, 23, 14))
+    # The smallest p in this two-city family can round to 0.0250 from either side.
+    c.probe('08-pitfalls', 'segments', prepare=lambda: cities(26, 10, 3), expected=True)
+    c.probe('08-pitfalls', 'segments', prepare=lambda: cities(51, 25, 14), expected=True)
+    c.probe('08-pitfalls', 'segments', '''
+reject = multipletests(list(p_city.values()), method="holm")[0]
+holm_sig = sorted(city for city, flag in zip(p_city, reject) if flag)
+''', prepare=lambda: cities(51, 25, 14))
+
+    c.probe('08-pitfalls', 'holm-rescue', 'p_any_holm = (p <= .05 / 20).any(axis=1).mean()',
+            expected=True)
+    c.probe('08-pitfalls', 'holm-rescue', 'p_any_holm = 1 - (1 - .05 / 20)**20')

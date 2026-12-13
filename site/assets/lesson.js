@@ -792,8 +792,12 @@
             verdict.appendChild(download);
           }
           if (t.explain && !$('.x-explain', extras)) addExtra('Разбор', t.explain, 'x-explain');
-          var next = tasks[idx + 1];
-          if (next) {
+          var next = tasks[idx + 1], nextSection = card.dataset.nextSection;
+          if (nextSection) {
+            var transfer = el('a', 'btn primary', 'К пробе после проекта →');
+            transfer.href = '#' + nextSection;
+            verdict.appendChild(transfer);
+          } else if (next) {
             // ссылка, а не кнопка: общий обработчик якорей переключает «страницу» задачи
             // в режиме «по разделам» и прокручивает к ней в режиме «весь урок»
             var go = el('a', 'btn primary', 'Следующая задача →'); go.href = '#task-' + next.id;
@@ -1119,7 +1123,9 @@
         practice.dataset.pg = '@practice';
         $$('.task', practice).forEach(function (t, i) {
           var title = $('.task-title', t), lvl = t.dataset.level;
-          var p = add(t.id, clean(title ? title.textContent : 'Задача ' + (i + 1)), 'task', { task: t.dataset.task, level: lvl, n: i + 1 });
+          var p = add(t.id, clean(title ? title.textContent : 'Задача ' + (i + 1)), 'task', {
+            task: t.dataset.task, level: lvl, n: i + 1, nextSection: t.dataset.nextSection
+          });
           t.dataset.pg = p.id; if (!firstTask) firstTask = p.id;
         });
       }
@@ -1193,7 +1199,7 @@
       }
       main.classList.toggle('pg-rest', !onePage && p !== pages[0]);
       Object.keys(links).forEach(function (k) { if (k === p.id) links[k].setAttribute('aria-current', 'step'); else links[k].removeAttribute('aria-current'); });
-      var i = pages.indexOf(p), prev = pages[i - 1], next = pages[i + 1];
+      var i = pages.indexOf(p), prev = pages[i - 1], next = byId[p.extra.nextSection] || pages[i + 1];
       secPager.textContent = ''; secPager.hidden = onePage;
       if (prev) { var a = el('a', 'prev'); a.href = '#' + prev.id; a.appendChild(el('span', 'pl', '← Назад')); a.appendChild(el('span', 'pt', prev.title)); secPager.appendChild(a); }
       else secPager.appendChild(el('span'));
