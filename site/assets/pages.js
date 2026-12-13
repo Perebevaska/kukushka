@@ -5,7 +5,7 @@
   var D = window.DSC, u = D.u, P = D.Progress;
   var $ = u.$, $$ = u.$$, el = u.el, esc = u.esc, ROOT = D.ROOT;
   var page = document.body.dataset.page;
-  var productProjectChecks = ['run', 'conclusions'];
+  var reportChecks = ['run', 'conclusions'];
 
   function fmtDate(s) { return new Date(s.length === 10 ? s + 'T00:00' : s).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' }); }
 
@@ -100,7 +100,7 @@
       D.markAutumnProject(document);
       var stage = $('#stage-ii');
       var complete = $$('[data-stage-project]', stage).map(function (project) {
-        var progress = D.projectProgress(project.dataset.stageProject, productProjectChecks);
+        var progress = D.projectProgress(project.dataset.stageProject, reportChecks);
         $$('[data-project-status]', project).forEach(function (status) {
           status.textContent = progress[status.dataset.projectStatus];
         });
@@ -217,8 +217,9 @@
           '</b>, до ' + end.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' }) + '.';
       }
       projectForecast($('#project-forecast'), 'ch02/09-project', 'Отчёт по продажам', 'подготовка блокнота и README', D.autumnChecks);
-      projectForecast($('#delivery-project-forecast'), 'ch04/09-project', 'Отчёт по доставкам', 'подготовка блокнота по шагам 1–8', productProjectChecks);
-      projectForecast($('#experiment-project-forecast'), 'ch05/09-project', 'Решение по эксперименту', 'подготовка блокнота и трёх предложений руководителю', productProjectChecks);
+      projectForecast($('#delivery-project-forecast'), 'ch04/09-project', 'Отчёт по доставкам', 'подготовка блокнота по шагам 1–8', reportChecks);
+      projectForecast($('#experiment-project-forecast'), 'ch05/09-project', 'Решение по эксперименту', 'подготовка блокнота и трёх предложений руководителю', reportChecks);
+      projectForecast($('#churn-project-forecast'), 'ch06/09-project', 'Отчёт по оттоку гостей', 'подготовка блокнота со сравнением очередей и декабрьской выдачей', reportChecks);
 
       // главы
       var chHost = $('#chapters'); chHost.innerHTML = '';

@@ -4,7 +4,7 @@ lead: "Одно глубокое дерево запоминает обучаю�
 files: [deliveries.csv]
 recap:
   - "Бутстрэп-выборка — случайный выбор строк с возвращением того же размера: `df.sample(frac=1, replace=True)`. В неё попадает около 63 % разных строк."
-  - "Случайный лес = много деревьев, каждое на своей бутстрэп-выборке и со случайным набором признаков на каждом разбиении. Ответ — усреднение (голосование) деревьев."
+  - "Ручной ансамбль считает голоса деревьев за каждый класс. Случайный лес строит свои деревья на бутстрэп-выборках, выбирает случайный набор признаков на каждом разбиении и усредняет вероятности деревьев."
   - "`RandomForestClassifier(n_estimators=..., max_depth=..., min_samples_leaf=..., random_state=0)`: `n_estimators` — число деревьев, остальное — как у дерева."
   - "Лес переобучается намного меньше одного глубокого дерева: на обучении почти 100 %, но и на тесте заметно выше дерева."
   - "`feature_importances_` у леса — средняя важность по всем деревьям, устойчивее, чем у одного дерева."
@@ -104,14 +104,14 @@ print(f"голосование: {(majority == y_test).mean():.3f}")
 ::: quiz
 Почему лес из 100 деревьев обычно точнее на тесте, чем одно глубокое дерево?
 
-- [x] Деревья учатся на разных бутстрэп-выборках и ошибаются по-разному, а голосование гасит случайные ошибки
+- [x] Усреднение сглаживает разные ошибки деревьев
   > Одно глубокое дерево запоминает шум своей выборки. У сотни деревьев шум разный, а общая закономерность одна.
-- [ ] Каждое дерево в лесу точнее одного глубокого
+- [ ] Каждое дерево леса точнее одиночного дерева на тесте
   > Наоборот: отдельные деревья леса часто хуже. Выигрыш — от усреднения.
-- [ ] Лес видит больше данных
+- [ ] Лес обучается на большем числе исходных строк
   > Данные те же. Бутстрэп лишь по-разному выбирает из них строки — с повторами.
-- [ ] Лес не может переобучиться
-  > Может, но голосование заметно снижает разрыв между обучением и тестом.
+- [ ] Ансамбль защищён от переобучения при любой глубине
+  > Лес тоже может переобучиться. Усреднение обычно сокращает разрыв между обучением и тестом.
 :::
 
 {{practice: vote}}
@@ -173,6 +173,8 @@ print(sum(x > 0.5 for x in p), round(sum(p) / len(p), 2))
 Тот же пример схемой: по голосам большинство за «вовремя», а лес sklearn усредняет вероятности — и 0.57 даёт ответ «опоздает».
 :::
 
+Теперь возьмём вероятности опоздания 0,51, 0,52 и 0,02. Два дерева из трёх голосуют за «опоздает», поэтому ручной ансамбль выберет этот класс. Среднее вероятностей `(0.51 + 0.52 + 0.02) / 3` равно 0,35, поэтому лес выберет «вовремя».
+
 {{practice: p-forest, first-forest, gap, avg-proba}}
 
 ## Сколько деревьев и какой глубины
@@ -230,13 +232,13 @@ for leaf in [1, 5, 20]:
 ::: quiz
 Что обычно происходит, если увеличить число деревьев в лесу с 50 до 500?
 
-- [x] Качество на тесте почти не меняется, а обучение идёт заметно дольше: кривая уже вышла на плато
-  > Основной прирост дают первые десятки деревьев. Дальше голосование почти не меняется — добавляются лишь вычисления.
-- [ ] Лес сильно переобучится: больше деревьев — сложнее модель
+- [x] Тестовая точность почти та же, обучение дольше
+  > Основной прирост дают первые десятки деревьев. На плато новые деревья увеличивают время расчёта при близком качестве.
+- [ ] Тестовая точность падает из-за переобучения, обучение дольше
   > Новые деревья усредняются с остальными, а не углубляют модель. Лишние деревья почти никогда не вредят качеству.
-- [ ] Качество заметно вырастет: каждое новое дерево исправляет ошибки предыдущих
+- [ ] Точность растёт, потому что деревья исправляют друг друга
   > Деревья леса строятся независимо и друг друга не исправляют. После плато новые деревья лишь повторяют голоса уже имеющихся.
-- [ ] Каждое дерево станет глубже и точнее
+- [ ] Точность растёт, потому что деревья становятся глубже
   > Глубину задают `max_depth` и `min_samples_leaf`. Число деревьев на устройство отдельного дерева не влияет.
 :::
 
@@ -299,10 +301,10 @@ print(cmp.round(3))
 print(f"в среднем лес лучше на {cmp['разница, п.п.'].mean():.1f} п.п.")
 ```
 
-Лес выигрывает на каждом разбиении, но немного — в среднем около 1.5 п.п. Почему так мало? В этих данных одна причина опозданий (пеший курьер) объясняет почти всё. Правило аналитика её уже нашло, а остальные признаки — погода, час, число позиций — добавляют лишь немного. Модели некуда расти.
+Лес выигрывает на каждом разбиении в среднем примерно на 1,5 п.п. Правило использует сильный предиктор, доступный при отправке заказа, — тип курьера. Погода, час и число позиций дают лесу возможность немного уточнить прогноз.
 
 ::: note Когда лес действительно нужен
-Машинное обучение сильно выигрывает у ручных правил там, где причин много и они переплетаются: «пеший + снег + час пик + большой заказ». Такие задачи будут дальше: предсказание минут доставки (урок «Регрессия: сколько минут») и проект с оттоком гостей (урок «Проект: кто из гостей уйдёт»). А в задачах вроде нашей честный вывод для бизнеса звучит так: «главный фактор — пеший курьер; модель подтверждает правило и уточняет его на несколько процентов».
+Модель может точнее предсказывать результат, когда важны сочетания признаков, например тип курьера, снег, час пик и размер заказа. Дальше проверим это в прогнозе времени доставки и проекте с оттоком гостей. Здесь вывод для бизнеса такой. Правило по типу курьера уже хорошо предсказывает опоздания, а лес добавляет около 1,5 п.п. точности. Эффект смены курьера можно оценить отдельным экспериментом.
 :::
 
 ::: warn Типичные ошибки
@@ -697,7 +699,7 @@ courier_share = round(imp[["courier_авто", "courier_вело", "courier_пе
 ```
 
 ### explain
-Вместе флаги курьера дают около половины всей важности: тип курьера — главный фактор, просто лес «раздал» его по трём столбцам.
+Вместе флаги курьера дают около половины всей важности. На эти три столбца приходится наибольшая доля важности признаков в прогнозе леса.
 
 ## task: vote | Ансамбль своими руками | base
 
@@ -751,7 +753,7 @@ for i in range(7):
     votes.append(t.predict(b)); accs.append(t.score(b, yb))
 got = list(need('tree_accs'))
 assert len(got) == 7, f'В tree_accs {len(got)} значений, а деревьев семь.'
-assert all(close(g, v, 1e-6) for g, v in zip(got, accs)), f'tree_accs = {[round(float(g), 3) for g in got]}. Дерево i — на выборке с random_state=i, ответы — y_train.loc[индекс выборки].'
+assert all(close(g, v, 1e-6) for g, v in zip(got, accs)), f'tree_accs = {[round(float(g), 3) for g in got]}. Оставьте полную точность каждой доли. Для дерева i возьмите random_state=i и ответы y_train.loc[индекс выборки].'
 w = round(((_np.mean(votes, axis=0) > 0.5) == yb).mean(), 3)
 assert close(need('acc_vote'), w), f'acc_vote = {need("acc_vote")}, а ожидалось {w}. Голос большинства: доля «опоздает» среди деревьев > 0.5.'
 from sklearn.ensemble import RandomForestClassifier as _RF
@@ -791,7 +793,7 @@ acc_forest7 = round(RandomForestClassifier(n_estimators=7, random_state=0).fit(X
 ```
 
 ### explain
-Деревья по отдельности дают 0.81–0.85, голосование — 0.870: лучше любого из них. Настоящий лес из тех же семи деревьев — 0.874: чуть лучше, хотя деревьев столько же. Разница в двух вещах: лес на каждом вопросе выбирает из случайных признаков (деревья разнообразнее) и усредняет вероятности, а не голоса. Лес — это не просто голосование, а голосование разных и уверенных по-разному экспертов.
+Деревья по отдельности дают 0,81–0,85, а их голосование — 0,870. Лес строит свои семь деревьев, на каждом разбиении перебирает случайный набор признаков и усредняет вероятности. Его точность на том же тесте — 0,874.
 
 ## task: vs-rule | Кто выигрывает стабильно | plus
 
@@ -998,23 +1000,67 @@ from sklearn.model_selection import train_test_split
 
 ### check
 ```python
+# include-check: ch02_csv_replay.py
 import numpy as _np
 import pandas as _pd
 from sklearn.ensemble import RandomForestClassifier as _RF
 from sklearn.model_selection import train_test_split as _tts
-d = _pd.read_csv('deliveries.csv', parse_dates=['created'])
-ok = d[d['actual_min'].between(1, 299)].copy()
-ok['hour'] = ok['created'].dt.hour
-y = ok['actual_min'] > ok['promised_min']
-X = _pd.get_dummies(ok[['distance_km', 'items', 'promised_min', 'hour', 'courier', 'weather', 'shop_id']], dtype=int)
-a, b, ya, yb = _tts(X, y, test_size=0.25, random_state=42)
-f = _RF(n_estimators=30, random_state=0).fit(a, ya)
-w = _np.mean([t.predict_proba(b.to_numpy())[:, 1] for t in f.estimators_], axis=0)
+from unittest.mock import patch as _patch
+
+def _forest_inputs(data):
+    ok = data[data['actual_min'].between(1, 299)].copy()
+    ok['hour'] = ok['created'].dt.hour
+    y = ok['actual_min'] > ok['promised_min']
+    X = _pd.get_dummies(ok[['distance_km', 'items', 'promised_min', 'hour', 'courier', 'weather', 'shop_id']], dtype=int)
+    a, b, ya, yb = _tts(X, y, test_size=0.25, random_state=42)
+    f = _RF(n_estimators=30, random_state=0).fit(a, ya)
+    return dict(d=data, ok=ok, y=y, X=X, X_train=a, X_test=b, y_train=ya, y_test=yb, forest=f)
+
+def _mean_tree_probs(forest, X_test):
+    features = X_test.to_numpy()
+    return _np.mean([tree.predict_proba(features)[:, 1] for tree in forest.estimators_], axis=0)
+
+_data = _pd.read_csv('deliveries.csv', parse_dates=['created'])
+_inputs = _forest_inputs(_data)
+_test = _inputs['X_test']
+_forest = _inputs['forest']
+_mean = _mean_tree_probs(_forest, _test)
 man = _np.asarray(need('manual'), dtype=float)
-assert man.shape == (len(b),), f'manual должен быть одномерным массивом длины {len(b)} (по доставке теста), а сейчас форма {man.shape}.'
-assert _np.allclose(man, w), 'manual не совпал со средним вероятностей деревьев. Нужен столбец 1 predict_proba каждого дерева и среднее по деревьям (axis=0).'
-md = float(_np.abs(w - f.predict_proba(b)[:, 1]).max())
+assert man.shape == _mean.shape, f'manual должен быть одномерным массивом длины {len(_test)} (по доставке теста), а сейчас форма {man.shape}.'
+assert _np.allclose(man, _mean), 'manual не совпал со средним вероятностей деревьев. Возьмите столбец 1 из predict_proba каждого дерева и усредните по деревьям для каждой доставки.'
+md = float(_np.abs(man - _forest.predict_proba(_test)[:, 1]).max())
 assert close(need('max_diff'), md, 1e-9), f'max_diff = {need("max_diff")}. Сравните manual с forest.predict_proba(X_test)[:, 1].'
+
+# Повтор на меньшем файле. Возвращаем другие вероятности на уровне леса,
+# оставляя predict_proba каждого дерева без изменений.
+_sample = _data.head(240).copy()
+_sample_inputs = _forest_inputs(_sample)
+_sample_test = _sample_inputs['X_test']
+_sample_mean = _mean_tree_probs(_sample_inputs['forest'], _sample_test)
+_forest_proba = _RF.predict_proba
+
+def _shifted_proba(self, *args, **kwargs):
+    positive = _offset + 0.8 * _forest_proba(self, *args, **kwargs)[:, 1]
+    return _np.column_stack((1 - positive, positive))
+
+_replay = '''
+try:
+    exec(_student_code)
+except AssertionError:
+    # Допускаем проверку равенства двух методов в коде ученика.
+    _student_asserted = True
+'''
+# Максимум разности без модуля зависит от порядка вычитания.
+for _offset in (0.0, 0.2):
+    _shifted = _shifted_proba(_sample_inputs['forest'], _sample_test)[:, 1]
+    with _patch.object(_RF, 'predict_proba', _shifted_proba):
+        _again = _replay_csv(_replay, {'deliveries.csv': _sample}, **_sample_inputs,
+                             _student_code=compile(_code, '<ваш код>', 'exec', optimize=1))
+    _again_manual = _np.asarray(_again.get('manual'), dtype=float)
+    assert _again_manual.shape == _sample_mean.shape and _np.allclose(_again_manual, _sample_mean), 'Получите manual усреднением вероятностей из forest.estimators_. Вызов forest.predict_proba оставьте для расчёта max_diff.'
+    if 'max_diff' in _again or not _again.get('_student_asserted'):
+        _again_diff = float(_np.abs(_again_manual - _shifted).max())
+        assert close(_again.get('max_diff'), _again_diff, 1e-9), 'Вычислите max_diff из двух массивов вероятностей. Возьмите модуль разности для каждой доставки, затем максимум.'
 ```
 
 ### hint

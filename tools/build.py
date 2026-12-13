@@ -495,6 +495,7 @@ def _nb_tools(root: str, cid: str = '') -> str:
                 'ch03': 'цель → данные → журнал очистки → качество данных → портрет гостей',
                 'ch04': 'главный вывод → журнал очистки → графики → проверка рекомендаций',
                 'ch05': 'план до анализа → дизайн → метрики с интервалами → решение',
+                'ch06': 'план до обучения → выбор на CV → оценка на тесте → декабрьская выдача',
                 'ch10': 'апрельский выбор → июльский выпуск → письмо и передача',
                 'ch11': 'изображения → сравнение моделей → очередь оператора → передача',
                 'ch12': 'время выпуска → прогноз по часам → потребность в людях и стоимость',
@@ -652,6 +653,16 @@ def experiment_project_review() -> str:
         ('conclusions', 'Сверил вывод с проверкой дизайна, изменением доли опозданий, денежным интервалом и допустимой потерей.'),
     ], 'Отметьте готовность блокнота и выполненные проверки. Функция promise_report — по желанию.',
         'Получил подтверждение коллеги, что он независимо запустил блокнот и сверил обоснование решения.',
+        review_status='Нет данных о ревью.', practice=True, preparation_status=True)
+
+
+def churn_project_review() -> str:
+    return project_review([
+        ('prepared', 'Подготовил отчёт о выборе модели, сравнении очередей при равном бюджете и декабрьской выдаче.'),
+        ('run', 'Перезапустил ядро, выполнил блокнот целиком из чистой папки и сохранил результат.'),
+        ('conclusions', 'Сверил состав обоих списков на истории и декабрьскую выдачу. Проверил, что вывод о риске соответствует полученным метрикам.'),
+    ], 'Заполните <a href="../notebooks/ch06-project-template.ipynb" download>шаблон проекта</a> и отметьте выполненные проверки.',
+        'Получил подтверждение коллеги, что он независимо запустил блокнот и сверил списки и выводы.',
         review_status='Нет данных о ревью.', practice=True, preparation_status=True)
 
 
@@ -1065,8 +1076,7 @@ EXAM_INTRO = ('<h2>Задачи</h2>\n      <p class="legend">Решайте в 
 def write_lesson(course, ch, ls, L, avail, index_data):
     root = '../'
     is_exam = bool(ls.get('exam'))
-    is_crm_project = ch['id'] == 'ch03' and ls['id'] == '09-project'
-    is_experiment_project = ch['id'] == 'ch05' and ls['id'] == '09-project'
+    project_chapter = ch['id'] if ls['id'] == '09-project' else None
     route_aware = ch['id'] in ROUTE_CHAPTERS
     theory_html, toc = with_toc(L['theory'])
     n_sections = len(toc)
@@ -1088,14 +1098,16 @@ def write_lesson(course, ch, ls, L, avail, index_data):
     theory_html = ''.join(sec_parts)
     after_practice_html = ''
     practice_position = len(toc)
-    if ch['id'] == 'ch02' and ls['id'] == '09-project':
+    if project_chapter == 'ch02':
         theory_html += autumn_project_review()
-    if ch['id'] == 'ch04' and ls['id'] == '09-project':
+    if project_chapter == 'ch04':
         theory_html += delivery_project_review()
-    if is_crm_project or is_experiment_project:
-        transfer_id = 'после-проекта'
+    transfer_id = 'после-проекта'
+    transfer_review = {'ch03': crm_project_review, 'ch05': experiment_project_review,
+                       'ch06': churn_project_review}.get(project_chapter)
+    if transfer_review:
         theory_html, heading, transfer = theory_html.partition(f'<h2 id="{transfer_id}">')
-        theory_html += (crm_project_review() if is_crm_project else experiment_project_review()) + '\n'
+        theory_html += transfer_review() + '\n'
         after_practice_html = heading + transfer
         practice_position = next(i for i, (sid, _) in enumerate(toc) if sid == transfer_id)
     toc.insert(practice_position, ('practice', 'Задачи' if is_exam else 'Практика'))
@@ -1128,17 +1140,21 @@ def write_lesson(course, ch, ls, L, avail, index_data):
             course_tree(root, index_data, ch['id'], ls['id'])]
 
     tasks_html = []
+    transfer_task, optional_step = {
+        'ch05': ('chart', 'Шаг 8 с функцией'),
+        'ch06': ('top', 'Шаг 10 «Тихий риск»'),
+    }.get(project_chapter, (None, ''))
     for i, t in enumerate(L['tasks'], 1):
         after_task = ''
         next_section = ''
-        if is_crm_project and t['id'] == 'home':
+        if project_chapter == 'ch03' and t['id'] == 'home':
             after_task = ('\n  <p class="task-text">После самопроверки блокнота можно '
                           '<a href="#после-проекта">перейти к пробе</a>, пропустив дополнительный шаг 8.</p>')
-        if is_experiment_project and t['id'] == 'chart':
+        if t['id'] == transfer_task:
             next_section = f' data-next-section="{transfer_id}"'
             after_task = (f'\n  <p class="task-text">После <a href="#project-review">самопроверки блокнота</a> '
                           f'<a href="#{transfer_id}">перейдите к пробе на новом примере</a>. '
-                          'Шаг 8 с функцией можно выполнить по желанию.</p>')
+                          f'{optional_step} можно выполнить по желанию.</p>')
         tasks_html.append(f'''<section class="task" id="task-{t["id"]}" data-task="{t["id"]}" data-level="{t["level"]}" data-kind="{'parsons' if t['parsons'] else 'code'}"{next_section}>
   <header class="task-head">
     <span class="task-num">{i}</span>
@@ -1309,7 +1325,7 @@ STATS_INNER = '''<div class="tiles" id="tiles"></div>
   <section class="panel"><h2>Темп</h2>
     <label class="core-only-toggle"><input type="checkbox" data-core-only> Только основной путь</label>
     <p id="forecast"></p><p id="project-forecast" hidden></p><p id="delivery-project-forecast" hidden></p>
-    <p id="experiment-project-forecast" hidden></p>
+    <p id="experiment-project-forecast" hidden></p><p id="churn-project-forecast" hidden></p>
   </section>
   <section class="panel"><h2>По главам</h2><div id="chapters"></div></section>
   <section class="panel"><div id="hard"></div></section>

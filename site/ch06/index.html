@@ -4,11 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Глава 6. Первые модели машинного обучения — DS для аналитиков</title>
-<link rel="icon" href="../assets/favicon.svg?v=bcc0515edc">
-<link rel="stylesheet" href="../assets/app.css?v=bcc0515edc">
+<link rel="icon" href="../assets/favicon.svg?v=fd81d2167f">
+<link rel="stylesheet" href="../assets/app.css?v=fd81d2167f">
 <script>try{var t=localStorage.getItem('dsc.theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
 </head>
-<body class="page-lesson page-chapter" data-root="../" data-chintro-page="ch06" data-v="bcc0515edc">
+<body class="page-lesson page-chapter" data-root="../" data-chintro-page="ch06" data-v="fd81d2167f">
 <a class="skip" href="#main">К содержанию</a>
 <header class="topbar">
   <button class="icon-btn only-narrow" id="menu-btn" aria-label="Содержание главы" aria-expanded="false"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
@@ -32,8 +32,9 @@
     <div class="lesson-head"><div class="eyebrow">О главе · ≈ 12 ч 50 мин</div><h1>Глава 6. Первые модели машинного обучения</h1></div>
     <p class="lead">Обучать и честно сравнивать первые модели — дерево, лес, логистическую и линейную регрессию — и понимать, когда модель лучше простого правила.</p>
     <div class="ch-facts"><div><b>11</b>уроков</div><div><b>98</b>задач</div><div><b>≈ 12 ч 50 мин</b>на главу</div></div>
-    <aside class="ch-question"><div class="eyebrow">Бизнес-вопрос главы</div><p>Мы хотим отправлять бонус гостям, которые скорее всего перестанут к нам ходить. Сейчас «уходящий» — тот, кто не был больше 45 дней, но тогда возвращать уже поздно. Можно ли заранее найти тех, кто уйдёт, и насколько это лучше простого правила?</p></aside>
-    <article class="prose theory"><p>Машинное обучение — это поиск правила по примерам, а не по экспертным знаниям. Глава учит главному навыку: честно отвечать на вопрос «а модель правда лучше простого правила?».</p>
+    <aside class="ch-question"><div class="eyebrow">Бизнес-вопрос главы</div><p>У отдела лояльности есть 10 контактов на каждые 100 гостей. Какой список заранее найдёт больше будущих уходов — по прогнозу модели или по давности последнего визита? Как проверить, повышает ли бонус долю вернувшихся гостей?</p></aside>
+    <article class="prose theory"><p>В главе 5 мы проверяли в эксперименте, как новый срок доставки меняет долю опозданий и выручку на сессию. Здесь по прошлым данным будем предсказывать риск ухода гостей. Глава учит главному навыку: честно отвечать на вопрос «а модель правда лучше простого правила?».</p>
+<p>Порог «не был больше 45 дней» даёт ответ «да» или «нет» каждому гостю. При бюджете в 10 контактов отсортируйте всех 100 гостей по давности визита и возьмите первых десятерых, даже если порог прошли только пятеро. При равной давности первым идёт меньший <code>guest_id</code>. Модель заполнит столько же мест по убыванию риска с тем же вторым ключом. На размеченной истории можно сравнить число уходов в этих списках. Эффект предложения проверяют отдельно, сравнивая возвраты в случайно назначенных группах с бонусом и без него.</p>
 <p>Данные — доставки (знакомые по главе 4), заказы гостей приложения <code>guest_orders.csv</code> (для группового разбиения) и анкеты гостей с признаками активности. В конце главы — проект: модель оттока гостей.</p>
 
     <h2>Чему вы научитесь</h2><ul><li>понимать язык ML: признаки, ответ, обучение и прогноз;</li><li>честно оценивать модель на тесте и сравнивать с базовой моделью и правилом;</li><li>объяснять, как дерево выбирает вопросы и почему переобучается;</li><li>кодировать категории и ловить утечки;</li><li>использовать лес, логистическую и линейную регрессию;</li><li>ранжировать объекты по вероятности (лифт, охват) и проверять, можно ли вероятностям верить (калибровка);</li><li>выбирать модель кросс-валидацией, не подглядывая в тест;</li><li>разбивать данные по группам, когда модель встретит новых гостей, и учитывать время обучения модели.</li></ul>
@@ -56,16 +57,16 @@
       </ol>
       <p>Если блокнот испортился, скачайте свежий и положите в <code>site/notebooks</code>: <a class="btn" href="../notebooks/ch06-practice.ipynb" download>Скачать ch06-practice.ipynb</a> <a class="btn" href="../notebooks/dsc.py" download>Скачать dsc.py</a></p>
       <p class="muted">Скачанные файлы работают только внутри папки курса: <code>dsc.py</code> берёт проверки из <code>site/notebooks/tasks</code>, данные — из <code>site/data</code>.</p>
-      <p>Для проектов — <a href="../notebooks/project-template.ipynb" download>шаблон проектного блокнота</a> (цель → данные → предобработка → анализ и модели → выводы, с чек-листом) и <a href="../notebooks/check_notebook.py" download>check_notebook.py</a> — самопроверка перед ревью: выполняет блокнот с чистого ядра и ищет ошибки, абсолютные пути, закомментированный код и разделы без выводов. Запуск: <code>python check_notebook.py проект.ipynb</code>.</p>
+      <p>Для проектов — <a href="../notebooks/ch06-project-template.ipynb" download>шаблон проектного блокнота</a> (план до обучения → выбор на CV → оценка на тесте → декабрьская выдача) и <a href="../notebooks/check_notebook.py" download>check_notebook.py</a> — самопроверка перед ревью: выполняет блокнот с чистого ядра и ищет ошибки, абсолютные пути, закомментированный код и разделы без выводов. Запуск: <code>python check_notebook.py проект.ipynb</code>.</p>
     </details>
   </section>
     <nav class="pager"><a class="prev" href="../ch05/test.html"><span class="pl">← Глава 5</span><span class="pt">Статистика и проверка гипотез</span></a><a class="next" href="01-what-is-ml.html"><span class="pl">Урок 1 →</span><span class="pt">Что такое машинное обучение</span></a></nav>
   </main>
 </div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
-<script src="../assets/course.js?v=bcc0515edc"></script>
-<script src="../assets/search.js?v=bcc0515edc" defer></script>
-<script src="../assets/core.js?v=bcc0515edc"></script>
+<script src="../assets/course.js?v=fd81d2167f"></script>
+<script src="../assets/search.js?v=fd81d2167f" defer></script>
+<script src="../assets/core.js?v=fd81d2167f"></script>
 
 
 </body>
