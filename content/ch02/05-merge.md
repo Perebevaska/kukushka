@@ -170,7 +170,7 @@ print(orders.merge(shops, on="shop_id", how="left", validate="many_to_one"))
 3. Заказ 3 (PRM-1) — одна строка.
 4. EKB-1 из справочника заказов не имеет — при `how="left"` (заказы слева) он в результат не попадает.
 
-Итог: 4 строки вместо 3, выручка **1 200 ₽** вместо 950. Ни ошибки, ни предупреждения. По городам Казань «заработала» 500 ₽ вместо 250.
+Итог: 4 строки вместо 3, выручка **1 200 ₽** вместо 950. Исходных заказов по-прежнему три. Один из них встретился в результате дважды. По городам Казань «заработала» 500 ₽ вместо 250.
 
 ::: figure merge-dup
 Заказ KZN-1 нашёл в справочнике две пары и превратился в две строки — выручка выросла без единого предупреждения.
@@ -182,22 +182,25 @@ print(orders.merge(shops, on="shop_id", how="left", validate="many_to_one"))
 
 ```python
 import pandas as pd
-orders = pd.DataFrame({"shop_id": ["PRM-1", "KZN-1", "PRM-1"], "amount": [300, 250, 400]})
+orders = pd.DataFrame({"order_id": [1, 2, 3], "shop_id": ["PRM-1", "KZN-1", "PRM-1"],
+                       "amount": [300, 250, 400]})
 shops = pd.DataFrame({"shop_id": ["PRM-1", "KZN-1", "KZN-1", "EKB-1"],
                       "city": ["Пермь", "Казань", "Казань", "Екатеринбург"]})
 full = orders.merge(shops, on="shop_id", how="left")
-print(len(orders), "→", len(full), "| выручка", orders["amount"].sum(), "→", full["amount"].sum())
+print("Строки:", len(orders), "→", len(full))
+print("Уникальные заказы:", orders["order_id"].nunique(), "→", full["order_id"].nunique())
+print("Выручка:", orders["amount"].sum(), "→", full["amount"].sum())
 ```
 
-| Справочник | Число заказов до → после | Выручка до → после | Заказы без пары |
-|---|---:|---:|---|
-| По одной строке на код, строки перемешаны | 3 → 3 | 950 ₽ → 950 ₽ | Нет |
-| Две строки KZN-1, соединение без `validate` | 3 → 4 | 950 ₽ → 1 200 ₽ | Нет |
-| Кода KZN-1 нет | 3 → 3 | 950 ₽ → 950 ₽ | Один заказ KZN-1 |
+| Справочник | Строк до → после | Уникальных заказов до → после | Выручка до → после | Заказы без пары |
+|---|---:|---:|---:|---|
+| По одной строке на код, строки перемешаны | 3 → 3 | 3 → 3 | 950 ₽ → 950 ₽ | Нет |
+| Две строки KZN-1, соединение без `validate` | 3 → 4 | 3 → 3 | 950 ₽ → 1 200 ₽ | Нет |
+| Кода KZN-1 нет | 3 → 3 | 3 → 3 | 950 ₽ → 950 ₽ | Один заказ KZN-1 |
 
 При дубле `validate="many_to_one"` остановит расчёт. При пропуске кода поможет `indicator=True`. Этот параметр добавит столбец `_merge`, где у заказов без пары будет значение `"left_only"`.
 
-В [осеннем проекте](09-project.html) эти проверки понадобятся дважды. После присоединения кофеен и после добавления меню сравните число заказов и выручку для каждого `shop_id`. Проверяйте пары с кофейней по `shop_id`, а пары с меню — по `drink`.
+В [осеннем проекте](09-project.html) эти проверки понадобятся дважды. После присоединения кофеен и после добавления меню сравните число строк, число уникальных `order_id` и выручку по каждому `shop_id`. Проверяйте пары с кофейней по `shop_id`, а пары с меню — по `drink`.
 
 ::: quiz
 После `merge` заказов со справочником кофеен строк стало больше, чем было заказов. Что, скорее всего, случилось?
@@ -459,6 +462,7 @@ assert not isinstance(_b, (_pd.Series, _pd.DataFrame)), f'В best_per_seat ле�
 assert not isinstance(_b, _num.Integral), f'best_per_seat = {_b} — это номер строки, а нужен код кофейни. После merge возьмите shop_id по найденному индексу через loc.'
 assert _b in set(_rate.index[_rate == _rate.max()]), f'best_per_seat = {_b!r}. Делите выручку кофейни на её seats и ищите максимум.'
 # include-check: ch02_csv_replay.py
+_menu = _pd.read_csv('menu.csv')
 for _amounts, _seats in [([600, 900], [10, 30]), ([900, 600], [30, 10]), ([600, 900], [10, 15])]:
     _orders = _pd.read_csv('orders_3m.csv').iloc[:2].copy()
     _orders['shop_id'] = ['PRM-1', 'KZN-1']
@@ -467,7 +471,7 @@ for _amounts, _seats in [([600, 900], [10, 30]), ([900, 600], [30, 10]), ([600, 
     for _id, _n in zip(['PRM-1', 'KZN-1'], _seats):
         _shops.loc[_shops['shop_id'] == _id, 'seats'] = _n
     _shops = _shops.iloc[::-1].reset_index(drop=True)
-    _got = _replay_csv(_code, {'orders_3m.csv': _orders, 'shops.csv': _shops}).get('best_per_seat')
+    _got = _replay_csv(_code, {'orders_3m.csv': _orders, 'shops.csv': _shops, 'menu.csv': _menu}).get('best_per_seat')
     _rates = _pd.Series(_amounts, index=['PRM-1', 'KZN-1']) / _seats
     assert _got in set(_rates.index[_rates == _rates.max()]), 'На другом наборе из двух кофеен лидер по рублям и лидер по рублям на место могут различаться. Пересчитайте revenue / seats по shop_id; при равном максимуме допустим любой лидер.'
 
@@ -523,6 +527,7 @@ g = f.groupby('drink')[['amount', 'cost']].sum()
 _rate = (g['amount'] - g['cost']) / g['amount']
 assert need('best_margin') in set(_rate.index[_rate == _rate.max()]), f'best_margin = {need("best_margin")!r}. Сравнивайте маржу в процентах, а не прибыль в рублях.'
 # include-check: ch02_csv_replay.py
+_shops = _pd.read_csv('shops.csv')
 for _costs, _sizes, _qty in [([15, 20], ['S', 'S'], [1, 4]), ([50, 10], ['L', 'M'], [2, 3]), ([14, 32], ['L', 'S'], [1, 1]), ([14, 32], ['M', 'S'], [1, 1])]:
     _orders = _pd.read_csv('orders_3m.csv').iloc[:2].copy()
     _orders['drink'] = ['Чай', 'Латте']
@@ -532,7 +537,7 @@ for _costs, _sizes, _qty in [([15, 20], ['S', 'S'], [1, 4]), ([50, 10], ['L', 'M
     _menu = _pd.read_csv('menu.csv')
     for _drink, _cost in zip(['Чай', 'Латте'], _costs):
         _menu.loc[_menu['drink'] == _drink, 'cost_s'] = _cost
-    _got = _replay_csv(_code, {'orders_3m.csv': _orders, 'menu.csv': _menu.iloc[::-1]}).get('best_margin')
+    _got = _replay_csv(_code, {'orders_3m.csv': _orders, 'shops.csv': _shops, 'menu.csv': _menu.iloc[::-1]}).get('best_margin')
     _cost = _pd.Series(_costs) * _pd.Series(_sizes).map({'S': 1.0, 'M': 1.25, 'L': 1.5}) * _qty
     _rates = (1 - _cost / [100, 200]).set_axis(['Чай', 'Латте'])
     assert _got in set(_rates.index[_rates == _rates.max()]), 'На другой позиции с несколькими чашками результат неверен. Себестоимость строки = cost_s × коэффициент размера × qty; маржа = (сумма amount − сумма cost) / сумма amount.'
@@ -576,11 +581,51 @@ shops_bad = pd.concat([shops, shops[shops["shop_id"] == "KZN-1"]], ignore_index=
 
 ### check
 ```python
+import ast as _ast
+import inspect as _inspect
 import pandas as _pd
+import sys as _sys
+from functools import wraps as _wraps
+from unittest.mock import patch as _patch
+
 assert need('caught') is True, 'caught должно быть True — merge с validate должен упасть с MergeError.'
-want = int((df['shop_id'] == 'KZN-1').sum())
+_orders = _pd.read_csv('orders_3m.csv')
+want = int((_orders['shop_id'] == 'KZN-1').sum())
 assert need('extra') == want, f'extra = {need("extra")}, а нужно {want}: каждая строка KZN-1 размножилась.'
-assert 'MergeError' in _code, 'Перехватите именно pd.errors.MergeError: except Exception поймает и любую другую ошибку — например, опечатку в имени столбца, — и caught станет True по неверной причине.'
+
+_validations = {}
+_handlers = []
+
+def _watch_merge(_merge):
+    @_wraps(_merge)
+    def _checked(*args, **kwargs):
+        try:
+            return _merge(*args, **kwargs)
+        except _pd.errors.MergeError as error:
+            arguments = _inspect.signature(_merge).bind(*args, **kwargs).arguments
+            _validations[error] = arguments.get('validate')
+            raise
+    return _checked
+
+def _record_handler(kind=None):
+    error = _sys.exception()
+    if error in _validations:
+        _handlers.append((_validations[error], kind))
+
+_tree = _ast.parse(_code, filename='<ваш код>')
+for _handler in [node for node in _ast.walk(_tree) if isinstance(node, _ast.ExceptHandler)]:
+    _record = _ast.parse('_record_merge_handler()').body[0]
+    if _handler.type is not None:
+        _record.value.args.append(_handler.type)
+    _handler.body.insert(0, _ast.copy_location(_record, _handler))
+
+with _patch.object(_pd, 'merge', _watch_merge(_pd.merge)), _patch.object(_pd.DataFrame, 'merge', _watch_merge(_pd.DataFrame.merge)):
+    exec(compile(_ast.fix_missing_locations(_tree), '<ваш код>', 'exec'),
+         {'__name__': '__main__', '_record_merge_handler': _record_handler})
+
+_merge_handlers = [kind for validation, kind in _handlers if validation in ('many_to_one', 'm:1')]
+assert _merge_handlers, 'В блоке try соедините заказы со справочником по shop_id с validate="many_to_one" и перехватите MergeError от этого вызова.'
+assert any(kind is _pd.errors.MergeError or kind == (_pd.errors.MergeError,) for kind in _merge_handlers), 'В except укажите именно pd.errors.MergeError. Широкий перехват скроет и другие ошибки, например опечатку в имени столбца.'
 ```
 
 ### hint

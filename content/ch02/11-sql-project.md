@@ -400,6 +400,8 @@ plt.show()
 
 Загрузите шесть файлов `zdb_*.csv` в таблицы DuckDB (заготовка уже это делает). Затем соберите `sizes` — словарь «имя таблицы → число строк» для всех шести таблиц и посчитайте `empty_orders` — сколько заказов не имеют ни одной позиции в `items`.
 
+Проверка повторит расчёт на копии выгрузки, где у одного заказа убраны все позиции.
+
 ### starter
 ```python
 import duckdb
@@ -418,16 +420,31 @@ print(sizes, empty_orders)
 
 ### check
 ```python
+import duckdb as _duckdb
 import pandas as _pd
-_w = {n: len(_pd.read_csv(f'zdb_{n}.csv')) for n in ['shops', 'menu', 'guests', 'promos', 'orders', 'items']}
-s = need('sizes', dict)
-assert set(s) == set(_w), f'В sizes ключи {sorted(s)}, а нужны все шесть таблиц.'
-for k, v in _w.items():
-    assert int(s[k]) == v, f'sizes["{k}"] = {s[k]}, а строк в таблице {k} другое число.'
-_o = _pd.read_csv('zdb_orders.csv'); _i = _pd.read_csv('zdb_items.csv')
-_e = int((~_o['order_id'].isin(_i['order_id'])).sum())
-assert need('empty_orders') is not ..., 'Посчитайте empty_orders запросом.'
-assert int(need('empty_orders')) == _e, f'empty_orders = {need("empty_orders")}, а заказов без позиций {_e}.'
+# include-check: ch02_csv_replay.py
+_tables = {name: _pd.read_csv(f'zdb_{name}.csv') for name in ('shops', 'menu', 'guests', 'promos', 'orders', 'items')}
+
+def _check_counts(sizes, empty_orders, tables, context=''):
+    assert isinstance(sizes, dict) and sizes.keys() == tables.keys(), f'{context}В sizes нужны ключи всех шести таблиц.'
+    for name, table in tables.items():
+        assert sizes[name] == len(table), f'{context}sizes["{name}"] = {sizes[name]}, а в таблице {len(table)} строк.'
+    expected = (~tables['orders']['order_id'].isin(tables['items']['order_id'])).sum()
+    assert empty_orders is not ... and empty_orders is not None, f'{context}Посчитайте empty_orders запросом.'
+    assert empty_orders == expected, f'{context}empty_orders = {empty_orders}, а заказов без позиций {expected}. Проверьте, что запрос сохраняет заказы без пары в items.'
+
+_check_counts(need('sizes', dict), need('empty_orders'), _tables)
+_orders, _items = _tables['orders'], _tables['items']
+_order_id = _orders.loc[_orders['order_id'].isin(_items['order_id']), 'order_id'].iloc[0]
+_changed = {**_tables, 'items': _items.loc[_items['order_id'] != _order_id]}
+_previous_connection = _duckdb.default_connection()
+with _duckdb.connect(':memory:') as _replay_connection:
+    _duckdb.set_default_connection(_replay_connection)
+    try:
+        _result = _replay_csv(_code, {f'zdb_{name}.csv': table for name, table in _changed.items()})
+    finally:
+        _duckdb.set_default_connection(_previous_connection)
+_check_counts(_result.get('sizes'), _result.get('empty_orders'), _changed, 'На копии выгрузки с заказом без позиций. ')
 ```
 
 ### hint

@@ -370,7 +370,8 @@ for _k, _v in _want.items():
 assert _got['EKB-1'] == 0, f'У EKB-1 выручка {_got["EKB-1"]}, а заказов нет — нужен 0.'
 # include-check: ch02_csv_replay.py
 _ref = _pd.read_csv('shops.csv')
-_other = _replay_csv(_code, {'orders_3m.csv': _d, 'shops.csv': _ref.iloc[::-1]})['shops']
+_files = {'orders_3m.csv': _d, 'shops.csv': _ref.iloc[::-1], 'menu.csv': _pd.read_csv('menu.csv')}
+_other = _replay_csv(_code, _files)['shops']
 assert _other.set_index('shop_id')['revenue'].to_dict() == _got, 'После перестановки строк справочника сумма должна остаться у того же shop_id.'
 ```
 

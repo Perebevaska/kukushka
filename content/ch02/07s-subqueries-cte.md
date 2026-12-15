@@ -395,7 +395,8 @@ want = int((_d['amount'] < _d['amount'].mean()).sum())
 # include-check: ch02_csv_replay.py
 _new = _d.iloc[:5].copy()
 _new['amount'] = [50, 100, 150, 200, 500]
-assert _replay_csv(_code, {'orders_3m.csv': _new}).get('cheap') == (_new['amount'] < _new['amount'].mean()).sum(), 'Пересчитайте средний чек по таблице: при других суммах меняются и среднее, и число заказов ниже среднего.'
+_files = {'orders_3m.csv': _new, 'shops.csv': _pd.read_csv('shops.csv'), 'menu.csv': _pd.read_csv('menu.csv')}
+assert _replay_csv(_code, _files).get('cheap') == (_new['amount'] < _new['amount'].mean()).sum(), 'Пересчитайте средний чек по таблице: при других суммах меняются и среднее, и число заказов ниже среднего.'
 assert _code.upper().count('SELECT') >= 2, 'Нужен подзапрос: WHERE amount < (SELECT AVG(amount) FROM df).'
 assert int(need('cheap')) == want, f'cheap = {need("cheap")}, а нужно другое число. Сравнение строгое: amount < среднего.'
 ```
@@ -445,7 +446,8 @@ _changed = _s.copy()
 _changed.loc[_changed.city == 'Казань', 'city'] = 'Пермь'
 _changed.loc[_changed.shop_id == 'UFA-1', 'city'] = 'Казань'
 _new_want = ((_d['amount'] > _d['amount'].mean()) & (_d['shop_id'] == 'UFA-1')).sum()
-assert _replay_csv(_code, {'orders_3m.csv': _d, 'shops.csv': _changed}).get('big_kzn') == _new_want, 'При смене города в справочнике пересчитайте выборку кофеен по shops.city.'
+_files = {'orders_3m.csv': _d, 'shops.csv': _changed, 'menu.csv': _pd.read_csv('menu.csv')}
+assert _replay_csv(_code, _files).get('big_kzn') == _new_want, 'При смене города в справочнике пересчитайте выборку кофеен по shops.city.'
 assert 'IN' in _code.upper() and _code.upper().count('SELECT') >= 3, 'Нужны два подзапроса: IN (SELECT …) для кофеен и (SELECT AVG …) для среднего чека.'
 assert int(got) == want, f'big_kzn = {got}, а нужно другое число. Средний чек — по всей сети (без фильтра по городу), сравнение строгое: amount > среднего.'
 ```
