@@ -599,6 +599,8 @@ top3 = sorted(counts.items(), key=lambda kv: kv[1], reverse=True)[:3]
 
 Скользящее среднее за 3 дня сглаживает колебания: для каждого дня, начиная с третьего, это среднее его выручки и двух предыдущих дней. Постройте `ma3` одним генератором списка, округлив до целого.
 
+Решение должно работать со списком `revenue` любой длины. Например, с восьмым днём в `ma3` появится ещё одно среднее. Тренажёр проверит решение на списке другой длины.
+
 ### starter
 ```python
 revenue = [41200, 38900, 45100, 39800, 52300, 61700, 58400]
@@ -607,8 +609,42 @@ revenue = [41200, 38900, 45100, 39800, 52300, 61700, 58400]
 
 ### check
 ```python
-assert need('ma3') == [41733, 41267, 45733, 51267, 57467], f'ma3 = {need("ma3")}.'
-assert 'append' not in _code, 'Попробуйте одним генератором списка.'
+import ast as _ast
+
+def _averages(days):
+    return [round(sum(days[i:i + 3]) / 3) for i in range(len(days) - 2)]
+
+_days = need('revenue')
+_expected = _averages(_days)
+assert need('ma3') == _expected, f'ma3 = {need("ma3")!r}. Ожидается {_expected!r}.'
+_made = []
+
+def _capture(values):
+    _made.append((values, values.copy()))
+    return values
+
+class _Track(_ast.NodeTransformer):
+    def visit_ListComp(self, node):
+        self.generic_visit(node)
+        call = _ast.Call(func=_ast.Name(id='_dsc_capture_list', ctx=_ast.Load()),
+                         args=[node], keywords=[])
+        return _ast.copy_location(call, node)
+
+_tree = _Track().visit(_ast.parse(_code))
+_env = {'_dsc_capture_list': _capture, '__name__': '__main__'}
+exec(compile(_ast.fix_missing_locations(_tree), '<moving>', 'exec'), _env)
+_ma3 = _env.get('ma3')
+assert any(_ma3 is values and _ma3 == original for values, original in _made), (
+    'Соберите ma3 одним генератором списка [… for … in …].')
+
+_probe = [41200, 38900, 45100, 39800, 52300, 61700, 58400]
+if len(_days) != len(_probe) + 1:
+    _probe.append(90000)
+_expected = _averages(_probe)
+_other = rerun_with(revenue=_probe).get('ma3')
+assert _other == _expected, (
+    f'Для списка из {len(_probe)} дней ma3 = {_other!r}. Ожидается {_expected!r}. '
+    'Для каждого полного окна нужно одно среднее. Проверьте, где заканчивается перебор дней.')
 ```
 
 ### hint

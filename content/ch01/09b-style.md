@@ -56,7 +56,7 @@ print(avg_check(84530, 260))
 | присваивание и сравнение | `x=a+b`, `if x==0:` | `x = a + b`, `if x == 0:` |
 | именованный аргумент | `round(x, ndigits = 2)` | `round(x, ndigits=2)` |
 | параметр по умолчанию без аннотации | `def rub(amount, decimals = 0):` | `def rub(amount, decimals=0):` |
-| запятая | `f(a,b)` | `f(a, b)` |
+| запятая | `f(a,b)`, `f(a , b)` | `f(a, b)` |
 | инструкции | `if x: return 0` | `if x:` и `return 0` на новой строке |
 | длина строки | 150 символов | до 79 символов по PEP 8; длинное выражение — в скобках на несколько строк |
 
@@ -113,7 +113,7 @@ print(total_revenue)
 
 ## task: spaces | Расставьте пробелы | warmup
 
-Код считает выручку Перми и её долю в выручке сети, но записан «в одну кашу». Расставьте пробелы по PEP 8: вокруг `=` присваивания и вокруг `*` и `/`, после каждой запятой; у именованного аргумента `ndigits=1` пробелов вокруг `=` быть не должно. Числа и расчёт не меняйте.
+Код считает выручку Перми и её долю в выручке сети, но записан «в одну кашу». Расставьте пробелы по PEP 8. Нужны пробелы вокруг `=` присваивания и вокруг `*` и `/`. После запятой ставьте пробел, перед запятой пробела быть не должно. Именованный аргумент `ndigits=1` пишите слитно. Числа и расчёт не меняйте.
 
 ### starter
 ```python
@@ -141,13 +141,15 @@ for _k, _t in enumerate(_toks):
         _depth -= 1
     _prev = _toks[_k - 1] if _k else None
     _next = _toks[_k + 1] if _k + 1 < len(_toks) else None
-    _gap_l = _prev is not None and _prev.end[0] == _t.start[0] and _prev.end[1] < _t.start[1]
-    _gap_r = _next is not None and _next.start[0] == _t.end[0] and _next.start[1] > _t.end[1]
+    _gap_l = _prev is not None and _prev.end < _t.start
+    _gap_r = _next is not None and _t.end < _next.start
     _where = f'Строка {_t.start[0]}'
-    if _t.string == ',' and _next is not None and _next.string not in ')]}' and _next.start[0] == _t.end[0]:
-        assert _gap_r, f'{_where}: после запятой нужен пробел.'
-    if _t.string in ('*', '/', '+', '-') and _prev is not None and _prev.type in (_tk.NAME, _tk.NUMBER) or _t.string in ('*', '/', '+', '-') and _prev is not None and _prev.string == ')':
-        assert _gap_l and _gap_r, f'{_where}: вокруг {_t.string} нужны пробелы с обеих сторон.'
+    if _t.string == ',':
+        assert not _gap_l, f'{_where}: уберите пробел перед запятой.'
+        if _next is not None and _next.string not in ')]}':
+            assert _gap_r, f'{_where}: после запятой нужен пробел или перенос строки.'
+    if _t.string in ('*', '/'):
+        assert _gap_l and _gap_r, f'{_where}: отделите {_t.string} с обеих сторон пробелом или переносом строки.'
     if _t.string == '=' and _depth > 0:
         assert not _gap_l and not _gap_r, f'{_where}: у именованного аргумента пробелов вокруг = нет: ndigits=1.'
     if _t.string == '=' and _depth == 0:
