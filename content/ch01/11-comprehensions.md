@@ -295,6 +295,8 @@ print(all(x > 0 for x in profit))     # все ли дни в плюсе
 
 Сделайте `new_prices` — цены с наценкой 10 %, округлённые до целого, — одним генератором списка.
 
+Тренажёр подставит и другие цены. Например, из 199 ₽ после наценки получится 218,90 ₽, а после округления — 219 ₽.
+
 ### starter
 ```python
 prices = [210, 190, 260, 150]
@@ -303,8 +305,30 @@ prices = [210, 190, 260, 150]
 
 ### check
 ```python
+import ast
+
 assert need('new_prices') == [231, 209, 286, 165], f'new_prices = {need("new_prices")}.'
-assert 'append' not in _code and 'for' in _code, 'Используйте генератор списка [… for … in …], без append.'
+# Запоминаем результаты включений до возможных изменений списка в цикле.
+_made = []
+def _capture(values):
+    _made.append(values.copy())
+    return values
+
+class _Track(ast.NodeTransformer):
+    def visit_ListComp(self, node):
+        self.generic_visit(node)
+        call = ast.Call(func=ast.Name(id='_dsc_capture_list', ctx=ast.Load()),
+                        args=[node], keywords=[])
+        return ast.copy_location(call, node)
+
+_tree = _Track().visit(ast.parse(_code))
+exec(compile(ast.fix_missing_locations(_tree), '<markup>', 'exec'),
+     {'_dsc_capture_list': _capture, '__name__': '__main__'})
+assert need('new_prices') in _made, (
+    'Соберите new_prices генератором списка [… for … in …].')
+_other = rerun_with(prices=[199, 162, 241, 150]).get('new_prices')
+assert _other == [219, 178, 265, 165], (
+    'На цене 199 ₽ после наценки получается 218,90 ₽. Проверьте, как вы округляете до целого.')
 ```
 
 ### hint

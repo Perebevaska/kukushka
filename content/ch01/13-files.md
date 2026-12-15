@@ -6,7 +6,7 @@ recap:
   - "`import math`, `from statistics import median`, `import datetime as dt` — подключить модуль целиком, одно имя или под коротким именем."
   - "Файл открывают через `with open(\"файл\", encoding=\"utf-8\") as f:` — после блока `with` он закрывается сам."
   - "`for line in f:` — читать построчно (не забывайте `strip()`); режим `\"w\"` — записать, файл при этом перезаписывается."
-  - "`csv.DictReader(f)` — каждая строка CSV становится словарём «столбец → значение». Все значения — строки: числа превращайте сами."
+  - "`csv.DictReader(f)` превращает запись CSV в словарь «столбец → значение». Прочитанные поля приходят строками, пропущенные в конце записи получают значение `None`."
   - "`dt.date.fromisoformat(\"2026-09-15\")` — дата из текста; `.weekday()` — день недели (0 — понедельник)."
 ---
 
@@ -150,7 +150,7 @@ print(rows[0]["city"], rows[0]["amount"])
 ```
 
 ::: warn
-Все значения из CSV — **строки**, даже `"260"`. Перед расчётами превращайте их в числа: `int(row["amount"])`. А в выгрузке, как в жизни, бывает мусор — тут пригодится урок про исключения.
+Прочитанные поля приходят как **строки**, даже `"260"`. Перед расчётами превращайте суммы в числа: `int(row["amount"])`. Если в записи пропущено последнее поле, `DictReader` подставит `None`. Разберём оба случая на сумме заказа.
 :::
 
 ::: sql
@@ -188,10 +188,10 @@ Z-1006,2026-09-03,Пермь,Раф,260
 
 1. Первая строка — **заголовок**: имена ключей `order_id`, `date`, `city`, `drink`, `amount`. Строкой данных она не считается.
 2. Вторая строка режется по запятым и превращается в словарь: `{"order_id": "Z-1006", "date": "2026-09-03", "city": "Пермь", "drink": "Раф", "amount": "260"}`.
-3. Все значения — **строки**, даже `"260"`. Чтобы считать, нужен `int(row["amount"])`.
+3. В этой записи все значения — **строки**, даже `"260"`. Чтобы считать, нужен `int(row["amount"])`.
 
 ::: figure csv-dictreader
-Заголовок CSV становится ключами словаря, строка данных — значениями. Все значения — текст, поэтому сумму сначала превращают в число.
+Заголовок CSV становится ключами словаря, строка данных — значениями. Сумма приходит как текст, поэтому её сначала превращают в число.
 :::
 
 ```python
@@ -209,18 +209,27 @@ print(type(first["amount"]), int(first["amount"]) + 100)
 `csv.DictReader` прочитал строку `{"city": "Пермь", "amount": "450"}`. Что нужно сделать, прежде чем складывать суммы?
 
 - [x] Превратить `amount` в число: `int(row["amount"])`
-  > CSV — текстовый файл, поэтому все значения приходят строками. Без `int` «сложение» склеит строки.
+  > Сумма `"450"` пришла строкой. Без `int` «сложение» склеит строки.
 - [ ] Ничего: `DictReader` сам распознаёт числа
-  > Не распознаёт, в отличие от pandas. Каждое значение — строка.
+  > `DictReader` прочитал поле суммы как строку `"450"`.
 - [ ] Удалить заголовок файла
   > `DictReader` сам берёт заголовок как названия ключей, он в данные не попадает.
 - [ ] Открыть файл в режиме `"w"`
   > Режим `"w"` — для записи, и он стирает файл.
 :::
 
-### Какую сумму считаем битой
+## Какую сумму считаем битой
 
 В `orders.csv` три суммы, которые `int()` не берёт: пустая строка, прочерк `—` и `1 250` с пробелом. Последнюю можно было бы починить — `replace(" ", "")` из урока «Строки и f-строки» превратит её в 1250. Но пробел внутри числа значит, что выгрузка нарушила свой же формат, и молча чинить такое — значит прятать проблему от того, кто отвечает за выгрузку. Поэтому в задачах этого урока и в мини-проекте правило одно: **битая сумма — всё, что `int()` не превращает в число как есть**, включая `1 250`. Пропустите такую запись при расчёте и сохраните её номер. В мини-проекте счётчик попадёт в строку «Битых строк», а номера заказов — в «Нечитаемые суммы».
+
+Сравните две версии одной записи, если `amount` стоит последним в заголовке.
+
+| Строка CSV | `row["amount"]` | Что произойдёт при вызове `int()` |
+|---|---|---|
+| `M-20,2029-03-04,Томск,Какао,` | `""` | `ValueError`: пустой текст |
+| `M-20,2029-03-04,Томск,Какао` | `None` | `TypeError`: поле отсутствует |
+
+Завершающая запятая отделяет пустое поле суммы. Без неё `DictReader` сохраняет ключ `amount` и ставит `None`. В обоих случаях посчитайте одну битую строку, сохраните ID `M-20` для журнала и пропустите запись при расчёте. Запись `except (ValueError, TypeError):` позволяет обработать обе ошибки одним блоком.
 
 {{practice: p-dictreader, count-rows, total, by-city}}
 
@@ -415,7 +424,7 @@ t, b = 0, 0
 for r in _csv.DictReader(open('orders.csv', encoding='utf-8')):
     try:
         t += int(r['amount'])
-    except ValueError:
+    except (ValueError, TypeError):
         b += 1
 assert need('total') != t + 1250, f'total = {need("total")}: похоже, сумма «1 250» починена и учтена. В этом уроке её считаем битой — пропустите и посчитайте в bad.'
 assert need('total') == t, f'total = {need("total")}, ожидается {t}. Сложите amount по всем строкам с читаемой суммой, включая повторные записи.'
@@ -423,7 +432,7 @@ assert need('bad') == b, f'bad = {need("bad")}, а битых сумм {b}.'
 ```
 
 ### hint
-Сумма — строка: `int(row["amount"])`. Обёртка `try/except ValueError` из прошлого урока.
+Попробуйте `int(row["amount"])` внутри `try`. Блок `except (ValueError, TypeError):` обработает нечитаемый текст и отсутствующее поле суммы.
 
 ### hint
 Два накопителя до `with`: `total = 0`, `bad = 0`; в `except` — `bad += 1`.
@@ -437,7 +446,7 @@ with open("orders.csv", encoding="utf-8") as f:
     for row in csv.DictReader(f):
         try:
             total += int(row["amount"])
-        except ValueError:
+        except (ValueError, TypeError):
             bad += 1
 ```
 
@@ -461,10 +470,10 @@ want = {}
 for r in _csv.DictReader(open('orders.csv', encoding='utf-8')):
     try:
         a = int(r['amount'])
-    except ValueError:
+    except (ValueError, TypeError):
         continue
     want[r['city']] = want.get(r['city'], 0) + a
-_alt = dict(want); _alt['Тюмень'] += 1250
+_alt = dict(want); _alt['Тюмень'] = want.get('Тюмень', 0) + 1250
 assert need('by_city') != _alt, f'by_city = {need("by_city")}: у Тюмени учтена сумма «1 250». В этом уроке её считаем битой (int() не берёт её как есть) — пропустите строку.'
 assert need('by_city') == want, f'by_city = {need("by_city")}, а должно быть {want}.'
 ```
@@ -473,7 +482,7 @@ assert need('by_city') == want, f'by_city = {need("by_city")}, а должно �
 Словарь-накопитель из урока «Словари — GROUP BY своими руками» + `try/except` вокруг `int`.
 
 ### hint
-В `except ValueError:` — `continue`: перейти к следующей строке, не трогая словарь.
+В `except (ValueError, TypeError):` используйте `continue`, чтобы перейти к следующей строке до обновления словаря.
 
 ### solution
 ```python
@@ -483,7 +492,7 @@ with open("orders.csv", encoding="utf-8") as f:
     for row in csv.DictReader(f):
         try:
             amount = int(row["amount"])
-        except ValueError:
+        except (ValueError, TypeError):
             continue
         by_city[row["city"]] = by_city.get(row["city"], 0) + amount
 ```
@@ -570,11 +579,12 @@ want = {}
 for r in _csv.DictReader(open('orders.csv', encoding='utf-8')):
     try:
         a = int(r['amount'])
-    except ValueError:
+    except (ValueError, TypeError):
         continue
     k = _dt.date.fromisoformat(r['date']).weekday()
     want[k] = want.get(k, 0) + a
-_alt = dict(want); _alt[_dt.date(2026, 9, 24).weekday()] += 1250
+_thursday = _dt.date(2026, 9, 24).weekday()
+_alt = dict(want); _alt[_thursday] = want.get(_thursday, 0) + 1250
 assert need('by_weekday') != _alt, 'В by_weekday учтена сумма «1 250» (четверг, 24 сентября). В этом уроке её считаем битой — пропустите строку.'
 assert need('by_weekday') == want, f'by_weekday = {need("by_weekday")}, а должно быть {want}.'
 assert need('best_weekday') == max(want, key=want.get), f'best_weekday = {need("best_weekday")}.'
@@ -595,7 +605,7 @@ with open("orders.csv", encoding="utf-8") as f:
     for row in csv.DictReader(f):
         try:
             amount = int(row["amount"])
-        except ValueError:
+        except (ValueError, TypeError):
             continue
         day = dt.date.fromisoformat(row["date"]).weekday()
         by_weekday[day] = by_weekday.get(day, 0) + amount
@@ -640,7 +650,7 @@ def _expected_rows(records):
     for row in records:
         try:
             amount = int(row['amount'])
-        except ValueError:
+        except (ValueError, TypeError):
             continue
         result.append(dict(row, amount=amount, date=_dt.date.fromisoformat(row['date'])))
     return result
@@ -690,7 +700,7 @@ def load_orders(path):
         for row in csv.DictReader(f):
             try:
                 row["amount"] = int(row["amount"])
-            except ValueError:
+            except (ValueError, TypeError):
                 continue
             row["date"] = dt.date.fromisoformat(row["date"])
             result.append(row)

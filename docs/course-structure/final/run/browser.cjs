@@ -30,7 +30,7 @@ server.listen(0,'127.0.0.1',async () => {
       const page=await context.newPage(),errors=[];
       page.setDefaultTimeout(25000);
       page.on('pageerror',e=>errors.push(String(e)));
-      const folder=path.join(__dirname,ch,mode);
+      const folder=path.join(__dirname,ch,process.env.RETAKE?'fixes':'',mode);
       const rows=fs.readFileSync(path.join(folder,'attempts.jsonl'),'utf8').trim().split('\n').map(JSON.parse);
       const go=file=>page.goto(origin+'/'+ch+'/'+file,{waitUntil:'domcontentloaded'});
       await go('index.html');
@@ -84,7 +84,7 @@ server.listen(0,'127.0.0.1',async () => {
       const saved=await page.evaluate(()=>JSON.parse(localStorage.getItem('dsc.v2.state')));
       const solved=Object.values(saved.tasks).filter(t=>t.solved).length;
       assert.equal(solved,passed.size);
-      if(!process.env.ONLY)assert.equal(solved,161);
+      if(!process.env.ONLY)assert.equal(solved,process.env.RETAKE?23:161);
       assert.deepEqual(errors,[]);
       console.log(mode,'совпало вердиктов',total,'сохранено зачётов',solved,'ошибок страницы',errors.length);
       await context.close();

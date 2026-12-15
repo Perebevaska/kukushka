@@ -1,4 +1,4 @@
-// Из корня проекта с установленными Playwright и Chrome. Доступ только к статическим файлам site/.
+// Из корня проекта с установленными Playwright и Chromium Headless Shell. Доступ только к статическим файлам site/.
 const {chromium} = require('playwright');
 const http = require('node:http'), fs = require('node:fs'), path = require('node:path');
 const assert = require('node:assert/strict');
@@ -16,7 +16,7 @@ const server = http.createServer((req,res) => {
 server.listen(0,'127.0.0.1',async () => {
   let browser;
   try {
-    browser = await chromium.launch({channel:'chrome',headless:true});
+    browser = await chromium.launch({headless:true});
     const page = await browser.newPage({viewport:{width:1200,height:840}});
     page.setDefaultTimeout(12000);
     const url = 'http://127.0.0.1:'+server.address().port+'/';

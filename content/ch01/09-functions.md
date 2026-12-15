@@ -678,7 +678,7 @@ print(report_line("Пермь", 84530, 260))
 
 ## task: count-by | Универсальный подсчёт | star
 
-Напишите `count_by(items)` — функцию, которая принимает список строк и возвращает словарь «строка → сколько раз встретилась». Для пустого списка результат — пустой словарь. Затем с её помощью посчитайте `drinks` по списку заказов и `cities` по списку городов.
+Напишите `count_by(items)` — функцию, которая принимает список строк и возвращает словарь «строка → сколько раз встретилась». Для пустого списка результат — пустой словарь. Вызовите эту же функцию для обоих списков из заготовки. Сохраните результат для `orders` в `drinks`, а для `order_cities` — в `cities`. Тренажёр повторит оба подсчёта на других списках.
 
 ### starter
 ```python
@@ -697,16 +697,40 @@ assert f([]) == {}, 'Для пустого списка — пустой сло�
 assert f(['a', 'b', 'a']) == {'a': 2, 'b': 1}, f'count_by(["a", "b", "a"]) = {f(["a", "b", "a"])}.'
 assert need('drinks') == {'Латте': 3, 'Раф': 1, 'Капучино': 1}, f'drinks = {need("drinks")}.'
 assert need('cities') == {'Пермь': 2, 'Казань': 1}, f'cities = {need("cities")}.'
-_other = rerun_with(orders=['Чай', 'Чай'], order_cities=['Уфа', 'Омск', 'Уфа'])
-assert _other.get('drinks') == {'Чай': 2} and _other.get('cities') == {'Уфа': 2, 'Омск': 1}, (
-    'Повторите оба подсчёта функцией count_by для списков orders и order_cities из заготовки.')
+
+import sys as _sys
+
+assert getattr(f, '__code__', None) is not None, 'Определите свою функцию count_by и вызовите её для обоих списков.'
+_returned = []
+
+def _record_count_by(frame, event, result):
+    if event == 'return':
+        # При повторе своя функция count_by создаётся в новом пространстве имён.
+        function = frame.f_globals.get('count_by')
+        if frame.f_code is getattr(function, '__code__', None):
+            _returned.append((frame.f_globals, result))
+
+_previous_profile = _sys.getprofile()
+try:
+    _sys.setprofile(_record_count_by)
+    _other = rerun_with(orders=['Чай', 'Чай'], order_cities=['Уфа', 'Омск', 'Уфа'])
+finally:
+    _sys.setprofile(_previous_profile)
+
+_results = [result for scope, result in _returned if scope is _other]
+for _name, _items, _expected in (
+    ('drinks', 'orders', {'Чай': 2}),
+    ('cities', 'order_cities', {'Уфа': 2, 'Омск': 1}),
+):
+    assert _other.get(_name) == _expected, f'Проверьте {_name} на другом списке {_items}. Ожидается {_expected}.'
+    assert _expected in _results, f'Для {_name} вызовите свою функцию count_by со списком {_items}.'
 ```
 
 ### hint
 Тело функции — подсчёт из урока про словари, только словарь создаётся внутри функции и возвращается через `return`.
 
 ### hint
-После функции: `drinks = count_by(orders)`, `cities = count_by(город_список)` — одна функция, два применения.
+После определения функции сохраните результаты двух вызовов: `drinks = count_by(orders)` и `cities = count_by(order_cities)`.
 
 ### solution
 ```python

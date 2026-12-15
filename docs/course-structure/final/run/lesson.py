@@ -12,13 +12,28 @@ sys.path.insert(0, 'tools')
 import build
 
 
-def materials(chapter, name, mode):
+# Повтор затронутых мест после приёмки. Остальные практики и тесты хранятся отдельно.
+RETAKE = {
+    '04-lists': ['median'],
+    '06-if': ['p-count', 'count-range', 'two-conditions', 'combo'],
+    '08-dicts': ['lookup'],
+    '09-functions': ['count-by'],
+    'exam-1': ['parse'],
+    '09b-style': ['tidy', 'long-line'],
+    '11-comprehensions': ['markup'],
+    '13-files': ['total', 'by-city', 'weekdays', 'loader'],
+    '14-project': ['load', 'dedupe', 'kpi', 'cities', 'drinks', 'weekday', 'report', 'file'],
+    'test': [],
+}
+
+
+def materials(chapter, name, mode, retake=False):
     source = Path('content')/chapter/(name+'.md')
     if name == 'intro':
         return source.read_text(), {}, []
     lesson = build.parse_lesson(source)
     meta = lesson['meta']
-    rng = random.Random(f'final-{mode}-{chapter}-{name}')
+    rng = random.Random(f'final-{mode}-{chapter}-{name}' + ('-fix' if retake else ''))
     keys = {}
     counts = dict(c=0, q=0)
 
@@ -38,6 +53,9 @@ def materials(chapter, name, mode):
                                                    for i,c in enumerate(choices,1))+'\n'
 
     theory = re.sub(r'^::: (predict|quiz)[^\n]*\n(.*?)^:::\s*$',question,lesson['theory_md'],flags=re.M|re.S)
+    if name=='test':
+        # Самосверку показывают только после самостоятельного ответа.
+        theory = re.sub(r'<details>\s*<summary>Самосверка.*?</details>', '', theory, flags=re.S)
     html = (Path('site')/chapter/(name+'.html')).read_text()
     figures = {k:re.findall(r'<text[^>]*>(.*?)</text>',v,re.S)
                for k,v in re.findall(r'<figure [^>]+data-fig="([^"]+)">(.*?)</figure>',html,re.S)}
@@ -46,6 +64,9 @@ def materials(chapter, name, mode):
     out = [meta['title'],meta.get('lead',''),theory,*meta.get('recap',[])]
     if meta.get('files'):
         out.append('Данные — '+', '.join('site/data/'+f for f in meta['files']))
+    if retake:
+        mapping = {t['id']:t for t in lesson['tasks']}
+        lesson['tasks'] = [mapping[k] for k in RETAKE[name]]
     for t in lesson['tasks']:
         out.extend(['## '+t['id']+' · '+t['title']+' · '+t['level'],t['text']])
         if t['parsons']:
@@ -80,11 +101,17 @@ def order(chapter, mode):
 if __name__ == '__main__':
     chapter,mode = sys.argv[1:3]
     assert chapter=='ch01' and mode in ('core','full')
-    folder = here/chapter/mode
+    retake = '--retake' in sys.argv
+    if retake:
+        sys.argv.remove('--retake')
+    folder = here/chapter/'fixes'/mode if retake else here/chapter/mode
+    folder.mkdir(parents=True, exist_ok=True)
     path = folder/'attempts.jsonl'
     attempts = [json.loads(x) for x in path.read_text().splitlines()] if path.exists() else []
     for name in order(chapter,mode)[1:]:
-        s,keys,tasks = materials(chapter,name,mode)
+        if retake and name not in RETAKE:
+            continue
+        s,keys,tasks = materials(chapter,name,mode,retake)
         cards = {t['id']:t for t in tasks}
         rows = [a for a in attempts if a['name']==name]
         done = {a['id'] for a in rows if a['passed'] or a['id'] in keys}
@@ -92,7 +119,8 @@ if __name__ == '__main__':
         if left:
             break
     else:
-        sys.exit('Завершено. Сохраните карточку знаний и запросите перенос.')
+        print('Завершено. Сохраните карточку знаний.')
+        sys.exit(0)
     if name=='test' and not (folder/'open.md').exists():
         print(s.split('c1 ')[0], 'Запишите ответ в open.md перед показом вариантов.')
         sys.exit()

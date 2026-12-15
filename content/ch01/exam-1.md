@@ -422,7 +422,7 @@ def _check_row(_line, _row):
     assert _row == [_parts[0], int(_parts[1]), int(_parts[2])], f'parse_line({_line!r}) = {_row!r}. Сохраните город и преобразуйте оба числовых поля в int.'
 for _line in ['Уфа;10;200', 'Омск;3;127']:
     _check_row(_line, f(_line))
-assert need('total') == 412 * 205 + 538 * 198 + 297 * 214, f'total = {need("total")}. Пустые строки нужно пропускать.'
+assert need('total') == 412 * 205 + 538 * 198 + 297 * 214, f'total = {need("total")}. Сверьте число непустых строк и выручку в каждой. Выручка за строку равна числу чашек, умноженному на цену.'
 import ast as _ast
 _seen = []
 def _record(_fn):

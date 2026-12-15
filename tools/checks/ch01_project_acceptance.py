@@ -22,9 +22,9 @@ def main():
         tasks = {task: item for (lesson, task), item in chapter.tasks.items() if lesson == '14-project'}
         original = (ROOT / 'site/data/orders.csv').read_bytes()
 
-        def probe(name, task, code=None, expected=True, data=original):
+        def probe(name, task, code=None, expected=True, data=original, *, lesson='14-project', message=None):
             nonlocal total
-            item = tasks[task]
+            item = chapter.tasks[lesson, task]
             if code is not None:
                 assert code != item['solution'], f'{name}: проба повторяет эталон без изменений'
             with TemporaryDirectory() as directory, chdir(directory):
@@ -33,6 +33,8 @@ def main():
                 assert result.get('ok'), (name, result)
                 check = result.get('check', {})
                 assert bool(check.get('passed')) == expected, (name, expected, result)
+                if message is not None:
+                    assert message in check.get('msg', ''), (name, message, result)
                 print(f'{name}: {"ACCEPT" if check["passed"] else "REJECT"}; {check.get("msg", "")}')
                 total += 1
                 return Path('report.md').read_text() if Path('report.md').exists() else ''
@@ -92,6 +94,67 @@ def build_report(orders):
         probe('report-unclear-top-label', 'report', report.replace('Топ-3 напитка по числу принятых заказов', 'Напитки по числу заказов'), False)
         probe('report-alphabet-mistake', 'report', report.replace('pair[0])', 'pair[0].replace("Ё", "Е"))'), False)
         file = tasks['file']['solution']
+        march = '''order_id,date,city,drink,amount
+M-10,2029-03-03,Омск,Чай,120
+M-20,2029-03-04,Томск,Какао,FORMAT
+M-10,2029-03-04,Омск,Чай,120
+M-30,2029-03-04,Омск,Кофе,111
+M-10,2029-03-04,Омск,Чай,120
+M-30,2029-03-04,Омск,Кофе,111
+M-40,2029-03-10,Томск,Чай,71
+'''
+        march_with_dash = march.replace('FORMAT', '—').encode()
+        for task, code in [('report', report), ('file', file)]:
+            top = 'Топ-3 напитка по числу принятых заказов'
+            for label, expected in [
+                ('Топ-3 напитков по количеству заказов', True),
+                ('Топ-3 напитков по количеству чашек', False),
+                ('Топ-3 напитков по числу чашек в заказах', False),
+            ]:
+                probe(f'{task}-unit-{label}', task, code.replace(top, label), expected, data=march_with_dash,
+                      message=None if expected else 'по числу принятых заказов')
+            probe(f'{task}-rest-cups', task, code.replace('Заказов остальных напитков', 'Чашек остальных напитков'),
+                  False, data=march_with_dash, message='число принятых заказов')
+
+        march_reports = []
+        collapsed = file.replace('journal.extend(conflict_notes)', 'journal.extend(dict.fromkeys(conflict_notes))')
+        for form, suffix in [('dash', ',—'), ('blank', ','), ('short', '')]:
+            data = march.replace(',FORMAT', suffix).encode()
+            march_report = probe(f'file-{form}-amount', 'file', data=data)
+            assert 'Учтённая выручка: 302 ₽' in march_report and 'Принято заказов: 3' in march_report
+            assert '- Битых строк: 1' in march_report and 'Нечитаемые суммы: M-20' in march_report
+            assert march_report.count('Конфликт M-10: учтена первая сумма 120 ₽. Другая сумма 120 ₽.') == 2
+            assert 'Дата заказа изменится с 2029-03-03 на 2029-03-04' in march_report
+            march_reports.append(march_report)
+            if form != 'dash':
+                zero = file.replace('int(row["amount"])', 'int(row["amount"] or 0)')
+                probe(f'file-{form}-amount-is-not-zero', 'file', zero, False, data=data, message='Принято заказов')
+            if form == 'short':
+                for task in tasks:
+                    if task != 'file':
+                        probe(f'{task}-short-amount', task, data=data)
+                for task in ('total', 'by-city', 'weekdays', 'loader'):
+                    probe(f'{task}-short-amount', task, data=data, lesson='13-files')
+                restval = file.replace('csv.DictReader(source)', 'csv.DictReader(source, restval="")')
+                restval = restval.replace('except (ValueError, TypeError):', 'except ValueError:')
+                assert probe('file-short-amount-restval', 'file', restval, data=data) == march_report
+                probe('file-missing-repeated-conflict', 'file', collapsed, False, data=data,
+                      message='Для пары сумм 120 ₽ и 120 ₽ нужно строк: 2. Найдено: 1.')
+        assert march_reports[0] == march_reports[1] == march_reports[2]
+
+        april = '''order_id,date,city,drink,amount
+A-1,2028-04-01,Омск,Чай
+A-1,2028-04-02,Омск,Чай,90
+A-1,2028-04-03,Омск,Чай,110
+A-1,2028-04-03,Омск,Чай,110
+'''.splitlines()
+        original_april = probe('file-repeated-conflict-different-amount', 'file', data=('\n'.join(april) + '\n').encode())
+        assert 'Учтённая выручка: 90 ₽' in original_april and 'Конфликтующих строк: 2' in original_april
+        april[2], april[3] = april[3], april[2]
+        moved_april = probe('file-repeated-conflict-moved', 'file', data=('\n'.join(april) + '\n').encode())
+        assert 'Учтённая выручка: 110 ₽' in moved_april and 'Точных повторов: 1' in moved_april
+        assert moved_april.count('Конфликт A-1: учтена первая сумма 110 ₽. Другая сумма 90 ₽.') == 1
+
         october = sample['_project_file_cases'][0][1].encode()
         probe('file-last-readable', 'file', file.replace('        first = first_by_id[order_id]', '        first = first_by_id[order_id]\n        clean[clean.index(first)] = row'), False)
         preclean = file.replace('period = None', 'period = None\nseen_before_cleaning = set()').replace(
@@ -141,9 +204,13 @@ def build_report(orders):
         probe('file-bad-ID-substring', 'file', file.replace('", ".join(bad_ids)', '", ".join(order_id + "0" for order_id in bad_ids)'), False, data=bad_id_data)
         # Date-only conflict is explicitly checked: two equal sums still require a warning.
         october_report = probe('file-date-only-conflict', 'file', data=october)
-        date_note = next(line for line in october_report.splitlines() if 'Конфликт O5:' in line)
-        assert 'Дата заказа изменится с 2027-10-06 на 2027-10-08' in date_note
-        assert 'другой день недели' in date_note and 'выручка не изменится' in date_note
+        date_notes = [line for line in october_report.splitlines() if 'Конфликт O5:' in line]
+        assert len(date_notes) == 2 and date_notes[0] == date_notes[1]
+        assert 'Дата заказа изменится с 2027-10-06 на 2027-10-08' in date_notes[0]
+        assert 'другой день недели' in date_notes[0] and 'выручка не изменится' in date_notes[0]
+        assert '- Точных повторов: 1' in october_report and '- Конфликтующих строк: 3' in october_report
+        probe('file-collapse-repeated-conflict-on-september', 'file', collapsed, False,
+              message='Повторный запуск (октябрь): Добавьте отдельную строку для каждого конфликта O5.')
         november = probe('file-november-all-bad', 'file', data=sample['_project_file_cases'][1][1].encode())
         december = probe('file-december-all-bad', 'file', data=sample['_project_file_cases'][2][1].encode())
         empty = probe('file-header-only', 'file', data=sample['_project_file_cases'][3][1].encode())

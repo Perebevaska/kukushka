@@ -16,7 +16,7 @@ def _read_orders(path):
         for row in _csv.DictReader(source):
             try:
                 row['amount'] = int(row['amount'])
-            except ValueError:
+            except (ValueError, TypeError):
                 bad += 1
                 continue
             if row['order_id'] in seen:
@@ -37,7 +37,7 @@ def _quality_details(path):
             period = _dt.date.fromisoformat(row['date'])
             try:
                 row['amount'] = int(row['amount'])
-            except ValueError:
+            except (ValueError, TypeError):
                 bad_ids.append(row['order_id'])
                 continue
             row['date'] = _dt.date.fromisoformat(row['date'])
@@ -86,10 +86,11 @@ def _check_report(text, orders, quality=None, details=None):
     revenue_labels = ('Учтённая выручка', 'Выручка по принятым заказам')
     avg_labels = ('Средний чек', 'Средний чек по принятым заказам')
     city_labels = ('Лучший город', 'Город-лидер', 'Город с наибольшей выручкой')
-    # Распознаём смысл подписи: размер тройки, напитки, количество, а не деньги.
+    # Распознаём размер тройки, напитки и единицу подсчёта.
     labels = [_re.split(r'\s*(?::|[—–|]|-\s)\s*', line, maxsplit=1)[0] for line in lines]
     rest_pattern = r'осталь|проч|друг|вне|за предел'
     money_pattern = r'сумм|выруч|стоим|руб|денеж|деньг|средн\w* чек'
+    cups_pattern = r'\bчаш'
     drink_labels = tuple(label for label in labels if 'напит' in label
                          and _re.search(r'топ\s*[-–]?\s*3|три самых|3 самых|тройк', label)
                          and not _re.search(rest_pattern, label))
@@ -120,13 +121,13 @@ def _check_report(text, orders, quality=None, details=None):
                [f'{city} ({amount})' for city, amount in cities.items() if amount == max(cities.values())], rubles)
         top = sorted(drinks.items(), key=lambda item: (-item[1], item[0]))[:3]
         chosen_label = next((label for label in drink_labels if any(_re.match(_re.escape(label) + r'\s*(?::|[—–|]|-\s)', line) for line in lines)), '')
-        assert (_re.search(r'числ|колич|заказ|частот|частых', chosen_label)
-                and not _re.search(money_pattern, chosen_label)), (
+        assert ('заказ' in chosen_label and not _re.search(f'{money_pattern}|{cups_pattern}', chosen_label)), (
             'Подпишите тройку напитков по числу принятых заказов, например «Топ-3 напитка по числу принятых заказов».')
         _value(lines, drink_labels,
                [', '.join(f'{drink} ({count})' for drink, count in top)], ('заказ', 'заказа', 'заказов'))
         other_label = next((label for label in other_labels
                             if any(_re.match(_re.escape(label) + r'\s*(?::|[—–|]|-\s)', line) for line in lines)), '')
+        assert not _re.search(cups_pattern, other_label), 'Для остальных напитков укажите число принятых заказов.'
         assert not _re.search(money_pattern, other_label), 'Для остальных напитков укажите число заказов, а не сумму.'
         assert not (_re.search(r'числ|колич', other_label) and 'заказ' not in other_label), (
             'В строке остатка считайте заказы остальных напитков, а не количество названий.')
@@ -157,17 +158,22 @@ def _check_report(text, orders, quality=None, details=None):
             normalized = _normal(text)
             for order_id in details['bad_ids']:
                 assert _contains_id(normalized, order_id), f'Назовите ID {order_id} с нечитаемой суммой в журнале.'
+            expected_notes = {}
             for first_row, other_row in details['conflicts']:
                 order_id = first_row['order_id']
-                notes = [_normal(line) for line in text.splitlines() if _contains_id(_normal(line), order_id)]
-                # Проверяем числовые факты, не требуем ключевых слов от объяснения.
-                found = any(_conflict_amounts(note, order_id) == (first_row['amount'], other_row['amount'])
-                            for note in notes)
-                assert found, (f'Сверьте суммы конфликта {order_id}: учтено {first_row["amount"]}, '
-                               f'другая сумма {other_row["amount"]}. Например: '
-                               f'«Конфликт {order_id}: учтена первая сумма {first_row["amount"]} ₽. '
-                               f'Другая сумма {other_row["amount"]} ₽». '
-                               'Поясните получателю, что изменится при перестановке и что сверить по чеку.')
+                amounts = first_row['amount'], other_row['amount']
+                expected_notes.setdefault(order_id, _Counter())[amounts] += 1
+            for order_id, expected_counts in expected_notes.items():
+                reported_counts = _Counter(_conflict_amounts(line, order_id)
+                                           for line in lines if _contains_id(line, order_id))
+                for (first_amount, other_amount), expected_count in expected_counts.items():
+                    reported_count = reported_counts[first_amount, other_amount]
+                    assert reported_count == expected_count, (
+                        f'Добавьте отдельную строку для каждого конфликта {order_id}. '
+                        f'Для пары сумм {first_amount} ₽ и {other_amount} ₽ нужно строк: {expected_count}. '
+                        f'Найдено: {reported_count}. '
+                        f'Например, «Конфликт {order_id}: учтена первая сумма {first_amount} ₽. '
+                        f'Другая сумма {other_amount} ₽».')
 
 
 def _contains_id(text, order_id):
