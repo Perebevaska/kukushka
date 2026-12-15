@@ -20,6 +20,10 @@ server.listen(0,'127.0.0.1',async () => {
     console.log('Локальный Chromium Headless Shell',browser.version());
     const origin='http://127.0.0.1:'+server.address().port;
     const ch='ch01';
+    if(process.env.STAGE2 && process.env.PROBES){
+      await require('../../stage2/ch01/screen.cjs')(browser,origin);
+      return;
+    }
     if(process.env.PROBES){
       await require('./ch01/probes.cjs')(browser,origin);
       return;
@@ -30,8 +34,13 @@ server.listen(0,'127.0.0.1',async () => {
       const page=await context.newPage(),errors=[];
       page.setDefaultTimeout(25000);
       page.on('pageerror',e=>errors.push(String(e)));
-      const folder=path.join(__dirname,ch,process.env.RETAKE?'fixes':'',mode);
-      const rows=fs.readFileSync(path.join(folder,'attempts.jsonl'),'utf8').trim().split('\n').map(JSON.parse);
+      const baseRun=process.env.STAGE2 ? path.resolve(__dirname,'../../stage2') : __dirname;
+      const folder=path.join(baseRun,ch,process.env.RETAKE?'fixes':'',mode);
+      const journal=fs.readFileSync(path.join(folder,'attempts.jsonl'),'utf8');
+      const attempts=process.env.STAGE2 ? require('node:child_process').execFileSync(
+        '.venv/bin/python',[path.join(baseRun,'parsons.py'),mode],{input:journal,encoding:'utf8'}
+      ) : journal;
+      const rows=attempts.trim().split('\n').map(JSON.parse);
       const go=file=>page.goto(origin+'/'+ch+'/'+file,{waitUntil:'domcontentloaded'});
       await go('index.html');
       const toggle=page.locator('[data-core-only]').first();
@@ -73,7 +82,20 @@ server.listen(0,'127.0.0.1',async () => {
         }else{
           await card.locator('.CodeMirror').first().evaluate((node,answer)=>node.CodeMirror.setValue(answer),a.answer);
         }
+        // При повторной сдаче прежний вердикт виден до ответа Python.
+        // Не читать его второй раз, даже когда новый текст совпадает.
+        const previous=await card.locator('.verdict.ok,.verdict.fail').elementHandles();
+        if(previous.length)await previous[0].evaluate(el=>{
+          el.dataset.waiting='true';
+          const observer=new MutationObserver(()=>{
+            if(!el.textContent.trim())return;
+            delete el.dataset.waiting;
+            observer.disconnect();
+          });
+          observer.observe(el,{childList:true,subtree:true});
+        });
         await card.getByRole('button',{name:'Проверить',exact:true}).click();
+        if(previous.length)await card.locator('.verdict[data-waiting]').waitFor({state:'detached',timeout:60000});
         const verdict=card.locator('.verdict.ok,.verdict.fail');
         await verdict.waitFor({timeout:60000});
         const ok=(await verdict.getAttribute('class')).includes('ok');

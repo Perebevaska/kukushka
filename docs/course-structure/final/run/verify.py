@@ -9,7 +9,7 @@ import subprocess
 from lesson import materials, order, here
 
 ch = 'ch01'
-chapter = here/ch
+chapter = (here.parents[1]/'stage2' if '--stage2' in sys.argv else here)/ch
 partial = '--partial' in sys.argv
 export = json.loads(Path('build/tasks.json').read_text())
 nb = json.loads(Path(f'site/notebooks/tasks/{ch}.json').read_text())['tasks']
