@@ -1,4 +1,4 @@
-// Из корня проекта с установленными Playwright и Chrome. Доступ только к статическим файлам site/.
+// Из корня проекта с установленными Playwright и Chromium. Доступ только к статическим файлам site/.
 const {chromium} = require('playwright');
 const http = require('node:http'), fs = require('node:fs'), path = require('node:path');
 const assert = require('node:assert/strict');
@@ -16,7 +16,7 @@ const server = http.createServer((req,res) => {
 server.listen(0,'127.0.0.1',async () => {
   let browser;
   try {
-    browser = await chromium.launch({channel:'chrome',headless:true});
+    browser = await chromium.launch({headless:true});
     const page = await browser.newPage({viewport:{width:1200,height:840}});
     page.setDefaultTimeout(12000);
     const url = 'http://127.0.0.1:'+server.address().port+'/';
@@ -73,6 +73,7 @@ server.listen(0,'127.0.0.1',async () => {
     await toggle(false);
     await page.locator('#ch02-return-deep').click();
     assert.match(page.url(),/07s-subqueries-cte\.html#recap$/);
+    await page.waitForFunction(()=>document.querySelector('#notes-text')?.value==='Вернусь к подзапросам');
     assert.equal(await page.locator('#notes-text').inputValue(),'Вернусь к подзапросам');
     console.log('OK возврат к углублению вместе с заметкой');
     await open('test');
@@ -110,7 +111,7 @@ server.listen(0,'127.0.0.1',async () => {
     await tryLoad("import pandas as pd\ndf=pd.read_csv('orders_3m.csv',usecols=['order_id'])\nn_rows=len(df)",'fail');
     console.log('Отказ',await card.locator('.verdict').innerText());
     await tryLoad("import pandas as pd\ndf=pd.read_csv('orders_3m.csv')\nn_rows=df.shape[0]",'ok');
-    console.log('OK pandas в Chrome');
+    console.log('OK pandas в Chromium');
     await go('ch02/09-project.html#project-review');
     const review=page.locator('#project-review');
     await review.waitFor();

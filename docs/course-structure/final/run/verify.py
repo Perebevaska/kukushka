@@ -8,14 +8,17 @@ import sys
 import subprocess
 from lesson import materials, order, here
 
-ch = 'ch01'
+ch = 'ch02' if '--ch02' in sys.argv else 'ch01'
 chapter = (here.parents[1]/'stage2' if '--stage2' in sys.argv else here)/ch
 partial = '--partial' in sys.argv
 export = json.loads(Path('build/tasks.json').read_text())
 nb = json.loads(Path(f'site/notebooks/tasks/{ch}.json').read_text())['tasks']
 print('Версия',subprocess.check_output(['git','rev-parse','HEAD'],text=True).strip())
+inputs = sorted({'site/data/'+file for t in export if t['lesson'].startswith(ch+'/') for file in t['files']})
+if ch == 'ch01':
+    inputs.append('tools/checks/ch01_order_report.py')
 for name in ['content/course.yaml','content/'+ch,'site/assets/harness.py','site/'+ch,'site/notebooks/tasks/'+ch+'.json',
-             'site/data/orders.csv','site/data/orders_conflicts.csv','site/data/menu.txt','tools/checks/ch01_order_report.py']:
+             *inputs]:
     path = Path(name)
     h = hashlib.sha256()
     for f in sorted(path.rglob('*')) if path.is_dir() else [path]:
@@ -26,15 +29,29 @@ for name in ['content/course.yaml','content/'+ch,'site/assets/harness.py','site/
 for profile in ('core','full'):
     student = chapter/profile
     steps = order(ch,profile)
-    assert steps[steps.index('09-functions')+1]=='exam-1'
+    if ch == 'ch01':
+        assert steps[steps.index('09-functions')+1]=='exam-1'
     rows = [json.loads(s) for s in (student/'attempts.jsonl').read_text().splitlines()]
-    assert [steps.index(a['name']) for a in rows]==sorted(steps.index(a['name']) for a in rows)
+    visits = [steps.index(a['name']) for a in rows]
+    if ch == 'ch02':
+        # Порядок первого посещения сохраняется. Отдельно видны возвраты к несданным заданиям.
+        assert list(dict.fromkeys(visits)) == sorted(set(visits))
+        for i in range(1,len(rows)):
+            if visits[i] < visits[i-1]:
+                a = rows[i]
+                assert any((b['name'],b['id'])==(a['name'],a['id']) and not b['passed'] for b in rows[:i])
+                print(profile,'возврат после',rows[i-1]['name'],a['name'],a['id'])
+    else:
+        assert visits == sorted(visits)
     first,accepted,registry = {},set(),{}
     print('\n',profile,'· урок, практика, прогнозы, вопросы, попытки, верно сразу, зачтено, далее')
     for index,name in enumerate(steps[1:],1):
         visible,keys,tasks = materials(ch,name,profile)
         html = Path(f'site/{ch}/{name}.html').read_text()
-        assert Counter(re.findall('data-q="([^"]+)"',html)) == Counter(keys.keys())
+        questions = re.findall('data-q="([^"]+)"',html)
+        if ch=='ch02' and name=='test' and profile=='core':
+            questions = re.findall('data-q="([^"]+)"[^>]*data-core="1"',html)
+        assert Counter(questions) == Counter(keys.keys()), name
         codes = [t['id'] for t in tasks]
         lesson = f'{ch}/{name}'
         data = json.loads(re.search('id="lesson-data">(.*?)</script>',html,re.S)[1])
@@ -68,7 +85,8 @@ for profile in ('core','full'):
         print(name,len(codes),sum(k.startswith('q') for k in keys),sum(k.startswith('c') for k in keys),len(records),
               sum(first[k]['passed'] for k in wanted&first.keys()),len(wanted&accepted),steps[index+1] if index+1<len(steps) else 'перенос')
     if not partial:
-        assert len(registry)==219 and len(nb)==161
+        expected = (219,161) if ch=='ch01' else (215 if profile=='core' else 266,173)
+        assert (len(registry),len(nb))==expected
         assert (student/'open.md').stat().st_size>0
     for cat in ['практика','прогноз','вопрос','тест']:
         ids = [k for k in first if registry[k]==cat]

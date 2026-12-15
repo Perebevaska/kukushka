@@ -37,11 +37,15 @@ def materials(chapter, name, mode, retake=False):
     keys = {}
     counts = dict(c=0, q=0)
 
+    route = set(order(chapter, mode)) if name == "test" and mode == "core" else None
+
     def question(m):
         kind, body = m.groups()
         prefix = 'q' if kind == 'predict' else 'c'
         counts[prefix] += 1
         key = prefix+str(counts[prefix])
+        if route is not None and chapter == 'ch02' and m[0].splitlines()[0].split()[-1] not in route:
+            return ''
         if name != 'test' and key in meta.get('revisions', {}):
             key += '-' + meta['revisions'][key]
         prompt = re.split('^- ',body,1,flags=re.M)[0].strip()

@@ -14,6 +14,7 @@ for(const t of JSON.parse(read('build/tasks.json','utf8'))){
   await py.loadPackagesFromImports(sources+(/read_excel|to_excel|ExcelFile|ExcelWriter/.test(sources)?'\nimport openpyxl':''),{messageCallback(){},errorCallback(){}});
   const result=run(answers[t.id],t.check,t.setup||null,!!t.display);
   const r=result.toJs({dict_converter:Object.fromEntries});result.destroy();
-  results[t.id]=[!!r.check?.passed,[r.error?.text,r.check?.msg].filter(Boolean).join('\n').slice(-650)];
+  const message=[r.error?.text,r.check?.msg].filter(Boolean).join('\n');
+  results[t.id]=[!!r.check?.passed,ch==='ch02'?message:message.slice(-650)];
 }
 console.log(JSON.stringify(results));
