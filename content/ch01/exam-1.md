@@ -6,7 +6,7 @@ mode: exam
 
 ## task: shift | Выручка смены | base | 02-numbers
 
-За смену продали 96 чашек по 215 рублей. Сохраните выручку в `revenue` и выведите её.
+За смену продали 96 чашек по 215 рублей. Сохраните выручку в целых рублях в `revenue` и выведите только это число одной строкой без знака валюты и разделителей разрядов.
 
 ### starter
 ```python
@@ -17,9 +17,10 @@ price = 215
 
 ### check
 ```python
-assert need('revenue') == 96 * 215, f'revenue = {need("revenue")}.'
+revenue = need('revenue', int)
+assert revenue == 96 * 215, f'В revenue получилось {revenue}. Проверьте расчёт выручки.'
 assert not has_literal(20640), 'Посчитайте из переменных.'
-assert printed('20640'), 'Выведите выручку.'
+assert _lines == [str(revenue)], 'Выведите только целое значение revenue одной строкой через print(revenue).'
 ```
 
 ### hint
@@ -27,6 +28,8 @@ assert printed('20640'), 'Выведите выручку.'
 
 ### hint
 `revenue = cups * price`, затем `print(revenue)` — без чисел в коде.
+
+В ответе оставьте только целое число выручки, без подписи и знака ₽.
 
 ### solution
 ```python

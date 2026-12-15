@@ -24,14 +24,65 @@ const run = harness.run;
 function check(card, code) {
   const response = run(code, card.check, card.setup ?? null, !!card.display);
   try {
-    return response.toJs({ dict_converter: Object.fromEntries }).check;
+    const result = response.toJs({ dict_converter: Object.fromEntries });
+    return Object.assign(result.check, { out: result.out });
   } finally {
     response.destroy();
   }
 }
 
+function numericOutput(card, code, expected, label, passed) {
+  const result = check(card, code);
+  const output = result.out;
+  const numericOnly = /^[+-]?(?:\d+(?:\.\d+)?|\.\d+)\n?$/;
+  if (passed) {
+    assert.equal(result.passed, true, card.id + ' — ' + label + '\n' + result.msg);
+    assert.match(output, numericOnly, card.id + ' — ' + label + ': ожидается одно число без подписи и единиц, получено ' + JSON.stringify(output));
+    assert.equal(Number(output.trim()), expected, card.id + ' — ' + label + ': неверное число');
+  } else {
+    assert.equal(result.passed, false, card.id + ' — ' + label + ': лишний вывод должен отклоняться');
+  }
+  count++;
+}
+
 let count = 0;
 let beforeCount = 0;
+
+// В семи числовых заданиях принимаем ровно одно число в stdout.
+const numericTasks = [
+  ['ch01/02-numbers', 'cups', 140],
+  ['ch01/02-numbers', 'revenue', 26600],
+  ['ch01/04-lists', 'create', 3],
+  ['ch01/09-functions', 'fix-return', 190984],
+  ['ch01/exam-1', 'shift', 20640],
+  ['ch01/02-numbers', 'avg-check', 325.12],
+  ['ch01/02-numbers', 'stock', 26.25],
+];
+for (const [lesson, id, expected] of numericTasks) {
+  const card = current.get(lesson + '/' + id);
+  numericOutput(card, card.solution, expected, 'одно верное число', true);
+  const lastPrint = card.solution.match(/print\(([^\n]*)\)(?![\s\S]*print\()/)?.[0];
+  assert.ok(lastPrint, card.id + ': в решении должен быть print для числового ответа');
+  if (id === 'avg-check' || id === 'stock') {
+    const expression = lastPrint.slice('print('.length, -1);
+    numericOutput(card, card.solution.replace(lastPrint, `print(f"{${expression}:.3f}")`), expected,
+      'конечные нули дробной части', true);
+  }
+  const inlineVariants = [
+    ['подпись', lastPrint.replace(/\)$/, ', "Итого")')],
+    ['лишняя цифра', `print(str(${lastPrint.slice('print('.length, -1)}) + "7")`],
+    ['знак рубля', lastPrint.replace(/\)$/, ', "₽")')],
+    ['процент', lastPrint.replace(/\)$/, ', "%")')],
+  ];
+  for (const [label, replacement] of inlineVariants)
+    numericOutput(card, card.solution.replace(lastPrint, replacement), expected, label, false);
+  numericOutput(card, card.solution + '\nprint(7)', expected, 'лишняя строка', false);
+}
+
+// Проверка money сохраняет отдельное требование форматировать число.
+const money = current.get('ch01/03-strings/money');
+probe(money, 'форматированная сумма', money.solution, true);
+probe(money, 'сумма без знака ₽', money.solution.replace(' ₽', ''), false);
 
 function probe(card, label, code, passed, feedback, before) {
   const description = card.id + ' — ' + label;
