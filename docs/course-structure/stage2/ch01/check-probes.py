@@ -1,4 +1,5 @@
 """Reproduce the chapter 1 assessment probes in isolated working directories."""
+import hashlib
 import importlib.util
 import json
 import os
@@ -74,8 +75,10 @@ def evidence_lines(result, directory):
             print(f'  {line}')
 
 
-import hashlib
-baseline = hashlib.sha256(export.read_bytes()).hexdigest() == 'd5c20f81d4536a985e7f04d953c1fe8931bb86fd5630b5bd2411d7ae478c7571'
+# Два сохранённых экспорта до приёмки. Новые выгрузки обязаны пройти исправленные проверки.
+digest = hashlib.sha256(export.read_bytes()).hexdigest()
+baseline = digest == 'd5c20f81d4536a985e7f04d953c1fe8931bb86fd5630b5bd2411d7ae478c7571'
+legacy = baseline or digest == 'af4e72be7175c2f78fd1b02981fea99d5d21d15b254f915e6bd03957c3208e3f'
 c = solution('exam-1', 'shift')
 probe('АК01 эталон', 'exam-1', 'shift', True, show=stdout)
 probe('АК01 правильная сумма с разрядным пробелом', 'exam-1', 'shift', False,
@@ -92,7 +95,7 @@ for check in checks:
         second = check
 top2_sum = largest + second''')
 probe('АК02 возрастающая сортировка и хвост', 'exam-1', 'top2', True, correct)
-probe('АК02 два различных максимума', 'exam-1', 'top2', True, wrong)
+probe('АК02 два различных максимума', 'exam-1', 'top2', legacy, wrong)
 input_line = 'checks = [450, 1280, 320, 990, 610, 1150]'
 changed_line = 'checks = [900, 600, 900, 100]'
 independent = 'assert top2_sum == 1800, f"Фактическая сумма {top2_sum}, требуется 1800."'
@@ -117,7 +120,7 @@ case-a,2027-01-05,Омск,Какао,100
 CASE-A,2027-01-06,Киров,Чай,120
 case-a,2027-01-07,Омск,Какао,120
 '''
-probe('АК04 два разных ID и одна пара сумм', '14-project', 'file', False,
+probe('АК04 два разных ID и одна пара сумм', '14-project', 'file', not legacy,
       csv=csv_report, show=evidence_lines)
 probe('АК04 контроль с разными ID после нормализации', '14-project', 'file', True,
       csv=csv_report.replace('case-a', 'case-b'), show=evidence_lines)
@@ -125,9 +128,9 @@ probe('АК04 контроль с разными ID после нормализ�
 c = solution('14-project', 'file')
 with_foreign = edit(c, 'journal.extend(conflict_notes)', '''journal.extend(conflict_notes)
 journal.append("- Конфликт V-13: учтена первая сумма 175 ₽. Другая сумма 999 ₽.")''')
-probe('АК05 посторонний конфликт из образца', '14-project', 'file', True,
+probe('АК05 посторонний конфликт из образца', '14-project', 'file', legacy,
       with_foreign, show=evidence_lines)
-probe('АК05 посторонний конфликт рядом с настоящим', '14-project', 'file', True,
+probe('АК05 посторонний конфликт рядом с настоящим', '14-project', 'file', legacy,
       with_foreign, csv=csv_report.replace('case-a', 'case-b'), show=evidence_lines)
 
 c = solution('14-project', 'report')
@@ -139,7 +142,7 @@ R3,2027-01-06,Киров,Матча,100
 rename = edit(c, 'f"{drink} ({count})"', "f\"{drink.replace('Ё', 'Е')} ({count})\"")
 probe('АК06 два разных исходных названия', '14-project', 'report', True,
       csv=names_csv, show=evidence_lines)
-probe('АК06 подмена буквы Ё в готовом отчёте', '14-project', 'report', True,
+probe('АК06 подмена буквы Ё в готовом отчёте', '14-project', 'report', legacy,
       rename, csv=names_csv, show=evidence_lines)
 
 zero_csv = '''order_id,date,city,drink,amount
@@ -147,14 +150,14 @@ FREE-1,2027-01-05,Киров,Чай,0
 FREE-2,2027-01-05,Омск,Какао,0
 '''
 wrong = edit(c, 'if not orders:', 'if not orders or sum(row["amount"] for row in orders) == 0:')
-probe('АК07 ветвление по нулевой выручке', '14-project', 'report', True, wrong)
+probe('АК07 ветвление по нулевой выручке', '14-project', 'report', legacy, wrong)
 probe('АК07 два принятых бесплатных заказа', '14-project', 'report', True, csv=zero_csv, show=evidence_lines)
 probe('АК07 бесплатные заказы перепутаны с отсутствием заказов', '14-project', 'report', False,
       wrong, csv=zero_csv, show=evidence_lines)
 
 c = solution('09-functions', 'clean-city')
 missed_alias = edit(c, ', "мск": "Москва"', '')
-probe('АК08 словарь без объявления для Москвы', '09-functions', 'clean-city', True, missed_alias)
+probe('АК08 словарь без объявления для Москвы', '09-functions', 'clean-city', legacy, missed_alias)
 independent = '''
 actual = clean_city("  МсК ")
 assert actual == "Москва", f"Получено {actual!r}, нужна Москва."
@@ -167,17 +170,17 @@ probe('АК08 сверка с московским сокращением', '09-
 
 c = solution('09b-style', 'spaces')
 probe('АК09 исходное решение', '09b-style', 'spaces', True)
-probe('АК09 только пробельный перенос перед оператором', '09b-style', 'spaces', False,
+probe('АК09 только пробельный перенос перед оператором', '09b-style', 'spaces', not legacy,
       edit(c, 'revenue / 1314000 * 100', 'revenue / 1314000\n              * 100'), show=stdout)
-probe('АК09 лишний пробел перед запятой', '09b-style', 'spaces', True,
+probe('АК09 лишний пробел перед запятой', '09b-style', 'spaces', legacy,
       edit(c, 'print(revenue, share)', 'print(revenue , share)'), show=stdout)
 
 c = solution('11-comprehensions', 'moving')
 fixed = edit(c, 'range(2, len(revenue))', 'range(2, 7)')
-probe('АК10 фиксированный диапазон', '11-comprehensions', 'moving', True, fixed)
-probe('АК10 фиксированный диапазон по изменённому входу', '11-comprehensions', 'moving', True,
+probe('АК10 фиксированный диапазон', '11-comprehensions', 'moving', legacy, fixed)
+probe('АК10 фиксированный диапазон по изменённому входу', '11-comprehensions', 'moving', legacy,
       edit(fixed, '58400]', '58400, 90000]') + '\nprint(ma3)', show=stdout)
-probe('АК10 правильное окно по изменённому входу', '11-comprehensions', 'moving', False,
+probe('АК10 правильное окно по изменённому входу', '11-comprehensions', 'moving', not legacy,
       edit(c, '58400]', '58400, 90000]') + '\nprint(ma3)', show=stdout)
 
 probe('ПС01 старый отказ KeyError закрыт', '13-files', 'by-city', True,

@@ -12,7 +12,10 @@ site = Path('site').resolve()
 sys.path.insert(0, str(site/'notebooks'))
 import dsc
 
-cases = json.loads(subprocess.check_output(['node', base.parent/'probes.cjs']))
+probes = base.parent / 'probes.cjs'
+if '--stage2' in sys.argv:
+    probes = base.parents[3] / 'stage2/ch01/screen.cjs'
+cases = json.loads(subprocess.check_output(['node', probes]))
 with tempfile.TemporaryDirectory() as folder, chdir(folder):
     folder = Path(folder)
     for i, case in enumerate(cases):
